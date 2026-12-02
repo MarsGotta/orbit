@@ -1,10 +1,10 @@
 //! HTTP adapter for an agent's configuration on the hub (hub-v1
-//! «Agents»). One request per call, with the device's credential; the route
-//! and the reading of a refusal are `orbit_core::agent_config`'s. No retries,
+//! «Agents»). One request per call, with the device's credential. No retries,
 //! and no personality, skill or refusal text in logs.
 use crate::HubOrigin;
+use crate::agent_routes::route;
 use orbit_core::{
-    agent_config::{AgentCall, AgentOutcome, AgentRefusal, HubMethod},
+    agent_config::{AgentCall, AgentOutcome, AgentRefusal},
     limits::MAX_HUB_HTTP_BODY_BYTES,
     refusal::{Refusal, Resource, Service},
 };
@@ -55,20 +55,11 @@ impl AgentHub {
 
     /// The call's request, sent to the hub on its route.
     async fn send(&self, call: &AgentCall) -> Result<reqwest::Response, Box<AgentOutcome>> {
-        let route = call.route();
-        let mut url = self.base.0.clone();
-        url.path_segments_mut()
-            .map_err(|()| internal("The hub URL cannot contain paths"))?
-            .pop_if_empty()
-            // Each segment is percent-encoded: a name is never a path.
-            .extend(&route.segments);
-        let method = match route.method {
-            HubMethod::Get => reqwest::Method::GET,
-            HubMethod::Put => reqwest::Method::PUT,
-            HubMethod::Post => reqwest::Method::POST,
-            HubMethod::Delete => reqwest::Method::DELETE,
-        };
-        let mut request = crate::hub::request(method, url, Some(&self.token), &self.op)
+        let route = route(call);
+        let url = route
+            .url(&self.base.0)
+            .map_err(|()| internal("The hub URL cannot contain paths"))?;
+        let mut request = crate::hub::request(route.method, url, Some(&self.token), &self.op)
             .map_err(|_| internal("Could not prepare the HTTP client"))?;
         if let Some(body) = &route.body {
             request = request.json(body);

@@ -1,6 +1,6 @@
 #![allow(clippy::expect_used)] // Fixture assertions only.
 //! The configuration of an agent as hub-v1 «Agents» fixes it:
-//! what the Mac reads, where each order goes and what a refusal carries.
+//! what the Mac reads, the shape of its orders and what a refusal carries.
 //! Every name and value is invented.
 use super::*;
 use serde_json::json;
@@ -63,100 +63,6 @@ fn a_config_without_a_group_is_not_read_as_that_group_off() {
         .expect("groups")
         .remove("files");
     assert!(serde_json::from_value::<AgentConfig>(value).is_err());
-}
-
-#[test]
-fn each_call_names_its_route_method_and_body() {
-    let groups = AccessGroups {
-        screen: false,
-        control: true,
-        calendar: true,
-        meetings: false,
-        files: true,
-        notes: true,
-    };
-    let cases = [
-        (
-            AgentCall::Config {
-                agent_id: "vega".into(),
-            },
-            HubMethod::Get,
-            vec!["v1", "agents", "vega", "config"],
-            None,
-        ),
-        (
-            AgentCall::Personality {
-                agent_id: "vega".into(),
-                text: "Sé breve.".into(),
-            },
-            HubMethod::Put,
-            vec!["v1", "agents", "vega", "personality"],
-            Some(json!({"text": "Sé breve."})),
-        ),
-        (
-            AgentCall::Access {
-                agent_id: "vega".into(),
-                groups,
-            },
-            HubMethod::Put,
-            vec!["v1", "agents", "vega", "access"],
-            Some(
-                json!({"groups": {"screen": false, "control": true, "calendar": true,
-                                   "meetings": false, "files": true, "notes": true}}),
-            ),
-        ),
-        (
-            AgentCall::Skill {
-                agent_id: "vega".into(),
-                name: "resumen-diario".into(),
-            },
-            HubMethod::Get,
-            vec!["v1", "agents", "vega", "skills", "resumen-diario"],
-            None,
-        ),
-        (
-            AgentCall::SkillSave {
-                agent_id: "vega".into(),
-                name: "resumen-diario".into(),
-                content: "---\nname: resumen-diario\n---\n".into(),
-            },
-            HubMethod::Put,
-            vec!["v1", "agents", "vega", "skills", "resumen-diario"],
-            Some(json!({"content": "---\nname: resumen-diario\n---\n"})),
-        ),
-        (
-            AgentCall::SkillEnabled {
-                agent_id: "vega".into(),
-                name: "resumen-diario".into(),
-                enabled: false,
-            },
-            HubMethod::Put,
-            vec![
-                "v1",
-                "agents",
-                "vega",
-                "skills",
-                "resumen-diario",
-                "enabled",
-            ],
-            Some(json!({"enabled": false})),
-        ),
-        (
-            AgentCall::SkillDelete {
-                agent_id: "vega".into(),
-                name: "resumen-diario".into(),
-            },
-            HubMethod::Delete,
-            vec!["v1", "agents", "vega", "skills", "resumen-diario"],
-            None,
-        ),
-    ];
-    for (call, method, segments, body) in cases {
-        let route = call.route();
-        assert_eq!(route.method, method, "{call:?}");
-        assert_eq!(route.segments, segments, "{call:?}");
-        assert_eq!(route.body, body, "{call:?}");
-    }
 }
 
 #[test]
@@ -296,106 +202,6 @@ fn lists_and_objects_are_not_numbers() {
 }
 
 #[test]
-fn each_assistant_call_names_its_route_method_and_body() {
-    let groups = AccessGroups {
-        screen: true,
-        control: false,
-        calendar: true,
-        meetings: true,
-        files: true,
-        notes: true,
-    };
-    let cases = [
-        (
-            AgentCall::Profile {
-                agent_id: "vega".into(),
-                name: "Nova".into(),
-                description: "Programa conmigo".into(),
-                color: "c2".into(),
-                primary: true,
-            },
-            HubMethod::Put,
-            vec!["v1", "agents", "vega", "profile"],
-            Some(
-                json!({"name": "Nova", "description": "Programa conmigo", "color": "c2",
-                        "primary": true}),
-            ),
-        ),
-        (
-            AgentCall::Add {
-                service: "codex".into(),
-                name: "Nova".into(),
-                description: String::new(),
-                color: "c3".into(),
-                access: groups,
-            },
-            HubMethod::Post,
-            vec!["v1", "agents"],
-            Some(
-                json!({"service": "codex", "name": "Nova", "description": "", "color": "c3",
-                        "access": {"screen": true, "control": false, "calendar": true,
-                                   "meetings": true, "files": true, "notes": true}}),
-            ),
-        ),
-        (
-            AgentCall::Remove {
-                agent_id: "codex-1a2b3c4d".into(),
-            },
-            HubMethod::Delete,
-            vec!["v1", "agents", "codex-1a2b3c4d"],
-            None,
-        ),
-        (
-            AgentCall::SignIn {
-                agent_id: "vega".into(),
-            },
-            HubMethod::Post,
-            vec!["v1", "agents", "vega", "sign-in"],
-            None,
-        ),
-        (
-            AgentCall::SignInStatus {
-                agent_id: "vega".into(),
-            },
-            HubMethod::Get,
-            vec!["v1", "agents", "vega", "sign-in"],
-            None,
-        ),
-        (
-            AgentCall::SignInCode {
-                agent_id: "vega".into(),
-                code: "codigo#estado".into(),
-            },
-            HubMethod::Post,
-            vec!["v1", "agents", "vega", "sign-in", "code"],
-            Some(json!({"code": "codigo#estado"})),
-        ),
-        (
-            AgentCall::SignInCancel {
-                agent_id: "vega".into(),
-            },
-            HubMethod::Delete,
-            vec!["v1", "agents", "vega", "sign-in"],
-            None,
-        ),
-        (
-            AgentCall::SignOut {
-                agent_id: "vega".into(),
-            },
-            HubMethod::Post,
-            vec!["v1", "agents", "vega", "sign-out"],
-            None,
-        ),
-    ];
-    for (call, method, segments, body) in cases {
-        let route = call.route();
-        assert_eq!(route.method, method, "{call:?}");
-        assert_eq!(route.segments, segments, "{call:?}");
-        assert_eq!(route.body, body, "{call:?}");
-    }
-}
-
-#[test]
 fn a_sign_in_reads_with_its_address_code_and_outcome() {
     let waiting: SignInAttempt = serde_json::from_value(json!({
         "agent_id": "codex-1a2b3c4d", "state": "waiting", "expires_at_ms": 1_790_000_000_000_i64,
@@ -419,38 +225,4 @@ fn a_sign_in_reads_with_its_address_code_and_outcome() {
     let newer: SignInAttempt =
         serde_json::from_value(json!({"agent_id": "vega", "state": "paused"})).expect("tolerant");
     assert_eq!(newer.state, SignInState::Unknown);
-}
-
-#[test]
-fn workspace_is_an_optional_hub_path_and_sent_unchanged() {
-    let mut value = config_json();
-    let old: AgentConfig = serde_json::from_value(value.clone()).expect("older hub");
-    assert_eq!(old.working_folder, None);
-    value["working_folder"] = json!("/home/example/project");
-    let new: AgentConfig = serde_json::from_value(value).expect("workspace");
-    assert_eq!(new.working_folder.as_deref(), Some("/home/example/project"));
-    let call = AgentCall::WorkingFolder {
-        agent_id: "vega".into(),
-        path: "/home/example/project".into(),
-    };
-    let route = call.route();
-    assert_eq!(route.method, HubMethod::Put);
-    assert_eq!(route.segments, ["v1", "agents", "vega", "working-folder"]);
-    assert_eq!(route.body, Some(json!({"path": "/home/example/project"})));
-}
-
-#[test]
-fn transcription_preferences_use_hub_routes_and_keys_are_redacted() {
-    let read: AgentCall = serde_json::from_value(json!({"call": "transcription_settings"}))
-        .expect("valid transcription fixture");
-    assert_eq!(read.route().segments, ["v1", "settings", "transcription"]);
-    let save: AgentCall = serde_json::from_value(json!({
-        "call": "transcription_save", "model": "mai", "api_key": "invented-secret"
-    }))
-    .expect("valid transcription fixture");
-    assert_eq!(
-        save.route().body.expect("valid transcription fixture")["api_key"],
-        "invented-secret"
-    );
-    assert!(!format!("{save:?}").contains("invented-secret"));
 }
