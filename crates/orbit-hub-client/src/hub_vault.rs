@@ -28,15 +28,12 @@ async fn exchange(
     let response = request.send().await.map_err(|error| {
         Box::new(match crate::hub::TransportCause::of(&error) {
             crate::hub::TransportCause::Connection
-            | crate::hub::TransportCause::ConnectionTimeout => {
-                Refusal::HubUnreachable { since_ms: None }
-            }
-            crate::hub::TransportCause::Timeout | crate::hub::TransportCause::Cut => {
-                Refusal::UpstreamFailed {
-                    service: Service::Hub,
-                    status: None,
-                }
-            }
+            | crate::hub::TransportCause::ConnectionTimeout
+            | crate::hub::TransportCause::Cut => Refusal::HubUnreachable { since_ms: None },
+            crate::hub::TransportCause::Timeout => Refusal::UpstreamFailed {
+                service: Service::Hub,
+                status: None,
+            },
         })
     })?;
     let status = response.status().as_u16();

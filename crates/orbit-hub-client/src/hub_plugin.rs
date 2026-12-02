@@ -7,7 +7,7 @@ use crate::hub_notes::NoteHub;
 use orbit_core::plugin::{
     PLUGIN_CALL_MAX_BYTES, PLUGIN_RESPONSE_MAX_BYTES, PluginCall, PluginOutcome, plugin_id_refusal,
 };
-use orbit_core::refusal::{InternalCause, Operation, Refusal, Service};
+use orbit_core::refusal::{InternalCause, Operation, Refusal};
 use serde_json::{Map, Value};
 use std::time::{Duration, Instant};
 
@@ -63,14 +63,7 @@ async fn exchange(
         .body(body)
         .send()
         .await
-        .map_err(|error| match TransportCause::of(&error) {
-            TransportCause::Connection => Box::new(Refusal::HubUnreachable { since_ms: None }),
-            TransportCause::ConnectionTimeout | TransportCause::Timeout => timeout(started),
-            TransportCause::Cut => Box::new(Refusal::UpstreamFailed {
-                service: Service::Hub,
-                status: None,
-            }),
-        })?;
+        .map_err(|error| unanswered(&error, started))?;
     let status = response.status().as_u16();
     let bytes = crate::hub::bounded_body(response, PLUGIN_RESPONSE_MAX_BYTES)
         .await
@@ -79,13 +72,26 @@ async fn exchange(
                 bytes: size.bytes,
                 max_bytes: size.max_bytes,
             }),
-            BodyError::Cut { source, .. } if source.is_timeout() => timeout(started),
+            BodyError::Cut { source, .. }
+                if matches!(TransportCause::of(&source), TransportCause::Timeout) =>
+            {
+                timeout(started)
+            }
             BodyError::Cut { received_bytes, .. } => Box::new(Refusal::HubReplyInvalid {
                 field: "body".into(),
                 received_bytes: Some(received_bytes as u64),
             }),
         })?;
     decode(status, &bytes)
+}
+
+fn unanswered(error: &reqwest::Error, started: Instant) -> Refused {
+    match TransportCause::of(error) {
+        TransportCause::Connection | TransportCause::ConnectionTimeout | TransportCause::Cut => {
+            Box::new(Refusal::HubUnreachable { since_ms: None })
+        }
+        TransportCause::Timeout => timeout(started),
+    }
 }
 
 /// `200 {"value": …}` exactly, or a refusal of 400 or above in the
@@ -145,4 +151,42 @@ fn internal(error: String) -> Refused {
     Box::new(Refusal::Internal {
         cause: InternalCause::DaemonOperation { error },
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+
+    #[tokio::test]
+    async fn a_plugin_exchange_cut_before_the_answer_is_hub_unreachable() -> anyhow::Result<()> {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+        let hub = NoteHub {
+            base: format!("http://{}", listener.local_addr()?).parse()?,
+            token: "synthetic".into(),
+            op: uuid::Uuid::new_v4().into(),
+        };
+        let request = PluginCall {
+            name: "lookup".into(),
+            input: Map::new(),
+        };
+        let peer = async {
+            let (socket, _) = listener.accept().await?;
+            let mut socket = BufReader::new(socket);
+            let mut line = String::new();
+            socket.read_line(&mut line).await?;
+            assert!(line.starts_with("POST /v1/plugins/synthetic/call "));
+            socket.write_all(b"HTTP/1.1 200").await?;
+            socket.shutdown().await
+        };
+        let (answer, sent) = tokio::join!(call(&hub, "synthetic", &request), peer);
+        sent?;
+        assert_eq!(
+            answer,
+            PluginOutcome::Failed {
+                refusal: Refusal::HubUnreachable { since_ms: None },
+            }
+        );
+        Ok(())
+    }
 }

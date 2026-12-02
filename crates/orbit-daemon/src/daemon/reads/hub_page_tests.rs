@@ -34,8 +34,8 @@ async fn hub_request_timeout_reports_the_http_deadline() -> anyhow::Result<()> {
 }
 
 #[tokio::test(start_paused = true)]
-async fn hub_connection_timeout_reports_the_connect_deadline() -> anyhow::Result<()> {
-    let deadline = Duration::from_secs(10);
+async fn hub_connection_timeout_is_hub_unreachable() -> anyhow::Result<()> {
+    let deadline = crate::hub::HUB_CONNECT_TIMEOUT;
     let client = reqwest::Client::builder()
         .no_proxy()
         .connect_timeout(deadline)
@@ -43,7 +43,14 @@ async fn hub_connection_timeout_reports_the_connect_deadline() -> anyhow::Result
         .build()?;
     let error = client.get("http://hub.example").send().await.unwrap_err();
     assert!(error.is_timeout() && error.is_connect(), "{error:?}");
-    assert_transport_deadline(error, deadline);
+    assert!(matches!(
+        crate::hub::TransportCause::of(&error),
+        crate::hub::TransportCause::ConnectionTimeout
+    ));
+    assert_eq!(
+        hub::hub_refusal(&error.into(), Instant::now(), Operation::Chat),
+        Refusal::HubUnreachable { since_ms: None }
+    );
     Ok(())
 }
 

@@ -108,7 +108,7 @@ describe("the notice of the top bar", () => {
     expectQuiet(view.container.textContent);
   });
 
-  it("a reconnection does not make the notice flicker: connecting still says offline", () => {
+  it("the offline notice stays during retries and goes away when the hub reconnects", () => {
     const offline = snapshot({ connection: { hub: "offline" }, hub: { connection: "offline" } });
     const { view } = renderTopBar(offline);
     view.rerender(
@@ -123,6 +123,15 @@ describe("the notice of the top bar", () => {
       />,
     );
     expect(screen.getByRole("status").textContent).toMatch(/Sin conexión con el hub/);
+    view.rerender(
+      <TopBar
+        onOpenPalette={() => undefined}
+        onPair={() => undefined}
+        send={async () => undefined}
+        snapshot={snapshot()}
+      />,
+    );
+    expect(screen.queryByRole("status")).toBeNull();
   });
 
   // «Nada en blanco»: the first connection is shown as on its way,

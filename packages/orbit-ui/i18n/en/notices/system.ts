@@ -93,6 +93,7 @@ export const system = {
     class: "fixable",
     text: (data) => {
       let cause = "couldn’t connect to the hub";
+      if (data.cause === "timeout") cause = "Orbit’s wait reached its deadline";
       if (data.cause === "hub_response_too_large")
         cause = "the hub response is larger than Orbit can read";
       if (data.cause === "hub_response_cut") cause = "the hub response was interrupted";

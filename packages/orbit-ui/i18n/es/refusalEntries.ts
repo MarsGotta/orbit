@@ -96,7 +96,10 @@ export const refusalEntries: Record<RefusalCode, RefusalEntry> = {
   hub_session_invalid_row: failed,
   hub_sessions_cursor_mismatch: failed,
   hub_sessions_unpaged: failed,
-  hub_unreachable: failed,
+  hub_unreachable: {
+    class: "fixable",
+    text: () => "Sin conexión con el hub. Comprueba la red. Orbit vuelve a conectar solo.",
+  },
   invalid_parameter: failed,
   legacy: failed,
   mac_disconnected: failed,

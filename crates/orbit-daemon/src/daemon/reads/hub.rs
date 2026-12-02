@@ -362,22 +362,53 @@ pub(super) fn hub_refusal(
     } else if let Some(failure) = error.downcast_ref::<reqwest::Error>() {
         // Reqwest classifies timeouts without carrying the configured duration.
         match crate::hub::TransportCause::of(failure) {
-            crate::hub::TransportCause::ConnectionTimeout => {
-                timed_out(started, operation, crate::hub::HUB_CONNECT_TIMEOUT)
-            }
             crate::hub::TransportCause::Timeout => {
                 timed_out(started, operation, crate::hub::HUB_HTTP_TIMEOUT)
             }
-            crate::hub::TransportCause::Connection => Refusal::HubUnreachable { since_ms: None },
-            crate::hub::TransportCause::Cut => Refusal::UpstreamFailed {
-                service: orbit_core::refusal::Service::Hub,
-                status: None,
-            },
+            crate::hub::TransportCause::Connection
+            | crate::hub::TransportCause::ConnectionTimeout
+            | crate::hub::TransportCause::Cut => Refusal::HubUnreachable { since_ms: None },
         }
     } else {
         Refusal::UpstreamFailed {
             service: orbit_core::refusal::Service::Hub,
             status: None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use anyhow::Context;
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+
+    #[tokio::test]
+    async fn a_conversation_read_cut_mid_response_is_hub_unreachable() -> anyhow::Result<()> {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+        let endpoint = orbit_hub_client::HubEndpoint {
+            hub_url: Some(format!("http://{}", listener.local_addr()?)),
+            ..Default::default()
+        };
+        let op = orbit_ipc::new_op();
+        let read = crate::hub::sessions_page(&endpoint, "synthetic", true, None, &op);
+        let peer = async {
+            let (socket, _) = listener.accept().await?;
+            let mut socket = BufReader::new(socket);
+            let mut line = String::new();
+            socket.read_line(&mut line).await?;
+            assert!(line.starts_with("GET /v1/"));
+            socket
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n{")
+                .await?;
+            socket.shutdown().await
+        };
+        let started = Instant::now();
+        let (answer, sent) = tokio::join!(read, peer);
+        sent?;
+        let error = answer.err().context("the cut response was admitted")?;
+        let refusal = hub_refusal(&error, started, Operation::SessionList);
+        assert_eq!(refusal, Refusal::HubUnreachable { since_ms: None });
+        Ok(())
     }
 }

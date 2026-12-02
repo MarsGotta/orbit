@@ -66,6 +66,11 @@ fn failure(code: &str, hub_status: Option<u16>) -> Failure {
 
 /// An answer that does not read as one, or too large to read.
 fn invalid_response(error: anyhow::Error, status: u16) -> Failure {
+    if (200..300).contains(&status)
+        && let Some(source) = error.downcast_ref::<reqwest::Error>()
+    {
+        return unanswered(source);
+    }
     let mut result = failure("transcription_hub_invalid_response", Some(status));
     if let Some(size) = error.downcast_ref::<HubBodyTooLarge>() {
         result.code = "transcription_hub_response_too_large".into();
@@ -78,26 +83,20 @@ fn invalid_response(error: anyhow::Error, status: u16) -> Failure {
 
 /// The request got no answer: why, and which deadline fired.
 fn unanswered(error: &reqwest::Error) -> Failure {
+    let cause = TransportCause::of(error);
     let mut result = failure(
-        match TransportCause::of(error) {
-            TransportCause::ConnectionTimeout => "transcription_hub_connection_timeout",
+        match cause {
+            TransportCause::ConnectionTimeout
+            | TransportCause::Connection
+            | TransportCause::Cut => "hub_unreachable",
             TransportCause::Timeout => "transcription_hub_timeout",
-            TransportCause::Connection => "transcription_hub_connection_error",
-            TransportCause::Cut => "transcription_hub_transport_error",
         },
         None,
     );
-    if error.is_timeout() {
+    if matches!(cause, TransportCause::Timeout) {
         // This reports the daemon→hub bound that fired, not elapsed
         // time and not either of the hub→Whisper budgets.
-        result.timeout_ms = Some(
-            if error.is_connect() {
-                HUB_CONNECT_TIMEOUT
-            } else {
-                VOICE_HUB_HTTP_TIMEOUT
-            }
-            .as_millis() as u64,
-        );
+        result.timeout_ms = Some(VOICE_HUB_HTTP_TIMEOUT.as_millis() as u64);
     }
     result.attempts = Some(1);
     result
@@ -168,8 +167,10 @@ mod voice_transport_tests {
         else {
             bail!("the closed loopback port unexpectedly accepted the request");
         };
-        assert_eq!(failure.code, "transcription_hub_connection_error");
+        assert_eq!(failure.code, "hub_unreachable");
         assert_eq!(failure.attempts, Some(1));
+        assert_eq!(failure.hub_status, None);
+        assert_eq!(failure.timeout_ms, None);
         assert_eq!(failure.provider_status, None);
         Ok(())
     }

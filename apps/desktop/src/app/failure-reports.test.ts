@@ -69,6 +69,63 @@ describe("the connection that failed is reported", () => {
 });
 
 describe("each failure the screen no longer explains is reported", () => {
+  const reads = [
+    {
+      report: "notes_index_failed",
+      notes: (code: string) => ({ index: { state: "failed", cause: code, detail: null } }),
+    },
+    {
+      report: "note_read_problem",
+      notes: (_code: string, detail: string) => ({
+        open_read: { recording_id: "rec-1", revision: 3, state: "failed", detail },
+      }),
+    },
+    {
+      report: "note_read_problem",
+      notes: (_code: string, detail: string) => ({
+        open_read: { recording_id: "rec-1", revision: 3, state: "available", detail },
+      }),
+    },
+    {
+      report: "transcript_read_failed",
+      notes: (_code: string, detail: string) => ({
+        open: { recording_id: "rec-1", transcript: { error: detail } },
+      }),
+    },
+    {
+      report: "library_read_failed",
+      notes: (_code: string, detail: string) => ({
+        library: { read: "failed", read_detail: detail },
+      }),
+    },
+    {
+      report: "library_read_failed",
+      notes: (_code: string, detail: string) => ({
+        library: { read: "available", templates: { state: "failed", detail } },
+      }),
+    },
+  ];
+
+  it.each(reads)("uses the read cause before reporting $report", ({ report, notes }) => {
+    const disconnected = JSON.stringify({
+      code: "hub_unreachable",
+      since_ms: null,
+      retry: { kind: "check_outcome" },
+    });
+    const httpError = JSON.stringify({
+      code: "upstream_failed",
+      service: "hub",
+      status: 503,
+      retry: { kind: "check_outcome" },
+    });
+    const connection = { hub: "offline" };
+    const failures = (code: string, detail: string) =>
+      stateFailures(view({ connection, notes: notes(code, detail) }));
+    expect(only(failures("daemon_call_timeout", "deadline has elapsed")).code).toBe(report);
+    expect(only(failures("upstream_failed", httpError)).code).toBe(report);
+    expect(failures("hub_unreachable", disconnected)).toEqual([]);
+  });
+
   it("a note read that failed", () => {
     const failure = only(
       stateFailures(

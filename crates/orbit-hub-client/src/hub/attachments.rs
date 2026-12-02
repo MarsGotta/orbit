@@ -150,6 +150,14 @@ fn attachment_unanswered(error: &reqwest::Error) -> anyhow::Error {
     .into()
 }
 
+fn attachment_response_error(error: anyhow::Error) -> anyhow::Error {
+    if let Some(source) = error.downcast_ref::<reqwest::Error>() {
+        attachment_unanswered(source)
+    } else {
+        error
+    }
+}
+
 /// One file for the composer, uploaded whole (`POST /v1/attachments`); the
 /// hub classifies it and answers with what it keeps.
 pub async fn upload_attachment(
@@ -185,8 +193,11 @@ pub async fn upload_attachment(
     if !response.status().is_success() {
         return Err(attachment_refusal(response).await);
     }
-    let uploaded: Uploaded = serde_json::from_value(bounded_json(response).await?)
-        .context("Attachment response violates the contract")?;
+    let response = bounded_json(response)
+        .await
+        .map_err(attachment_response_error)?;
+    let uploaded: Uploaded =
+        serde_json::from_value(response).context("Attachment response violates the contract")?;
     Ok(uploaded.attachment)
 }
 
@@ -222,8 +233,11 @@ pub async fn attachment_from_capture(
     if !response.status().is_success() {
         return Err(attachment_refusal(response).await);
     }
-    let kept: Kept = serde_json::from_value(bounded_json(response).await?)
-        .context("Attachment response violates the contract")?;
+    let response = bounded_json(response)
+        .await
+        .map_err(attachment_response_error)?;
+    let kept: Kept =
+        serde_json::from_value(response).context("Attachment response violates the contract")?;
     Ok(kept.attachment)
 }
 

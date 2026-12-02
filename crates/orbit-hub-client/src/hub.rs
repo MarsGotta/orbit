@@ -262,7 +262,19 @@ pub enum TransportCause {
 
 impl TransportCause {
     pub fn of(error: &reqwest::Error) -> Self {
-        match (error.is_timeout(), error.is_connect()) {
+        use std::{error::Error, io};
+
+        // Reqwest includes socket timeouts in is_timeout(). Hyper's own
+        // connection deadline can also be an I/O error, with Elapsed inside.
+        let network_timeout = std::iter::successors(error.source(), |&source| source.source())
+            .filter_map(|source| source.downcast_ref::<io::Error>())
+            .any(|io| {
+                io.kind() == io::ErrorKind::TimedOut
+                    && !io
+                        .get_ref()
+                        .is_some_and(|cause| cause.is::<tokio::time::error::Elapsed>())
+            });
+        match (error.is_timeout() && !network_timeout, error.is_connect()) {
             (true, true) => Self::ConnectionTimeout,
             (true, false) => Self::Timeout,
             (false, true) => Self::Connection,
@@ -312,6 +324,31 @@ mod http_client_tests {
     use super::*;
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
     use tokio::sync::mpsc;
+
+    struct TimedOutDns;
+
+    impl reqwest::dns::Resolve for TimedOutDns {
+        fn resolve(&self, _: reqwest::dns::Name) -> reqwest::dns::Resolving {
+            Box::pin(async { Err(std::io::Error::from(std::io::ErrorKind::TimedOut).into()) })
+        }
+    }
+
+    #[tokio::test]
+    async fn an_io_timeout_during_connection_is_not_a_client_deadline() -> Result<()> {
+        let client = reqwest::Client::builder()
+            .no_proxy()
+            .dns_resolver(std::sync::Arc::new(TimedOutDns))
+            .build()?;
+        let Err(failure) = client.get("http://hub.example").send().await else {
+            bail!("the synthetic resolver unexpectedly succeeded");
+        };
+        assert!(failure.is_timeout() && failure.is_connect(), "{failure:?}");
+        assert!(
+            matches!(TransportCause::of(&failure), TransportCause::Connection),
+            "{failure:?}"
+        );
+        Ok(())
+    }
 
     async fn reply_once(
         wire: String,
@@ -374,11 +411,15 @@ mod http_client_tests {
                     if cut {
                         assert!(
                             matches!(
-                                answer,
+                                &answer,
                                 Answer::Unreachable(Unreached::Cut { received_bytes: 1 })
                             ),
                             "{answer:?}"
                         );
+                        assert!(matches!(
+                            answer.into_result(),
+                            Err(orbit_core::refusal::Refusal::HubUnreachable { since_ms: None })
+                        ));
                     } else {
                         assert!(
                             matches!(answer, Answer::Unreachable(Unreached::TooLarge { bytes, max_bytes }) if bytes == oversize as u64 && max_bytes == MAX_HUB_HTTP_BODY_BYTES),

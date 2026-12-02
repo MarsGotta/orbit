@@ -4,7 +4,7 @@ macro_rules! hub_notices {
     ([$next:ident $(, $rest:ident)*] ; $($entries:tt)*) => {
         $next! { [$($rest),*] ; $($entries)*
             DeviceRevoked = 87 => Fixable,
-            /// The hub link's problem; the link state is shown, the cause is logged.
+            /// An online hub link went offline; the connection state is shown.
             HubProblem = 88 => Silent,
             /// The hub refused or failed a request (`code`).
             HubError = 89 => Failed,

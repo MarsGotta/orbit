@@ -1,4 +1,4 @@
-import { getCopy } from "../i18n";
+import { configureCopy, getCopy } from "../i18n";
 import { describe, expect, it } from "vitest";
 import type { Notice } from "../bridge/generated/Notice";
 import type { NoticeCode } from "../bridge/generated/NoticeCode";
@@ -18,6 +18,16 @@ function only(messages: Message[], op = OP): Message | undefined {
 }
 
 describe("refusalReport", () => {
+  it("reports a hub connection loss as fixable", () => {
+    expect(
+      refusalReport(OP, {
+        code: "hub_unreachable",
+        since_ms: null,
+        retry: { kind: "check_outcome" },
+      }),
+    ).toEqual({ op: OP, code: "hub_unreachable", class: "fixable", source: "app", data: {} });
+  });
+
   it("keeps the upstream service and HTTP status", () => {
     expect(
       refusalReport(OP, {
@@ -44,6 +54,23 @@ describe("refusalReport", () => {
     });
     expect(report.data).toEqual({ service: "hub" });
   });
+});
+
+it.each([
+  ["es", "Sin conexión con el hub. Comprueba la red. Orbit vuelve a conectar solo."],
+  ["en", "No connection to the hub. Check the network. Orbit reconnects automatically."],
+] as const)("shows a refused chat order in %s with the connection warning", (language, text) => {
+  configureCopy(language, [language], "Deimos");
+  const { messages } = receive(
+    [],
+    {
+      kind: "refusal",
+      op: OP,
+      refusal: { code: "hub_unreachable", since_ms: null, retry: { kind: "check_outcome" } },
+    },
+    { command: { command: "chat", text: "Hello, Alina" } },
+  );
+  expect(only(messages)).toMatchObject({ class: "fixable", text, refusalCode: "hub_unreachable" });
 });
 
 describe("the interceptor shows each class as the table says", () => {

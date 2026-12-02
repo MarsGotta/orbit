@@ -74,19 +74,13 @@ impl AgentHub {
         }
         request.send().await.map_err(|error| {
             failed(match crate::hub::TransportCause::of(&error) {
-                // Nothing reached the hub.
                 crate::hub::TransportCause::ConnectionTimeout
-                | crate::hub::TransportCause::Connection => {
-                    Refusal::HubUnreachable { since_ms: None }
-                }
-                // Sent, and no answer: an order may have been applied, so
-                // it is not called unreachable.
-                crate::hub::TransportCause::Timeout | crate::hub::TransportCause::Cut => {
-                    Refusal::UpstreamFailed {
-                        service: Service::Hub,
-                        status: None,
-                    }
-                }
+                | crate::hub::TransportCause::Connection
+                | crate::hub::TransportCause::Cut => Refusal::HubUnreachable { since_ms: None },
+                crate::hub::TransportCause::Timeout => Refusal::UpstreamFailed {
+                    service: Service::Hub,
+                    status: None,
+                },
             })
         })
     }

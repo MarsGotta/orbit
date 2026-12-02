@@ -7,11 +7,12 @@ use orbit_core::{
         MeetingDocument, MeetingList, Section, Template, TemplateDraft, TemplateLinks,
         TemplateList, TurnsPage,
     },
-    refusal::{Refusal, Resource, Service},
+    refusal::{Operation, Refusal, Resource, Service},
 };
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
+use std::time::Instant;
 
 /// The hub's error envelope (`message`, `code` and its typed `refusal`).
 /// Its longest note message names two revisions (under 100 bytes); 4 KiB
@@ -56,6 +57,9 @@ pub enum Answer<T> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Unreached {
     Transport(&'static str),
+    Timeout {
+        waited_ms: u64,
+    },
     TooLarge {
         bytes: u64,
         max_bytes: usize,
@@ -75,6 +79,11 @@ impl std::fmt::Display for Unreached {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Transport(cause) => formatter.write_str(cause),
+            Self::Timeout { waited_ms } => write!(
+                formatter,
+                "The hub did not respond after {waited_ms} ms (deadline {} ms)",
+                crate::hub::HUB_HTTP_TIMEOUT.as_millis()
+            ),
             Self::TooLarge { bytes, max_bytes } => write!(
                 formatter,
                 "The hub response is at least {bytes} bytes; the read ceiling is {max_bytes}"
@@ -107,9 +116,14 @@ impl<T> Answer<T> {
                 service: Service::Hub,
                 status: Some(status),
             }),
-            Self::Unreachable(Unreached::Transport(_)) => {
+            Self::Unreachable(Unreached::Transport(_) | Unreached::Cut { .. }) => {
                 Err(Refusal::HubUnreachable { since_ms: None })
             }
+            Self::Unreachable(Unreached::Timeout { waited_ms }) => Err(Refusal::Timeout {
+                operation: Operation::Recording,
+                waited_ms,
+                deadline_ms: crate::hub::HUB_HTTP_TIMEOUT.as_millis() as u64,
+            }),
             Self::Unreachable(Unreached::TooLarge { bytes, max_bytes }) => Err(Refusal::TooLarge {
                 resource: Resource::HubResponse,
                 bytes,
@@ -119,10 +133,6 @@ impl<T> Answer<T> {
                 service: Service::Hub,
                 status: Some(status),
             }),
-            Self::Unreachable(Unreached::Cut { received_bytes }) => Err(Refusal::HubReplyInvalid {
-                field: "body".into(),
-                received_bytes: Some(received_bytes as u64),
-            }),
             Self::Unreachable(Unreached::Shape) => Err(Refusal::HubReplyInvalid {
                 field: "body".into(),
                 received_bytes: None,
@@ -131,21 +141,31 @@ impl<T> Answer<T> {
     }
 }
 
-fn transport_cause(error: &reqwest::Error) -> &'static str {
+fn transport_failure(
+    error: &reqwest::Error,
+    started: Instant,
+    received_bytes: Option<usize>,
+) -> Unreached {
     use crate::hub::TransportCause;
-    match TransportCause::of(error) {
-        TransportCause::ConnectionTimeout | TransportCause::Timeout => {
-            "The hub did not respond in time"
+    match (TransportCause::of(error), received_bytes) {
+        (TransportCause::ConnectionTimeout | TransportCause::Connection, _) => {
+            Unreached::Transport("Could not connect to the hub")
         }
-        TransportCause::Connection => "Could not connect to the hub",
-        TransportCause::Cut => "The connection to the hub was cut",
+        (TransportCause::Timeout, _) => Unreached::Timeout {
+            waited_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
+        },
+        (TransportCause::Cut, Some(received_bytes)) => Unreached::Cut { received_bytes },
+        (TransportCause::Cut, None) => Unreached::Transport("The connection to the hub was cut"),
     }
 }
 
-async fn answer<T: DeserializeOwned>(sent: Result<reqwest::Response, reqwest::Error>) -> Answer<T> {
+async fn answer<T: DeserializeOwned>(
+    sent: Result<reqwest::Response, reqwest::Error>,
+    started: Instant,
+) -> Answer<T> {
     let response = match sent {
         Ok(response) => response,
-        Err(error) => return Answer::Unreachable(Unreached::Transport(transport_cause(&error))),
+        Err(error) => return Answer::Unreachable(transport_failure(&error, started, None)),
     };
     let status = response.status().as_u16();
     if !response.status().is_success() {
@@ -178,9 +198,10 @@ async fn answer<T: DeserializeOwned>(sent: Result<reqwest::Response, reqwest::Er
             bytes: size.bytes,
             max_bytes: size.max_bytes as usize,
         }),
-        Err(crate::hub::BodyError::Cut { received_bytes, .. }) => {
-            Answer::Unreachable(Unreached::Cut { received_bytes })
-        }
+        Err(crate::hub::BodyError::Cut {
+            received_bytes,
+            source,
+        }) => Answer::Unreachable(transport_failure(&source, started, Some(received_bytes))),
     }
 }
 
@@ -237,7 +258,8 @@ impl NoteHub {
         if let Some(body) = body {
             request = request.json(&body);
         }
-        answer(request.send().await).await
+        let started = Instant::now();
+        answer(request.send().await, started).await
     }
 
     /// `GET /v1/recordings?before_ms=&before_id=&limit=`: the page after
