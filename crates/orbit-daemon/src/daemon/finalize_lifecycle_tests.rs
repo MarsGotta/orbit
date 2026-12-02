@@ -2,6 +2,98 @@
 use super::*;
 use orbit_core::{Connection, Decision};
 
+#[tokio::test]
+async fn maintenance_finds_a_durable_closure_without_waiting_for_the_writer() -> Result<()> {
+    let directory = tempfile::tempdir()?;
+    let (mut runtime, mut helper) = fixture(directory.path())?;
+    let stream = start(&mut runtime, &mut helper, "closed-meeting").await?;
+    finish(&mut runtime, &mut helper, &stream).await?;
+    drop(runtime);
+
+    let (mut runtime, _helper) = reopen(directory.path()).await?;
+    let closure = runtime
+        .fixture_store
+        .get_job("finalize-closed-meeting")?
+        .context("the closed recording has no durable job")?;
+    let recording = runtime
+        .state
+        .durable
+        .capture
+        .recording
+        .as_ref()
+        .context("recording absent")?;
+    assert_eq!(recording.id, "closed-meeting");
+    assert_eq!(recording.phase, CapturePhase::Idle);
+    assert!(recording.ended_at_ms.is_some());
+    maintain_with_writer_held(&mut runtime).await?;
+    assert_eq!(runtime.fixture_store.get_job(&closure.id)?, Some(closure));
+    poison_fixture_closure(&runtime)?;
+    maintain_with_writer_held(&mut runtime).await
+}
+
+#[tokio::test]
+async fn maintenance_remembers_a_closure_after_the_enqueue_receipt() -> Result<()> {
+    let directory = tempfile::tempdir()?;
+    let (mut runtime, mut helper) = fixture(directory.path())?;
+    let stream = start(&mut runtime, &mut helper, "closed-meeting").await?;
+    finish(&mut runtime, &mut helper, &stream).await?;
+    crate::daemon::authority_fixture::set(
+        &mut runtime.state,
+        "connection",
+        json!(Connection::Offline),
+    );
+    assert!(
+        runtime
+            .fixture_store
+            .get_job("finalize-closed-meeting")?
+            .is_some()
+    );
+    poison_fixture_closure(&runtime)?;
+    maintain_with_writer_held(&mut runtime).await
+}
+
+/// A repeat lookup fails even if it never waits for the writer.
+fn poison_fixture_closure(runtime: &Runtime) -> Result<()> {
+    let db = rusqlite::Connection::open(runtime.paths.store.join("orbit.sqlite3"))?;
+    assert_eq!(
+        db.execute(
+            "UPDATE jobs SET payload=x'00' WHERE id='finalize-closed-meeting'",
+            []
+        )?,
+        1
+    );
+    assert!(runtime.reader.get_job("finalize-closed-meeting").is_err());
+    Ok(())
+}
+
+async fn maintain_with_writer_held(runtime: &mut Runtime) -> Result<()> {
+    use std::{
+        future::Future,
+        pin::pin,
+        task::{Context as TaskContext, Poll, Waker},
+    };
+
+    let release = crate::daemon::store_actor_tests::hold_the_actor(runtime)?;
+    let watch = runtime.turn_watch.clone();
+    watch.begin(crate::daemon::turn_watch::TurnSource::tick());
+    let mut turn = pin!(runtime.maintain_state());
+    let first = turn
+        .as_mut()
+        .poll(&mut TaskContext::from_waker(Waker::noop()));
+    drop(release);
+    match first {
+        Poll::Ready(result) => result,
+        Poll::Pending => {
+            turn.await?;
+            let _ = watch.end();
+            let wait = watch.take_slowest_since_tick().and_then(|turn| turn.wait);
+            let site = wait.as_ref().map(|part| part.name());
+            let took = wait.as_ref().map(|part| part.took());
+            bail!("maintain_state was pending while the writer was held: {site:?} ({took:?})");
+        }
+    }
+}
+
 /// What the actor loop does with the error: it is contained by its
 /// class, cut or said, and never latches a stop. Both failures here are the
 /// capture's own (closing the recording it sealed), so they are cut causes.
