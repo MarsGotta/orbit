@@ -31,12 +31,15 @@ English interface; names must match the language currently visible in the app.
 
 Only `main` and `panel` are accepted. DOM roles use web names (`button`,
 `textbox`, `heading`, `link`, `radio`, etc.). Names come from ARIA labels,
-labelled-by references, HTML field labels or visible text. Hidden and inert
-subtrees are excluded. A press/type requires exactly one visible role/name
+labelled-by references, HTML field labels or visible text. Reads and actions
+follow open shadow roots and slots in rendered order. A label ID is looked up
+in the control's own DOM root. Hidden and inert subtrees are excluded across
+shadow boundaries. A press/type requires exactly one visible role/name
 match; refusal returns `cause: "match_count"`, the role, name and count.
 Disabled elements and non-writable fields are refused. Typing replaces an
 input/textarea's value with the native prototype setter, then sends bubbling
-input/change events so controlled React fields see it.
+input/change events. The input event crosses shadow boundaries as a native
+input event does, so a React wrapper can see it.
 
 A press calls the matching element's `.click()` in the web view. Its existing
 React handler issues the application's ordinary command. It never invokes
@@ -135,8 +138,13 @@ CuaDriver session. No Mac timing improvement is claimed until the reviewer
 measures complete runs under the same conditions.
 
 Linux verifies the protocol, injected DOM, public driver and dry-run checks.
-It cannot prove WebKit delivery, AppKit behavior or real AX visibility. On a
-consented, idle Mac with the isolated Orbit Pruebas fixtures, the reviewer must:
+The UI gate checks real colors and geometry inside Kimen's shadow roots in
+Playwright WebKit. Prepare the browser with `bash scripts/check.sh --install ui`.
+On Linux, Playwright can install the required system libraries with
+`pnpm exec playwright install-deps webkit` from `apps/desktop` after installing
+the locked npm dependencies. CI runs that command before the gate.
+WebKit delivery, AppKit behavior and real AX visibility need a consented, idle
+Mac with the isolated Orbit Pruebas fixtures. The reviewer must:
 
 1. Rebuild Orbit Pruebas with the current bridge and run the full Spanish
    harness. All 26 checks must pass, including the native cases below.

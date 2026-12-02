@@ -1,17 +1,17 @@
 .spinner {
-  display: inline-block;
-  width: var(--spinner-size);
-  height: var(--spinner-size);
+  --ki-spinner-indicator: var(--o-ink2);
   flex: none;
-  border: 2px solid var(--o-line2);
-  border-top-color: var(--o-ink2);
-  border-radius: 50%;
-  animation: orbit-spin var(--o-dur-spin) linear infinite;
 }
 
 /* A long piece of work the person started: «Volviendo a transcribir…». */
 .accent {
-  border-top-color: var(--o-accText);
+  --ki-spinner-indicator: var(--o-accText);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner::part(ring) {
+    animation: none;
+  }
 }
 
 .loading {

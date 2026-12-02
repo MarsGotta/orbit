@@ -87,7 +87,12 @@ jobs:
 
       - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
 
-      # --install creates server/.venv and apps/desktop/node_modules from the
-      # lockfiles, then runs every zone: rust, guards, hub and ui.
+      - name: Install system packages for Playwright WebKit
+        run: |
+          pnpm --dir apps/desktop install --frozen-lockfile
+          pnpm --dir apps/desktop exec playwright install-deps webkit
+
+      # --install syncs the locked dependencies and installs WebKit before
+      # running the browser tests in the UI zone.
       - name: Run the gate
         run: bash scripts/check.sh --install

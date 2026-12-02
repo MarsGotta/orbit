@@ -224,13 +224,7 @@
   --o-control-large: 34px;
 }
 
-/* The four movements. Nothing else moves. */
-@keyframes orbit-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
+/* Shared movements. */
 @keyframes orbit-pulse {
   50% {
     opacity: 0.3;

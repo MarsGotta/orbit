@@ -1,3 +1,5 @@
+import { KiSkeleton } from "@kimen/react/ki-skeleton";
+import "./kimen-theme.css";
 import styles from "./Skeleton.module.css";
 
 export interface SkeletonProps {
@@ -15,7 +17,7 @@ export function Skeleton({ widths, height = 12 }: SkeletonProps) {
   return (
     <div aria-hidden="true" className={styles.skeleton}>
       {widths.map((width, index) => (
-        <span className={styles.bar} key={index} style={{ width, height }} />
+        <KiSkeleton key={index} inlineSize={width} blockSize={`${height}px`} />
       ))}
     </div>
   );

@@ -5,9 +5,13 @@
 (request) => {
   const refusal = (cause, details = {}) => ({ ok: false, cause, ...details });
   const clean = (text) => (text || "").replace(/\s+/g, " ").trim();
-  function visible(element) {
-    if (element.closest('[hidden], [aria-hidden="true"], [inert]')) return false;
-    for (let parent = element; parent; parent = parent.parentElement) {
+  const excludedTags = ["SCRIPT", "STYLE", "TEMPLATE"];
+  function composedParent(element) {
+    return element.assignedSlot || element.parentElement || element.getRootNode().host;
+  }
+  function exposed(element) {
+    for (let parent = element; parent; parent = composedParent(parent)) {
+      if (parent.matches('[hidden], [aria-hidden="true"], [inert]')) return false;
       const style = getComputedStyle(parent);
       if (
         style.display === "none" ||
@@ -16,7 +20,27 @@
       )
         return false;
     }
-    return element.getClientRects().length > 0;
+    return true;
+  }
+  function visible(element) {
+    return exposed(element) && element.getClientRects().length > 0;
+  }
+  // Follow the rendered order and visit assigned light DOM only at its slot.
+  function* children(element) {
+    for (const child of (element.shadowRoot || element).childNodes) {
+      if (child instanceof HTMLElement && child.tagName === "SLOT") {
+        if (exposed(child)) yield* child.assignedNodes({ flatten: true });
+      } else {
+        yield child;
+      }
+    }
+  }
+  function* descendants(element) {
+    for (const child of children(element)) {
+      if (!(child instanceof HTMLElement) || excludedTags.includes(child.tagName)) continue;
+      yield child;
+      yield* descendants(child);
+    }
   }
   function role(element) {
     const explicit = element.getAttribute("role");
@@ -44,7 +68,7 @@
     );
   }
   function visibleText(element) {
-    return Array.from(element.childNodes)
+    return Array.from(children(element))
       .map((child) => {
         if (child.nodeType === 3) return child.textContent;
         return child instanceof HTMLElement && visible(child) ? visibleText(child) : "";
@@ -57,14 +81,14 @@
       return clean(
         ids
           .split(/\s+/)
-          .map((id) => document.getElementById(id)?.textContent || "")
+          .map((id) => element.getRootNode().getElementById(id)?.textContent || "")
           .join(" "),
       );
     if (element.hasAttribute("aria-label")) return clean(element.getAttribute("aria-label"));
     if (element.labels?.length)
       return clean(
         Array.from(element.labels)
-          .map((label) => label.textContent)
+          .map((label) => visibleText(label) || label.textContent)
           .join(" "),
       );
     if (element.tagName === "IMG") return clean(element.getAttribute("alt"));
@@ -124,6 +148,7 @@
         link: "AXLink",
         radio: "AXRadioButton",
         checkbox: "AXCheckBox",
+        switch: "AXCheckBox",
         combobox: "AXPopUpButton",
         tab: "AXRadioButton",
       }[role(element)] || "AXGroup"
@@ -139,8 +164,9 @@
     return `${prefix} "${row.name}"`;
   }
   function walk(element, depth, rows, lines) {
-    if (!visible(element) || ["SCRIPT", "STYLE", "TEMPLATE"].includes(element.tagName)) return;
-    const kept = semantic(element);
+    if (!exposed(element) || excludedTags.includes(element.tagName)) return;
+    const hasBox = element.getClientRects().length > 0;
+    const kept = hasBox && semantic(element);
     const kind = role(element);
     const actionable = [
       "button",
@@ -148,6 +174,7 @@
       "textbox",
       "radio",
       "checkbox",
+      "switch",
       "combobox",
       "tab",
     ].includes(kind);
@@ -171,8 +198,11 @@
       if (actionable && kind !== "link") return;
     }
     if (
+      hasBox &&
       ["P", "TIME"].includes(element.tagName) &&
-      !element.querySelector("button,a[href],input,textarea,select,[role]")
+      !Array.from(descendants(element)).some((child) =>
+        child.matches("button,a[href],input,textarea,select,[role]"),
+      )
     ) {
       const text = clean(visibleText(element));
       if (text) {
@@ -188,10 +218,9 @@
       }
       return;
     }
-    const children = Array.from(element.childNodes);
-    for (const child of children) {
+    for (const child of children(element)) {
       if (child instanceof HTMLElement) walk(child, depth + Number(kept), rows, lines);
-      else if (child.nodeType === 3 && clean(child.textContent)) {
+      else if (hasBox && child.nodeType === 3 && clean(child.textContent)) {
         const row = {
           role: "text",
           name: "",
@@ -243,7 +272,7 @@
       return refusal("field_not_writable");
     element.focus();
     setter.call(element, request.text);
-    element.dispatchEvent(new Event("input", { bubbles: true }));
+    element.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
     element.dispatchEvent(new Event("change", { bubbles: true }));
     return { ok: true, count: 1 };
   }
@@ -252,13 +281,8 @@
       // A queued evaluation may run after its Rust waiter expired. Refuse before
       // any effect; a lost callback still means an uncertain outcome, never retry.
       if (Date.now() >= request.deadline) return refusal("view_deadline_expired");
-      const elements = Array.from(document.body.querySelectorAll("*")).filter(
-        (element) =>
-          element instanceof HTMLElement &&
-          !["SCRIPT", "STYLE", "TEMPLATE"].includes(element.tagName) &&
-          visible(element),
-      );
       if (request.command === "read") return read();
+      const elements = Array.from(descendants(document.body)).filter(visible);
       const scope = request.target
         ? [resolve(request.target)].filter((element) => elements.includes(element))
         : elements;

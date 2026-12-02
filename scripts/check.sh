@@ -51,11 +51,11 @@ Zones:
             python3 -B -m unittest discover -s scripts/tests (after the hub's
             environment: the hub publish guards run uv offline from its cache)
   hub       ruff, format, the hub's pytest with its e2e, and the harness dry run
-  ui        lint, typecheck, vitest and build of apps/desktop
+  ui        lint, typecheck, Vitest in jsdom and WebKit, and build of apps/desktop
 
 Options:
   --plan       lists the steps, in order, without running anything
-  --install    creates or syncs server/.venv (uv) and apps/desktop/node_modules (pnpm)
+  --install    syncs dependencies and installs Playwright WebKit for the ui zone
   -h, --help   this help
 
 Variables:
@@ -332,11 +332,21 @@ run_hub_zone() {
 
 run_ui_zone() {
   local desktop="$ROOT/apps/desktop"
+  local browser_env=env-ui
+  if [[ -n "$INSTALL" ]]; then
+    check_run ui-webkit-install "interface · install Playwright WebKit" --needs env-ui --cwd "$desktop" -- \
+      pnpm exec playwright install webkit
+    browser_env=ui-webkit-install
+  fi
   check_run ui-lint "interface · lint" --needs env-ui --cwd "$desktop" -- pnpm run lint
   check_run ui-typecheck "interface · typecheck" --needs env-ui --cwd "$desktop" -- pnpm run typecheck
   check_run ui-test "interface · vitest" --needs env-ui --cwd "$desktop" \
     --report "junit:$LOG_DIR/ui-test.xml" -- \
     pnpm run test --reporter=default --reporter=junit "--outputFile.junit=$LOG_DIR/ui-test.xml"
+  check_run ui-webkit "interface · vitest (WebKit)" --needs "$browser_env" --cwd "$desktop" \
+    --report "junit:$LOG_DIR/ui-webkit.xml" -- \
+    pnpm exec vitest run --config vitest.kimen.config.ts --reporter=default --reporter=junit \
+      "--outputFile.junit=$LOG_DIR/ui-webkit.xml"
   check_run ui-build "interface · build" --needs env-ui --cwd "$desktop" -- pnpm run build
 }
 
