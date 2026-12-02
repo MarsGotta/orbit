@@ -7,8 +7,37 @@ English and Spanish; labels quoted below may use either language.
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-02
+
+### Added
+
+- Assistants can put an interface in the chat. With the MCP tools `emit_ui`
+  and `ui_components`, an OpenAI-compatible agent or Claude Code sends a small
+  declarative document (cards, lists, tables, statistics, charts and form
+  controls from Kimen's catalogue) with its answer. The hub checks it against
+  the allowed components and its limits (16 KiB, 64 nodes, depth 12, one
+  interface per answer, no outside links), stores it encrypted and answers a
+  refusal with the path and rule to fix; Orbit draws it under the answer.
+  Codex and Hermes refuse it for now (`ui_turn_binding_codex`,
+  `ui_turn_binding_hermes`). See `docs/generated-chat-ui.md`.
+- A button or form in such an interface sends what the person did back to the
+  agent as a new turn in the same conversation (`chat.ui.action`): the hub
+  checks it against the stored interface, keeps it in the history as the
+  person's action and queues it like a message. Every kind of agent receives
+  it.
+- Clients opt in with `X-Orbit-Chat-UI: 1` and hubs announce `ready.chat_ui`;
+  older Macs keep seeing the answer's text.
+
 ### Changed
 
+- Orbit's controls use Kimen 0.9.0 inside its own components, with Orbit's
+  look: spinners and placeholders, checkboxes, switches, segmented controls,
+  dropdowns, dialogs, popovers, the new-skill menu, notices, the turn's work,
+  plan and reasoning, attachments and code blocks. Buttons, tabs, text fields,
+  the edit menus and the conversation list keep Orbit's own, because Kimen's
+  changed how forms or the keyboard behave.
+- The hub's message table gains the columns for interfaces and actions; it
+  migrates on start.
 - Losing the connection to the hub is a warning, not a failure: an order that
   cannot leave says there is no connection and that Orbit reconnects by
   itself, background reads cut by it are not reported, and it never reaches
