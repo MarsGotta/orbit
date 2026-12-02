@@ -126,22 +126,51 @@ pub struct HubReadStatus {
     pub max_bytes: Option<u64>,
 }
 
+#[derive(Debug, thiserror::Error)]
+pub enum HubReadError {
+    #[error(transparent)]
+    Transport(#[from] TransportFailure),
+    #[error(transparent)]
+    Read(anyhow::Error),
+}
+
+impl From<reqwest::Error> for HubReadError {
+    fn from(error: reqwest::Error) -> Self {
+        Self::Transport(error.into())
+    }
+}
+
+impl From<anyhow::Error> for HubReadError {
+    fn from(error: anyhow::Error) -> Self {
+        match error.downcast::<TransportFailure>() {
+            Ok(failure) => Self::Transport(failure),
+            Err(error) => Self::Read(error),
+        }
+    }
+}
+
+fn read_url(endpoint: &HubEndpoint, development: bool, path: &str) -> Result<reqwest::Url> {
+    let base = parse_hub_url(
+        endpoint.hub_url.as_deref().context("Hub missing")?,
+        development,
+    )?;
+    Ok(base.join(path)?)
+}
+
 pub async fn sessions_page(
     endpoint: &HubEndpoint,
     token: &str,
     development: bool,
     before: Option<&str>,
     op: &Op,
-) -> Result<HubSessions> {
-    let base = validate_hub_url(
-        endpoint.hub_url.as_deref().context("Hub missing")?,
-        development,
-    )?;
-    let mut url = base.join("v1/sessions")?;
+) -> Result<HubSessions, HubReadError> {
+    let mut url = read_url(endpoint, development, "v1/sessions")?;
     url.query_pairs_mut()
         .append_pair("before", before.unwrap_or(""));
     let body = hub_read(request(reqwest::Method::GET, url, Some(token), op)?).await?;
-    admit_sessions(serde_json::from_value(body)?)
+    Ok(admit_sessions(
+        serde_json::from_value(body).map_err(anyhow::Error::from)?,
+    )?)
 }
 
 /// One page of a conversation, the newest one without `before`.
@@ -152,12 +181,8 @@ pub async fn session_messages_page(
     session_id: &str,
     before: Option<i64>,
     op: &Op,
-) -> Result<HubMessages> {
-    let base = validate_hub_url(
-        endpoint.hub_url.as_deref().context("Hub missing")?,
-        development,
-    )?;
-    let mut url = base.join("v1/sessions/")?;
+) -> Result<HubMessages, HubReadError> {
+    let mut url = read_url(endpoint, development, "v1/sessions/")?;
     url.path_segments_mut()
         .map_err(|()| anyhow::anyhow!("Hub URL has no path"))?
         .pop_if_empty()
@@ -167,12 +192,12 @@ pub async fn session_messages_page(
             .append_pair("before", &before.to_string());
     }
     let body = hub_read(request(reqwest::Method::GET, url, Some(token), op)?).await?;
-    Ok(serde_json::from_value(body)?)
+    Ok(serde_json::from_value(body).map_err(anyhow::Error::from)?)
 }
 
 /// One bounded JSON read; a refusal keeps its status and, for a page that
 /// does not fit, the hub's numbers.
-async fn hub_read(request: reqwest::RequestBuilder) -> Result<Value> {
+async fn hub_read(request: reqwest::RequestBuilder) -> Result<Value, HubReadError> {
     let response = request.send().await?;
     let status = response.status();
     if !status.is_success() {
@@ -180,14 +205,16 @@ async fn hub_read(request: reqwest::RequestBuilder) -> Result<Value> {
             .await
             .unwrap_or_default();
         let number = |key: &str| refusal.numbers.get(key).copied();
-        return Err(HubReadStatus {
-            status: status.as_u16(),
-            bytes: number("bytes"),
-            max_bytes: number("max_bytes"),
-        }
-        .into());
+        return Err(HubReadError::Read(
+            HubReadStatus {
+                status: status.as_u16(),
+                bytes: number("bytes"),
+                max_bytes: number("max_bytes"),
+            }
+            .into(),
+        ));
     }
-    bounded_json(response).await
+    Ok(bounded_json(response).await?)
 }
 
 #[cfg(test)]

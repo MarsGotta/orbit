@@ -4,6 +4,7 @@
 //! is sent once, as written, to `POST /v1/plugins/{id}/call`.
 use anyhow::{Context, Result};
 use orbit_core::plugin::PluginCall;
+use orbit_daemon::config::validate_hub_url;
 use orbit_daemon::hub_notes::NoteHub;
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -19,7 +20,7 @@ const TEST_WAIT: Duration = Duration::from_secs(20);
 
 async fn hub_at(listener: &TcpListener) -> Result<NoteHub> {
     Ok(NoteHub {
-        base: format!("http://{}/", listener.local_addr()?).parse()?,
+        base: validate_hub_url(&format!("http://{}/", listener.local_addr()?), true)?,
         token: "synthetic-device-token".into(),
         op: orbit_ipc::new_op(),
     })

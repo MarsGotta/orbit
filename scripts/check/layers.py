@@ -18,6 +18,9 @@ longer needs fails too, so every list only shortens.
             process, read as [engine] reads command_new (masked, production
             code). A launch elsewhere fails, and a file that stopped
             launching fails too. The table may be missing.
+  production_forbidden  crates a package may name only in tests. The scan
+            uses the same masked production sources as [engine]. The table
+            may be missing.
   engine    the engine packages, and for each forbidden use (launching a
             process, branching on an Apple platform, the keychain crate,
             AppKit, Unix signals) the files that may still have it. Production
@@ -55,6 +58,7 @@ REPOSITORY = Path(__file__).resolve().parents[2]
 CONFIG = Path("scripts") / "check" / "layers.toml"
 ENGINE_KEYS = ("command_new", "cfg_macos", "keyring", "appkit", "unix_signals")
 FORBIDDEN_CRATES_KEY = "forbidden_crates"
+PACKAGE_LIST_TABLES = ("packages", "optional", "launch_only_in", "production_forbidden")
 FORBIDDEN = {
     "command_new": re.compile(
         r"\bCommand\s*::\s*new\b"
@@ -113,14 +117,14 @@ def shape_problems(rules: dict) -> list[str]:
     otherwise be read letter by letter, and pass."""
     problems = [
         f"[{table}] must be a table, and it is a {type(rules[table]).__name__}"
-        for table in ("packages", "optional", "launch_only_in", "engine", "runtime")
+        for table in (*PACKAGE_LIST_TABLES, "engine", "runtime")
         if table in rules and not isinstance(rules[table], dict)
     ]
     if problems:
         return problems
     wrong_list = [
         f"[{table}].{name}"
-        for table in ("packages", "optional", "launch_only_in")
+        for table in PACKAGE_LIST_TABLES
         for name, value in rules.get(table, {}).items()
         if not is_text_list(value)
     ]
@@ -232,6 +236,7 @@ def check_packages(rules: dict, workspace: Workspace, report: Report) -> None:
         set(allowed)
         | set(rules.get("optional", {}))
         | set(rules.get("launch_only_in", {}))
+        | set(rules.get("production_forbidden", {}))
         | set(rules["engine"]["packages"])
         | {rules["runtime"]["package"]}
     )
@@ -358,6 +363,32 @@ def check_launchers(rules: dict, workspace: Workspace, root: Path, report: Repor
             )
 
 
+def check_production_forbidden(rules: dict, workspace: Workspace, root: Path, report: Report) -> None:
+    for package, crates in sorted(rules.get("production_forbidden", {}).items()):
+        if package not in workspace.directories:
+            continue
+        files = production_files(workspace.directories[package])
+        for crate in crates:
+            names = {crate}
+            names.update(
+                alias.replace("-", "_") for name, alias in workspace.crates[package] if name == crate
+            )
+            pattern = re.compile(r"\b(?:" + "|".join(map(re.escape, sorted(names))) + r")\b")
+            for file in files:
+                uses = [
+                    match.start()
+                    for match in pattern.finditer(file.masked)
+                    if not file.in_test(match.start())
+                ]
+                if uses:
+                    line = line_of(line_starts(file.masked), uses[0])
+                    report.add(
+                        "production_forbidden_use",
+                        f"{relative(file.path, root)}:{line}: {crate} in production code of "
+                        f"{package} ({len(uses)} uses)",
+                    )
+
+
 def module_of(file: RustFile, offset: int) -> tuple[str, ...]:
     """The module path at `offset`: the file's module and the inline modules around it."""
     inline = [
@@ -435,6 +466,7 @@ def check(root: Path) -> int:
     check_packages(rules, workspace, report)
     check_optional(rules, workspace, report)
     check_launchers(rules, workspace, root, report)
+    check_production_forbidden(rules, workspace, root, report)
     check_engine(rules, workspace, root, report)
     check_forbidden_crates(rules, workspace, report)
     check_runtime(rules, workspace, report)

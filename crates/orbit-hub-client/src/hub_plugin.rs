@@ -52,7 +52,7 @@ async fn exchange(
     body: Vec<u8>,
     started: Instant,
 ) -> Result<PluginOutcome, Refused> {
-    let mut url = hub.base.clone();
+    let mut url = hub.base.0.clone();
     url.path_segments_mut()
         .map_err(|()| internal("the hub address takes no path".into()))?
         .pop_if_empty()
@@ -162,7 +162,7 @@ mod tests {
     async fn a_plugin_exchange_cut_before_the_answer_is_hub_unreachable() -> anyhow::Result<()> {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
         let hub = NoteHub {
-            base: format!("http://{}", listener.local_addr()?).parse()?,
+            base: crate::validate_hub_url(&format!("http://{}", listener.local_addr()?), true)?,
             token: "synthetic".into(),
             op: uuid::Uuid::new_v4().into(),
         };

@@ -324,10 +324,22 @@ fn timed_out(started: Instant, operation: Operation, deadline: Duration) -> Refu
 
 /// What the hub's refusal of a read was, with its numbers.
 pub(super) fn hub_refusal(
-    error: &anyhow::Error,
+    error: &crate::hub::HubReadError,
     started: Instant,
     operation: Operation,
 ) -> Refusal {
+    use crate::hub::{HubReadError, TransportFailure};
+    let error = match error {
+        HubReadError::Transport(TransportFailure::Timeout { deadline }) => {
+            return timed_out(started, operation, *deadline);
+        }
+        HubReadError::Transport(
+            TransportFailure::Connection
+            | TransportFailure::ConnectionTimeout { .. }
+            | TransportFailure::Cut,
+        ) => return Refusal::HubUnreachable { since_ms: None },
+        HubReadError::Read(error) => error,
+    };
     if let Some(failure) = error.downcast_ref::<crate::hub::HubBodyTooLarge>() {
         Refusal::TooLarge {
             resource: Resource::HubResponse,
@@ -358,16 +370,6 @@ pub(super) fn hub_refusal(
                 service: orbit_core::refusal::Service::Hub,
                 status: Some(status),
             },
-        }
-    } else if let Some(failure) = error.downcast_ref::<reqwest::Error>() {
-        // Reqwest classifies timeouts without carrying the configured duration.
-        match crate::hub::TransportCause::of(failure) {
-            crate::hub::TransportCause::Timeout => {
-                timed_out(started, operation, crate::hub::HUB_HTTP_TIMEOUT)
-            }
-            crate::hub::TransportCause::Connection
-            | crate::hub::TransportCause::ConnectionTimeout
-            | crate::hub::TransportCause::Cut => Refusal::HubUnreachable { since_ms: None },
         }
     } else {
         Refusal::UpstreamFailed {

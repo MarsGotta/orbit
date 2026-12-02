@@ -7,7 +7,11 @@
 use anyhow::{Context, Result};
 use orbit_core::model::{ChunkMetadata, ChunkReceipt};
 use orbit_core::notice::Op;
-use orbit_hub_client::hub::{self, ChunkPut, HubCode, OutOfSpace, Refused};
+use orbit_hub_client::{
+    HubOrigin,
+    hub::{self, ChunkPut, HubCode, OutOfSpace, Refused},
+    validate_hub_url,
+};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -54,9 +58,9 @@ impl Received {
 async fn hub_answering(
     status: &'static str,
     answer: Value,
-) -> Result<(reqwest::Url, JoinHandle<Result<Received>>)> {
+) -> Result<(HubOrigin, JoinHandle<Result<Received>>)> {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
-    let base = reqwest::Url::parse(&format!("http://{}/", listener.local_addr()?))?;
+    let base = validate_hub_url(&format!("http://{}/", listener.local_addr()?), true)?;
     let hub = tokio::spawn(async move {
         let (mut socket, _) = listener.accept().await?;
         let mut bytes = Vec::new();

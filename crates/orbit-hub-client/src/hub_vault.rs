@@ -17,7 +17,7 @@ async fn exchange(
     hub: &crate::hub_notes::NoteHub,
     call: &VaultCall,
 ) -> Result<VaultOutcome, Box<Refusal>> {
-    let routes::Request { method, url, body } = routes::request(&hub.base, call)?;
+    let routes::Request { method, url, body } = routes::request(&hub.base.0, call)?;
     let mut request =
         crate::hub::request(method, url, Some(&hub.token), &hub.op).map_err(|_| invalid())?;
     // Shorter than LocalClient's confirmation budget, including response decoding.

@@ -1,6 +1,6 @@
 //! The public assistant reply in the voice of an agent, as the hub's voice
 //! relay gives it (hub-v1 `POST /v1/audio/speech`).
-use crate::{HubEndpoint, hub, validate_hub_url};
+use crate::{HubEndpoint, hub, hub::TransportFailure, parse_hub_url};
 use anyhow::{Context, Result, bail};
 use futures_util::StreamExt;
 use orbit_core::notice::Op;
@@ -35,7 +35,7 @@ pub async fn clip(
     agent_id: Option<&str>,
     op: &Op,
 ) -> Result<Clip> {
-    let base = validate_hub_url(
+    let base = parse_hub_url(
         endpoint.hub_url.as_deref().context("Hub not configured")?,
         development,
     )?;
@@ -50,7 +50,8 @@ pub async fn clip(
         None => json!({"text": text}),
     })
     .send()
-    .await?;
+    .await
+    .map_err(TransportFailure::from)?;
     if !response.status().is_success() {
         return Err(speech_refusal(response).await.into());
     }
@@ -112,7 +113,7 @@ async fn read_clip(response: reqwest::Response) -> Result<Vec<u8>> {
     let mut stream = response.bytes_stream();
     let mut audio = Vec::new();
     while let Some(bytes) = stream.next().await {
-        let bytes = bytes?;
+        let bytes = bytes.map_err(TransportFailure::from)?;
         if bytes.len() > MAX_SPEECH_CLIP_BYTES.saturating_sub(audio.len()) {
             bail!("The speech clip exceeds the 4 MiB limit");
         }

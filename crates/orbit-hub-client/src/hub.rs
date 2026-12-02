@@ -2,7 +2,7 @@
 //! HTTP calls made with its credential (pairing, the conversations, the
 //! attachments, a voice turn, a meeting's chunks and closure). This adapter
 //! never retries a submitted prompt.
-use crate::{HubEndpoint, validate_hub_url};
+use crate::{HubEndpoint, HubOrigin, parse_hub_url};
 use anyhow::{Context, Result, bail};
 use orbit_core::limits::{MAX_HUB_HTTP_BODY_BYTES, MAX_HUB_OUTGOING_FRAME_BYTES};
 use orbit_core::notice::Op;
@@ -22,7 +22,9 @@ pub use attachments::{
 pub use conversations::{
     HubMessage, HubMessages, HubSession, HubSessions, session_messages_page, sessions_page,
 };
-pub use conversations::{HubReadStatus, HubSessionInvalidRow, HubSessionsCursorMismatch};
+pub use conversations::{
+    HubReadError, HubReadStatus, HubSessionInvalidRow, HubSessionsCursorMismatch,
+};
 pub use link::{Events, HubEvent, run};
 pub use link::{invalid_event_name, unsent_count};
 pub use recordings::{
@@ -126,7 +128,7 @@ fn client() -> Result<&'static reqwest::Client> {
         .map_err(|error| anyhow::anyhow!("Could not prepare the HTTP client: {error}"))
 }
 
-pub fn request(
+pub(crate) fn request(
     method: reqwest::Method,
     url: reqwest::Url,
     token: Option<&str>,
@@ -188,18 +190,24 @@ pub(crate) async fn bounded_body(
     }
 }
 
-pub(crate) async fn json_body(response: reqwest::Response, limit: usize) -> Result<Value> {
+pub(crate) async fn json_body(
+    response: reqwest::Response,
+    limit: usize,
+    request_deadline: Duration,
+) -> Result<Value> {
     let bytes = bounded_body(response, limit)
         .await
         .map_err(|error| match error {
             BodyError::TooLarge(size) => anyhow::Error::from(size),
-            BodyError::Cut { source, .. } => anyhow::Error::from(source),
+            BodyError::Cut { source, .. } => {
+                TransportFailure::with_request_deadline(&source, request_deadline).into()
+            }
         })?;
     Ok(serde_json::from_slice(&bytes)?)
 }
 
-pub async fn bounded_json(response: reqwest::Response) -> Result<Value> {
-    json_body(response, MAX_HUB_HTTP_BODY_BYTES).await
+pub(crate) async fn bounded_json(response: reqwest::Response) -> Result<Value> {
+    json_body(response, MAX_HUB_HTTP_BODY_BYTES, HUB_HTTP_TIMEOUT).await
 }
 
 /// One hub error envelope. Keep its unsigned facts separate from free text;
@@ -212,8 +220,8 @@ pub struct HubRefusal {
     pub numbers: std::collections::BTreeMap<String, u64>,
 }
 
-pub async fn read_refusal(response: reqwest::Response, limit: usize) -> Result<HubRefusal> {
-    let envelope = json_body(response, limit).await?;
+pub(crate) async fn read_refusal(response: reqwest::Response, limit: usize) -> Result<HubRefusal> {
+    let envelope = json_body(response, limit, HUB_HTTP_TIMEOUT).await?;
     let details = envelope["refusal"].clone();
     let numbers = details
         .as_object()
@@ -283,13 +291,48 @@ impl TransportCause {
     }
 }
 
+/// An HTTP exchange with the hub that could not finish. A deadline is the
+/// configured budget that fired, independent of how long the caller waited.
+#[derive(Clone, Copy, Debug, thiserror::Error)]
+pub enum TransportFailure {
+    #[error("Could not connect to the hub")]
+    Connection,
+    #[error("Connecting to the hub exceeded {deadline:?}")]
+    ConnectionTimeout { deadline: Duration },
+    #[error("The hub request exceeded {deadline:?}")]
+    Timeout { deadline: Duration },
+    #[error("The connection to the hub was cut")]
+    Cut,
+}
+
+impl TransportFailure {
+    fn with_request_deadline(error: &reqwest::Error, request_deadline: Duration) -> Self {
+        match TransportCause::of(error) {
+            TransportCause::Connection => Self::Connection,
+            TransportCause::ConnectionTimeout => Self::ConnectionTimeout {
+                deadline: HUB_CONNECT_TIMEOUT,
+            },
+            TransportCause::Timeout => Self::Timeout {
+                deadline: request_deadline,
+            },
+            TransportCause::Cut => Self::Cut,
+        }
+    }
+}
+
+impl From<reqwest::Error> for TransportFailure {
+    fn from(error: reqwest::Error) -> Self {
+        Self::with_request_deadline(&error, HUB_HTTP_TIMEOUT)
+    }
+}
+
 pub async fn pair(
     endpoint: &HubEndpoint,
     code: &str,
     development: bool,
     op: &Op,
 ) -> Result<(String, String)> {
-    let base = validate_hub_url(
+    let base = parse_hub_url(
         endpoint.hub_url.as_deref().context("Hub URL missing")?,
         development,
     )?;
@@ -304,7 +347,8 @@ pub async fn pair(
     let response = request(reqwest::Method::POST, base.join("v1/pair")?, None, op)?
         .json(&body)
         .send()
-        .await?;
+        .await
+        .map_err(TransportFailure::from)?;
     if !response.status().is_success() {
         bail!("The hub rejected the pairing code ({})", response.status());
     }
@@ -377,6 +421,25 @@ mod http_client_tests {
     }
 
     #[tokio::test]
+    async fn a_conversation_read_names_a_cut_before_the_response() -> Result<()> {
+        let (endpoint, peer) = reply_once(String::new()).await?;
+        let error = sessions_page(&endpoint, "synthetic", true, None, &new_op())
+            .await
+            .err()
+            .context("a cut before the response was admitted")?;
+        peer.await??;
+        assert!(
+            error.to_string().contains("connection to the hub was cut"),
+            "{error:#}"
+        );
+        assert!(
+            matches!(error, HubReadError::Transport(TransportFailure::Cut)),
+            "{error:#}"
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
     async fn notes_and_chat_bound_declared_and_streamed_bodies_and_keep_cut_counts() -> Result<()> {
         use crate::hub_notes::{Answer, NoteHub, Unreached};
         let oversize = MAX_HUB_HTTP_BODY_BYTES + 1;
@@ -401,8 +464,9 @@ mod http_client_tests {
                 let (endpoint, server) = reply_once(wire.clone()).await?;
                 if notes {
                     let hub = NoteHub {
-                        base: reqwest::Url::parse(
+                        base: crate::validate_hub_url(
                             endpoint.hub_url.as_deref().context("fixture URL missing")?,
+                            true,
                         )?,
                         token: "synthetic".into(),
                         op: new_op(),
@@ -433,10 +497,13 @@ mod http_client_tests {
                         .context("oversized or cut body was admitted")?;
                     if cut {
                         assert!(
-                            error.downcast_ref::<reqwest::Error>().is_some(),
+                            matches!(error, HubReadError::Transport(TransportFailure::Cut)),
                             "{error:#}"
                         );
                     } else {
+                        let HubReadError::Read(error) = error else {
+                            bail!("expected a body size error, got {error:#}");
+                        };
                         let size = error
                             .downcast_ref::<HubBodyTooLarge>()
                             .context("size facts missing")?;

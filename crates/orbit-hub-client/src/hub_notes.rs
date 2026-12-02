@@ -1,6 +1,7 @@
 //! HTTP adapter for the hub's meeting, note and template routes. It performs
 //! one request and names what came back; no retries here, no note content in
 //! logs.
+use crate::HubOrigin;
 use orbit_core::{
     limits::MAX_HUB_HTTP_BODY_BYTES,
     notes::{
@@ -26,7 +27,7 @@ mod reminders;
 
 #[derive(Clone)]
 pub struct NoteHub {
-    pub base: reqwest::Url,
+    pub base: HubOrigin,
     pub token: String,
     /// The op every request of this worker carries.
     pub op: orbit_core::notice::Op,
@@ -227,8 +228,8 @@ impl NoteHub {
         .await
     }
 
-    pub fn endpoint(&self, segments: &[&str]) -> Result<reqwest::Url, &'static str> {
-        let mut url = self.base.clone();
+    fn endpoint(&self, segments: &[&str]) -> Result<reqwest::Url, &'static str> {
+        let mut url = self.base.0.clone();
         url.path_segments_mut()
             .map_err(|_| "The hub URL cannot contain paths")?
             .pop_if_empty()
@@ -242,7 +243,16 @@ impl NoteHub {
         self.endpoint(&segments)
     }
 
-    pub async fn send<T: DeserializeOwned>(
+    pub async fn delete_recording(&self, recording: &str) -> Answer<Value> {
+        self.send(
+            reqwest::Method::DELETE,
+            self.recording(recording, &[]),
+            None,
+        )
+        .await
+    }
+
+    async fn send<T: DeserializeOwned>(
         &self,
         method: reqwest::Method,
         url: Result<reqwest::Url, &'static str>,
