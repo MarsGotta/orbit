@@ -9,9 +9,30 @@ English and Spanish; labels quoted below may use either language.
 
 ### Changed
 
+- Losing the connection to the hub is a warning, not a failure: an order that
+  cannot leave says there is no connection and that Orbit reconnects by
+  itself, background reads cut by it are not reported, and it never reaches
+  error reports. The top bar keeps saying «No connection to the hub» while it
+  lasts. An operating-system timeout counts as a lost connection.
+- Error reports say what failed: `upstream_failed` carries the service and the
+  HTTP status, and a timeout carries the deadline that fired.
+- Assistant names are compared in Settings as the hub compares them, so a name
+  that differs only in spaces, accents or letter forms is caught before saving.
 - The shared native modules declare iOS 18 support, with a Mac-only compile
   check for the shared Rust and Swift code; the privacy latch uses the app's
   Application Support directory on iOS.
+- The code moves without changing what it does: the daemon no longer uses the
+  HTTP library directly, agent routes live in the hub client, the page shapes
+  and event names of the Tauri channel are generated from Rust, the interface's
+  views stop importing each other and a lint rule refuses import cycles, and
+  the updater carries its own dependencies.
+
+### Fixed
+
+- After a recording closed, the daemon checked its closure with the store on
+  every turn; a slow store then stalled the daemon and the notes list failed
+  to load. The closure is now checked once, and a slow store job is logged
+  with where it was asked for.
 
 ### Removed
 
