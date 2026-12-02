@@ -61,5 +61,4 @@ export const vaultCopy = {
     "Note types (person, project, decision, topic…), their templates and the assistant’s rules.",
   untouched:
     "Sources are never rewritten. Your writing isn’t rewritten without asking: if new information conflicts, the assistant proposes a change.",
-  phaseTwo: "Available in the writing phase. This setting doesn’t perform any action yet.",
 } as const;

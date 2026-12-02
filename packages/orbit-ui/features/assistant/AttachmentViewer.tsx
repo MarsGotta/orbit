@@ -9,7 +9,7 @@ import { useModalFocus } from "../../design/use-modal-focus";
 
 import { useAttachmentUrl } from "./AttachmentGallery";
 import { CopyImage, OpenButtons } from "./ViewerActions";
-import { fileFacts } from "./MessageAttachments";
+import { fileFacts } from "./attachment-format";
 import styles from "./Viewer.module.css";
 
 const kindName = (attachment: Attachment) =>
