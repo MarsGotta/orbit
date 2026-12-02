@@ -4,9 +4,9 @@ import os
 import tomllib
 from functools import cached_property
 from pathlib import Path
-from typing import Any, ClassVar, Literal
+from typing import Any, ClassVar
 
-from pydantic import ConfigDict
+from pydantic import ConfigDict, ValidationError
 from pydantic.dataclasses import dataclass
 
 from .assistant.agent_kinds import AgentConfiguration, configured_agents
@@ -42,7 +42,6 @@ class Settings:
     # bundled/shipped commands, generated MCP configuration and environment.
     # `[assistant_tools.jail]` optionally adds host secret discovery roots.
     assistant_tools: dict[str, dict[str, Any]] | None = None
-    hermes_ws_auth: Literal["token"] = "token"
     allow_insecure_localhost: bool = False
     allowed_hosts: tuple[str, ...] = ("localhost", "127.0.0.1")
     # Preserve the published 8 MiB upload ceiling: it bounds one HTTP
@@ -149,4 +148,17 @@ class Settings:
         if "ORBIT_HUB_ASSISTANT_NAME" in os.environ:
             values["assistant_name"] = os.environ["ORBIT_HUB_ASSISTANT_NAME"]
         values["config_file"] = path.resolve()
-        return cls(**values)
+        try:
+            return cls(**values)
+        except ValidationError as exc:
+            unknown = [
+                ".".join(map(str, issue["loc"]))
+                for issue in exc.errors(include_input=False)
+                if issue["type"] in {"unexpected_keyword_argument", "extra_forbidden"}
+            ]
+            if not unknown:
+                raise
+            raise ValueError(
+                f"{exc}\nRemove the line for {', '.join(unknown)} "
+                "(or the entire section for a table)."
+            ) from None

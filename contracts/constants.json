@@ -56,6 +56,86 @@
   {
     "copies": [
       {
+        "file": "server/orbit_hub/assistant/roster.py",
+        "name": "MAX_PROFILE_NAME_CHARS",
+        "unit": "characters"
+      },
+      {
+        "file": "packages/orbit-ui/features/assistant/assistants.ts",
+        "name": "NAME_MAX",
+        "unit": "characters"
+      },
+      {
+        "file": "contracts/hub-v1.md",
+        "name": "profile route name ceiling",
+        "pattern": "The name is trimmed, 1 to ([0-9]+) characters",
+        "unit": "characters"
+      },
+      {
+        "file": "contracts/hub-v1.md",
+        "name": "configured name retained until renamed",
+        "pattern": "`orbit\\.toml` longer than ([0-9]+) stays until renamed here",
+        "unit": "characters"
+      },
+      {
+        "file": "server/orbit_hub/routes/assistants.py",
+        "name": "HTTP body budget for the profile name",
+        "pattern": "longest valid body \\(([0-9]+) \\+ [0-9]+",
+        "unit": "characters"
+      }
+    ],
+    "name": "MAX_PROFILE_NAME_CHARS",
+    "resource": "assistant profile name set in Orbit",
+    "source": "python",
+    "unit": "characters",
+    "value": 24
+  },
+  {
+    "copies": [
+      {
+        "file": "server/orbit_hub/assistant/roster.py",
+        "name": "MAX_DESCRIPTION_CHARS",
+        "unit": "characters"
+      },
+      {
+        "file": "packages/orbit-ui/features/assistant/assistants.ts",
+        "name": "DESCRIPTION_MAX",
+        "unit": "characters"
+      },
+      {
+        "file": "contracts/hub-v1.md",
+        "name": "profile route description ceiling",
+        "pattern": "The description is at most ([0-9]+)\\s+characters",
+        "unit": "characters"
+      },
+      {
+        "file": "contracts/hub-v1.md",
+        "name": "published description ceiling",
+        "pattern": "`description` \\| at most ([0-9]+) characters, possibly empty",
+        "unit": "characters"
+      },
+      {
+        "file": "server/orbit_hub/routes/assistants.py",
+        "name": "HTTP body budget for the profile description",
+        "pattern": "longest valid body \\([0-9]+ \\+ ([0-9]+)",
+        "unit": "characters"
+      },
+      {
+        "file": "packages/orbit-ui/features/assistant/ProfileFields.tsx",
+        "name": "description counter ceiling",
+        "pattern": "counter against the hub's ([0-9]+)",
+        "unit": "characters"
+      }
+    ],
+    "name": "MAX_PROFILE_DESCRIPTION_CHARS",
+    "resource": "assistant profile description set in Orbit",
+    "source": "python",
+    "unit": "characters",
+    "value": 90
+  },
+  {
+    "copies": [
+      {
         "file": "server/orbit_hub/protocol.py",
         "name": "MAX_MUTED_SPANS",
         "unit": "spans"

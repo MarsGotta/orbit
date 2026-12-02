@@ -34,8 +34,8 @@ if TYPE_CHECKING:
 COLORS = ("c1", "c2", "c3", "c4")
 # A name set from Orbit. What it protects: the line it shares with the
 # service and a notice in «Tus asistentes» (272 px) and the wake phrase «Oye
-# {nombre}», which macOS hears as words. Why 24: the design's bound for the
-# name field. `orbit.toml` keeps its own, 48, for names an operator writes;
+# {nombre}», which macOS hears as words. The design caps the name field.
+# `orbit.toml` keeps its own bound of 48 for names an operator writes;
 # such a name stays as written until someone renames it in Orbit.
 MAX_PROFILE_NAME_CHARS = 24
 # One line under the name when choosing whom to talk to; the design's bound.

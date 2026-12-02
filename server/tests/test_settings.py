@@ -9,8 +9,6 @@ def test_retired_fields_are_rejected_and_nested_configuration_stays_typed(enviro
     settings, _, _ = environment
     with pytest.raises(ValueError, match="prefer_streaming|speech"):
         replace(settings, speech={"prefer_streaming": True})
-    with pytest.raises(ValueError, match="internal|token"):
-        replace(settings, hermes_ws_auth="internal")
     with pytest.raises(ValueError, match="meeting_transcription"):
         replace(settings, meeting_transcription={"endpoint": "http://localhost:9"})
 
@@ -19,6 +17,15 @@ def test_retired_fields_are_rejected_and_nested_configuration_stays_typed(enviro
     "retired,field",
     [
         ("max_chunk_bytes = 1\n", "max_chunk_bytes"),
+        ('hermes_ws_auth = "token"\n', r"(?s)hermes_ws_auth.*Remove the line for hermes_ws_auth"),
+        (
+            'hermes_ws_auth = "internal"\n',
+            r"(?s)hermes_ws_auth.*Remove the line for hermes_ws_auth",
+        ),
+        (
+            'obsolete_setting = "fixture-value"\n',
+            r"(?s)obsolete_setting.*Remove the line for obsolete_setting",
+        ),
         ("[calendar_sharing]\nenabled = true\n", "calendar_sharing"),
         ("[meeting_synthesis]\nenabled = true\n", "meeting_synthesis"),
         (
@@ -27,7 +34,7 @@ def test_retired_fields_are_rejected_and_nested_configuration_stays_typed(enviro
         ),
         (
             '[device_bridge]\nenabled = true\nkey_id = "k"\ncredential_file = "/fixture/key"\n',
-            "enabled",
+            r"(?s)enabled.*Remove the line for device_bridge\.enabled",
         ),
     ],
 )

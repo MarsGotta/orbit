@@ -1924,8 +1924,9 @@ All use the device bearer token. Each write answers the whole list as
 - `PUT /v1/agents/{agent_id}/profile`
   `{"name":"Nova","description":"Programa conmigo","color":"c2","primary":false}`:
   all four. The name is trimmed, 1 to 24 characters without control
-  characters, and no other agent's said the same (ignoring case and accents,
-  because the wake phrase hears it). The description is at most 90
+  characters, and must be distinct from the other names. For comparison, the
+  hub applies NFKD, removes characters with a nonzero combining class, folds
+  case and collapses runs of whitespace. The description is at most 90
   characters on one line. `primary:true` makes it the primary; the primary
   stops being it only when another one is made primary. A name set in
   `orbit.toml` longer than 24 stays until renamed here.

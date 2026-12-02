@@ -88,9 +88,10 @@ class ConstantsCopies(unittest.TestCase):
         for entry in entries:
             for copy in entry["copies"]:
                 relative = copy["file"]
-                # Python server modules are imported by the hub's guard in its
-                # own venv. Only the standalone Mac harness is read as data here.
-                if relative.startswith("server/"):
+                # The hub's guard imports Python symbols in its own venv.
+                # Prose copies are read here even when a server comment holds them.
+                pattern = copy.get("pattern")
+                if relative.startswith("server/") and pattern is None:
                     continue
                 with self.subTest(file=relative, name=copy["name"]):
                     source = (ROOT / relative).read_text()
@@ -110,7 +111,12 @@ class ConstantsCopies(unittest.TestCase):
                             f"({entry['name']}); its texts are {texts}",
                         )
                         continue
-                    actual = read_constant(source, copy["name"])
+                    if pattern is None:
+                        actual = read_constant(source, copy["name"])
+                    else:
+                        match = re.search(pattern, source)
+                        self.assertIsNotNone(match, f"{relative}:{copy['name']} is missing")
+                        actual = int(match[1])
                     if copy["unit"] == entry["unit"]:
                         expected = entry["value"]
                     else:
