@@ -105,28 +105,34 @@ const PENDING_PROBLEM_RETRY: Duration = Duration::from_millis(250);
 const MAX_PENDING_PROBLEMS: usize = 128;
 const ACTOR_HANDOFF_GRACE: Duration = Duration::from_millis(25);
 type StoreRun = Box<dyn FnOnce(&mut Store) -> bool + Send>;
+type StoreSite = &'static std::panic::Location<'static>;
 
 pub(super) enum StoreOp {
-    Run(StoreRun),
+    Run(StoreSite, StoreRun),
     Seal {
+        at: StoreSite,
         segment: Arc<crate::capture::Segment>,
         admitted_at: Instant,
     },
-    RetrySeals,
+    RetrySeals(StoreSite),
     Snapshot {
+        at: StoreSite,
         state: Box<State>,
         receipt: Option<tokio::sync::oneshot::Sender<std::result::Result<(), String>>>,
     },
     SnapshotWithJob {
+        at: StoreSite,
         state: Box<State>,
         job: Job,
         receipt: tokio::sync::oneshot::Sender<std::result::Result<(), String>>,
     },
     CriticalSnapshot {
+        at: StoreSite,
         state: Box<State>,
         receipt: tokio::sync::oneshot::Sender<std::result::Result<(), String>>,
     },
     StartupStop {
+        at: StoreSite,
         state: Box<State>,
         receipt: tokio::sync::oneshot::Sender<std::result::Result<(), String>>,
     },
@@ -277,8 +283,10 @@ impl StoreActor {
         sender.try_send(operation).map_err(admission_error)
     }
 
+    #[track_caller]
     pub(super) fn defer_snapshot(&self, state: &State) -> Result<()> {
         self.admit_snapshot(StoreOp::Snapshot {
+            at: std::panic::Location::caller(),
             state: Box::new(state.clone()),
             receipt: None,
         })?;
@@ -311,6 +319,7 @@ impl StoreActor {
         self.timed(at, async move {
             let (receipt, response) = tokio::sync::oneshot::channel();
             self.admit_snapshot(StoreOp::Snapshot {
+                at,
                 state: Box::new(state.clone()),
                 receipt: Some(receipt),
             })?;
@@ -330,6 +339,7 @@ impl StoreActor {
         self.timed(at, async move {
             let (receipt, response) = tokio::sync::oneshot::channel();
             self.admit_snapshot(StoreOp::CriticalSnapshot {
+                at,
                 state: Box::new(state.clone()),
                 receipt,
             })?;
@@ -347,6 +357,7 @@ impl StoreActor {
         self.timed(at, async move {
             let (receipt, response) = tokio::sync::oneshot::channel();
             self.admit_snapshot(StoreOp::SnapshotWithJob {
+                at,
                 state: Box::new(state.clone()),
                 job,
                 receipt,
@@ -371,11 +382,14 @@ impl StoreActor {
         F: FnOnce(&mut Store) -> Result<T> + Send + 'static,
     {
         let at = std::panic::Location::caller();
-        self.timed(at, async move { self.begin_run(operation)?.wait().await })
+        self.timed(at, async move {
+            self.seals.begin_run_at(at, operation)?.wait().await
+        })
     }
 
     /// Admit one typed operation now and return its future durable receipt.
     /// Unlike [`Self::run`], this never waits for the writer.
+    #[track_caller]
     pub(super) fn begin_run<T, F>(&self, operation: F) -> Result<StoreReceipt<T>>
     where
         T: Send + 'static,

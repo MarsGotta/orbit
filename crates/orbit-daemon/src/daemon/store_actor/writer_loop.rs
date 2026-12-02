@@ -18,6 +18,7 @@
 //! budget the thread ends: every later admission is refused, and the loop
 //! ends the daemon on the spent budget.
 use super::*;
+use crate::daemon::turn_watch::SLOW_TURN_THRESHOLD;
 use crate::supervision::{Actor, Supervision, Verdict};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
@@ -78,7 +79,7 @@ pub(super) fn run(parts: WriterParts) {
         }
 
         let step = lanes.next_step();
-        let panicked = writer.step(&mut lanes, step);
+        let panicked = writer.timed_step(&mut lanes, step);
         let panicked = panicked | writer.due(&mut lanes);
         if panicked && supervision.panicked(Actor::StoreWriter) == Verdict::GiveUp {
             break;
@@ -121,7 +122,50 @@ pub(super) fn run(parts: WriterParts) {
     }
 }
 
+fn record_slow_job(log: &crate::diagnostics::DiagnosticLog, at: StoreSite, took: Duration) {
+    let file = at.file();
+    let file = file.rsplit_once("src/").map_or(file, |(_, tail)| tail);
+    log.record(
+        "store_job_slow",
+        &[
+            ("at", &format!("{file}:{}", at.line())),
+            ("took_ms", &took.as_millis().to_string()),
+        ],
+    );
+}
+
 impl Writer {
+    fn time_job(
+        &mut self,
+        lanes: &mut Lanes,
+        at: Option<StoreSite>,
+        job: impl FnOnce(&mut Self, &mut Lanes) -> bool,
+    ) -> bool {
+        let started = at
+            .filter(|_| self.diagnostics.is_some())
+            .map(|at| (at, Instant::now()));
+        let panicked = job(self, lanes);
+        if let (Some((at, started)), Some(log)) = (started, self.diagnostics.as_ref()) {
+            let took = started.elapsed();
+            if took > SLOW_TURN_THRESHOLD {
+                record_slow_job(log, at, took);
+            }
+        }
+        panicked
+    }
+
+    fn timed_step(&mut self, lanes: &mut Lanes, step: Step) -> bool {
+        let at = match step {
+            Step::Seal => lanes.seals.front().map(|queued| queued.at),
+            Step::Retry => lanes.retry.map(|(_, at)| at),
+            Step::Flush => lanes.snapshot.as_ref().map(|pending| pending.at),
+            Step::Run => lanes.runs.front().map(|queued| queued.at),
+            Step::Critical => lanes.critical.front().map(|queued| queued.at),
+            Step::Idle => None,
+        };
+        self.time_job(lanes, at, |writer, lanes| writer.step(lanes, step))
+    }
+
     /// One step the lanes chose. Returns whether it panicked.
     fn step(&mut self, lanes: &mut Lanes, step: Step) -> bool {
         match step {
@@ -189,13 +233,15 @@ impl Writer {
             .retry_due(lanes)
             .is_some_and(|due| Instant::now() >= due)
         {
-            panicked |= self.retry_guarded(lanes);
+            // This retry batch comes from the writer's deadline.
+            let at = std::panic::Location::caller();
+            panicked |= self.time_job(lanes, Some(at), Self::retry_guarded);
         }
         if self
             .snapshot_due(lanes)
             .is_some_and(|due| Instant::now() >= due)
         {
-            panicked |= guarded(|| self.write_snapshot(lanes)).is_none();
+            panicked |= self.timed_step(lanes, Step::Flush);
         }
         panicked
     }
@@ -255,5 +301,95 @@ pub(in crate::daemon) mod faults {
         {
             panic!("injected seal panic");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::diagnostics::DiagnosticLog;
+    use anyhow::Context;
+    use serde_json::{Value, json};
+
+    fn actor(root: &std::path::Path) -> Result<StoreActor> {
+        let store = Store::open(root.join("store"), [0x42; 32])?;
+        let (events, _) = tokio::sync::mpsc::channel(1);
+        StoreActor::spawn_with_diagnostics(
+            store,
+            events,
+            DiagnosticLog::in_root(root),
+            Supervision::default(),
+        )
+    }
+
+    fn slow_jobs(root: &std::path::Path) -> Result<Vec<Value>> {
+        let log = DiagnosticLog::in_root(root);
+        let text = match std::fs::read_to_string(log.path()) {
+            Ok(text) => text,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(error) => return Err(error.into()),
+        };
+        let lines = text
+            .lines()
+            .map(serde_json::from_str)
+            .collect::<serde_json::Result<Vec<Value>>>()?;
+        Ok(lines
+            .into_iter()
+            .filter(|line| line["event"] == "store_job_slow")
+            .collect())
+    }
+
+    #[tokio::test]
+    async fn a_slow_job_logs_its_call_site_and_execution_time() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let actor = actor(directory.path())?;
+        let (entered, inside) = tokio::sync::oneshot::channel();
+        let (release, released) = mpsc::channel::<()>();
+        let line = line!() + 1;
+        let mut slow = Box::pin(actor.run(move |_| {
+            entered
+                .send(())
+                .map_err(|()| anyhow::anyhow!("lost entry signal"))?;
+            released.recv()?;
+            Ok(())
+        }));
+        tokio::select! {
+            signal = inside => signal?,
+            result = &mut slow => anyhow::bail!("the held job finished before release: {result:?}"),
+        }
+        assert!(
+            tokio::time::timeout(SLOW_TURN_THRESHOLD, &mut slow)
+                .await
+                .is_err()
+        );
+        release.send(())?;
+        slow.await?;
+        drop(actor);
+
+        let jobs = slow_jobs(directory.path())?;
+        assert_eq!(jobs.len(), 1, "{jobs:?}");
+        let took = jobs[0]["fields"]["took_ms"]
+            .as_str()
+            .context("missing took_ms")?;
+        assert!(took.parse::<u128>()? >= SLOW_TURN_THRESHOLD.as_millis());
+        assert_eq!(
+            jobs[0]["fields"],
+            json!({
+                "at": format!("daemon/store_actor/writer_loop.rs:{line}"),
+                "took_ms": took,
+            })
+        );
+        eprintln!("store_job_slow: {}", jobs[0]["fields"]);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_fast_job_is_not_logged_as_slow() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let actor = actor(directory.path())?;
+        actor.run(|_| Ok(())).await?;
+        drop(actor);
+        assert!(slow_jobs(directory.path())?.is_empty());
+        Ok(())
     }
 }

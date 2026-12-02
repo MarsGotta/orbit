@@ -21,6 +21,8 @@ pub(super) struct CaptureHandle {
     pub(super) reserve_exhausted: bool,
     pub(super) seal_retry_at: Option<std::time::Instant>,
     pub(super) interruption: Option<orbit_core::RecordingInterruption>,
+    /// The retained recording whose durable closure the loop has confirmed.
+    pub(super) enqueued_closure: Option<String>,
     /// The cut that left the recording interrupted, while it waits to
     /// resume or close (`cut_recovery`).
     pub(super) recovery: Option<cut_recovery::CutRecovery>,
@@ -42,6 +44,7 @@ impl CaptureHandle {
             reserve_exhausted: false,
             seal_retry_at: None,
             interruption: None,
+            enqueued_closure: None,
             recovery,
             frame_failures: None,
             seal_failure_active: false,

@@ -7,7 +7,16 @@ pub(in crate::daemon) struct StartupStopWriter {
 }
 
 impl StartupStopWriter {
-    pub(in crate::daemon) async fn persist(&self, state: State) -> Result<()> {
+    #[track_caller]
+    pub(in crate::daemon) fn persist(
+        &self,
+        state: State,
+    ) -> impl std::future::Future<Output = Result<()>> + '_ {
+        let at = std::panic::Location::caller();
+        async move { self.persist_at(at, state).await }
+    }
+
+    async fn persist_at(&self, at: StoreSite, state: State) -> Result<()> {
         let (receipt, response) = tokio::sync::oneshot::channel();
         let sender = self
             .sender
@@ -22,6 +31,7 @@ impl StartupStopWriter {
                 .ok_or(crate::daemon::startup::StartupError::StopWriterStopped)?;
             sender
                 .try_send(StoreOp::StartupStop {
+                    at,
                     state: Box::new(state),
                     receipt,
                 })

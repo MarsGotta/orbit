@@ -6,6 +6,7 @@ pub(super) type Ticket = u64;
 
 pub(super) struct Queued<T> {
     pub(super) ticket: Ticket,
+    pub(super) at: StoreSite,
     pub(super) operation: T,
 }
 
@@ -13,6 +14,7 @@ pub(super) struct PendingSnapshot {
     /// The oldest admission this pending write still owes. Coalescing keeps
     /// only the newest state, and writing it pays every earlier admission.
     pub(super) since: Ticket,
+    pub(super) at: StoreSite,
     pub(super) state: Box<State>,
     pub(super) receipts: Vec<tokio::sync::oneshot::Sender<std::result::Result<(), String>>>,
 }
@@ -74,7 +76,7 @@ pub(super) struct Lanes {
     /// Seals attempted and failed, awaiting a retry. Already executed once.
     pub(super) parked: VecDeque<Parked>,
     /// The oldest `RetrySeals` not yet served.
-    pub(super) retry: Option<Ticket>,
+    pub(super) retry: Option<(Ticket, StoreSite)>,
     pub(super) snapshot: Option<PendingSnapshot>,
     pub(super) critical: VecDeque<Queued<CriticalSnapshot>>,
 }
@@ -94,18 +96,24 @@ impl Lanes {
         let ticket = self.admitted;
         self.admitted = self.admitted.saturating_add(1);
         match operation {
-            StoreOp::Run(operation) => self.runs.push_back(Queued { ticket, operation }),
+            StoreOp::Run(at, operation) => self.runs.push_back(Queued {
+                ticket,
+                at,
+                operation,
+            }),
             StoreOp::Seal {
+                at,
                 segment,
                 admitted_at,
             } => self.seals.push_back(Queued {
                 ticket,
+                at,
                 operation: (segment, admitted_at),
             }),
-            StoreOp::RetrySeals => {
-                self.retry.get_or_insert(ticket);
+            StoreOp::RetrySeals(at) => {
+                self.retry.get_or_insert((ticket, at));
             }
-            StoreOp::Snapshot { state, receipt } => {
+            StoreOp::Snapshot { at, state, receipt } => {
                 let (since, mut receipts) = self
                     .snapshot
                     .take()
@@ -116,16 +124,19 @@ impl Lanes {
                 }
                 self.snapshot = Some(PendingSnapshot {
                     since,
+                    at,
                     state,
                     receipts,
                 });
             }
             StoreOp::SnapshotWithJob {
+                at,
                 state,
                 job,
                 receipt,
             } => self.critical.push_back(Queued {
                 ticket,
+                at,
                 operation: CriticalSnapshot {
                     state,
                     job: Some(job),
@@ -133,8 +144,9 @@ impl Lanes {
                     startup_stop: false,
                 },
             }),
-            StoreOp::CriticalSnapshot { state, receipt } => self.critical.push_back(Queued {
+            StoreOp::CriticalSnapshot { at, state, receipt } => self.critical.push_back(Queued {
                 ticket,
+                at,
                 operation: CriticalSnapshot {
                     state,
                     job: None,
@@ -142,8 +154,9 @@ impl Lanes {
                     startup_stop: false,
                 },
             }),
-            StoreOp::StartupStop { state, receipt } => self.critical.push_back(Queued {
+            StoreOp::StartupStop { at, state, receipt } => self.critical.push_back(Queued {
                 ticket,
+                at,
                 operation: CriticalSnapshot {
                     state,
                     job: None,
@@ -158,18 +171,15 @@ impl Lanes {
     /// turn has come first flushes a snapshot admitted before it.
     pub(super) fn next_step(&self) -> Step {
         let seal = self.seals.front().map(|queued| queued.ticket);
+        let retry = self.retry.map(|(ticket, _)| ticket);
         let run = self.runs.front().map(|queued| queued.ticket);
         let critical = self.critical.front().map(|queued| queued.ticket);
-        let Some(oldest) = [seal, self.retry, run, critical]
-            .into_iter()
-            .flatten()
-            .min()
-        else {
+        let Some(oldest) = [seal, retry, run, critical].into_iter().flatten().min() else {
             return Step::Idle;
         };
         if Some(oldest) == seal {
             Step::Seal
-        } else if Some(oldest) == self.retry {
+        } else if Some(oldest) == retry {
             Step::Retry
         } else if Some(oldest) == run {
             if self

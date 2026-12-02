@@ -237,6 +237,7 @@ impl Writer {
             // write, and holds no operation already admitted.
             lanes.snapshot = Some(PendingSnapshot {
                 since: lanes.admitted,
+                at: pending.at,
                 state: pending.state,
                 receipts: Vec::new(),
             });
