@@ -3,14 +3,21 @@ import Darwin
 
 /// Fail closed if the latch location cannot be created or inspected.
 public final class PrivacyLatch {
-    private let url: URL
+    private let url: URL?
     private let worker = DispatchQueue(label: "orbit.native.privacy-latch", qos: .userInitiated)
     public private(set) var stopped: Bool
 
     public init(root providedRoot: URL? = nil) {
-        let root = providedRoot ?? FileManager.default.homeDirectoryForCurrentUser
+        #if os(macOS)
+        let root: URL? = providedRoot ?? FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Application Support/Orbit", isDirectory: true)
-        url = root.appendingPathComponent("native-privacy-stop")
+        #else
+        let root = providedRoot ?? FileManager.default.urls(for: .applicationSupportDirectory,
+                                                          in: .userDomainMask).first?
+            .appendingPathComponent("Orbit", isDirectory: true)
+        #endif
+        url = root?.appendingPathComponent("native-privacy-stop")
+        guard let root, let url else { stopped = true; return }
         do {
             try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true,
                                                     attributes: [.posixPermissions: 0o700])
@@ -42,7 +49,8 @@ public final class PrivacyLatch {
 
     package func finishRearm() { stopped = false }
 
-    private static func persistStop(at url: URL) throws {
+    private static func persistStop(at url: URL?) throws {
+        guard let url else { throw NativeStateFailure.latchDirectory }
         let descriptor = open(url.path, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, mode_t(0o600))
         guard descriptor >= 0 else { throw NativeStateFailure.latchWrite }
         defer { close(descriptor) }
@@ -55,7 +63,8 @@ public final class PrivacyLatch {
         stopped = false
     }
 
-    private static func removeStop(at url: URL) throws {
+    private static func removeStop(at url: URL?) throws {
+        guard let url else { throw NativeStateFailure.latchDirectory }
         if FileManager.default.fileExists(atPath: url.path) {
             try FileManager.default.removeItem(at: url)
         }

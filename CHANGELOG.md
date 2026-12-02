@@ -7,6 +7,12 @@ English and Spanish; labels quoted below may use either language.
 
 ## [Unreleased]
 
+### Changed
+
+- The shared native modules declare iOS 18 support, with a Mac-only compile
+  check for the shared Rust and Swift code; the privacy latch uses the app's
+  Application Support directory on iOS.
+
 ### Removed
 
 - The hub setting `hermes_ws_auth` has been removed. Delete that line from
