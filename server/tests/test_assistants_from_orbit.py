@@ -9,6 +9,7 @@ Names, ids and conversations are invented.
 import json
 import sys
 from dataclasses import replace
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
@@ -77,6 +78,35 @@ def new_agent(service="codex", name="Phobos", **changes):
 
 
 # Profile ---------------------------------------------------------------------
+
+NAME_CASES = json.loads(
+    (Path(__file__).resolve().parents[2] / "contracts/assistant-name-cases.json").read_text(
+        encoding="utf-8"
+    )
+)
+
+
+@pytest.mark.parametrize(
+    "stored,candidate,taken",
+    [
+        pytest.param(case["stored"], case["candidate"], case["taken"], id=case["case"])
+        for case in NAME_CASES
+    ],
+)
+def test_profile_name_comparison_contract(environment, tmp_path, stored, candidate, taken):
+    settings, store, adapter = environment
+    settings = with_adapters(settings, tmp_path)
+    paired = device(store)
+    with hub(settings, store, adapter) as http:
+        first = http.put(
+            "/v1/agents/deimos/profile", json=profile(stored, primary=True), headers=auth(paired)
+        )
+        assert first.status_code == 200, first.json()
+        second = http.put("/v1/agents/lyra/profile", json=profile(candidate), headers=auth(paired))
+    assert second.status_code == (409 if taken else 200), second.json()
+    if taken:
+        assert second.json()["code"] == "agent_name_taken"
+        assert second.json()["refusal"]["agent_id"] == "deimos"
 
 
 def test_ready_carries_each_agents_profile_and_the_primary(environment, tmp_path):

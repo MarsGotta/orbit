@@ -6,8 +6,6 @@ device WebSocket (`ws`) and each plugin's routes (`plugins`).
 """
 
 import time
-from importlib.metadata import PackageNotFoundError
-from importlib.metadata import version as installed_version
 
 from fastapi import FastAPI
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -21,22 +19,9 @@ from .http_boundary import allowed_transport, bounded_body, validate_wav
 from .lifespan import lifespan
 from .meetings.routes import mount as mount_meetings
 from .meetings_bridge.routes import mount as mount_meetings_bridge
+from .metadata import hub_version
 from .notes import mount as mount_notes
 from .storage import Store
-
-
-def hub_version() -> str:
-    """What this hub reports about itself, read from its installed metadata.
-
-    A literal here was a second copy of the number with nothing keeping it in
-    step, and it sat one release behind the rest of the repository. A checkout
-    that was never installed has no metadata to read, and saying so is honest
-    where naming a version this build may not be is not.
-    """
-    try:
-        return installed_version("orbit-hub")
-    except PackageNotFoundError:
-        return "unknown"
 
 
 def create_app(

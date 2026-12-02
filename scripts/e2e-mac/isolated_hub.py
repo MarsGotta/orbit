@@ -150,7 +150,6 @@ data_dir = "{paths.hub / "data"}"
 key_file = "{paths.hub / "storage.key"}"
 hermes_url = "http://127.0.0.1:{hermes_port}"
 hermes_credential_file = "{paths.hermes_token}"
-hermes_ws_auth = "token"
 profile = "{profile}"
 allow_insecure_localhost = true
 allowed_hosts = ["{host}"]

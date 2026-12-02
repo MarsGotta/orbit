@@ -7,6 +7,7 @@ import signal
 from contextlib import suppress
 
 from ..errors import HubError
+from ..metadata import hub_version
 from .codex_policy import startup_arguments
 from .official_tools import MAX_AGENT_MESSAGE_BYTES, START_TIMEOUT_SECONDS
 from .tool_availability import launch_failure
@@ -60,8 +61,6 @@ class CodexRpc:
             await self.stop_process()
             raise HubError("agent_stopped", "Codex closed during startup")
         self.reader = asyncio.create_task(self.read())
-        from ..app import hub_version
-
         await self.call(
             "initialize",
             {

@@ -27,7 +27,7 @@ def as_json(value):
 def test_python_copies_match_exported_limits():
     for entry in json.loads(REGISTRY.read_text()):
         for copy in entry["copies"]:
-            if not copy["file"].startswith("server/"):
+            if not copy["file"].startswith("server/") or "pattern" in copy:
                 continue
             module = copy["file"].removeprefix("server/").removesuffix(".py").replace("/", ".")
             actual = importlib.import_module(module)

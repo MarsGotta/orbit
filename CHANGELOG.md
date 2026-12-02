@@ -7,6 +7,11 @@ English and Spanish; labels quoted below may use either language.
 
 ## [Unreleased]
 
+### Removed
+
+- The hub setting `hermes_ws_auth` has been removed. Delete that line from
+  `orbit.toml` before starting the upgraded hub.
+
 ## [0.16.0] - 2026-11-09
 
 ### Added

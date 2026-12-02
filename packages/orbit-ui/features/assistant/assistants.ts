@@ -114,14 +114,39 @@ export function composerBlock(agent: Agent | undefined, nowMs: number): string |
   return null;
 }
 
-/** The hub's ceiling on a name (hub-v1 `PUT /v1/agents/{id}/profile`). */
+/** The profile name fits beside the service and status, and stays short for the wake phrase. */
 export const NAME_MAX = 24;
-/** The hub's ceiling on a description. */
+/** The design budgets one line under the name for the profile description. */
 export const DESCRIPTION_MAX = 90;
 
-/** A name as the wake phrase hears it, and as the hub compares it: no case, no accents. */
+function hasCombiningClass(character: string): boolean {
+  // NFD preserves class-zero characters as boundaries. Any nonzero class
+  // reorders against class 240 (U+0345) or class 1 (U+0334).
+  const afterHigh = "\u0345" + character;
+  const beforeLow = character + "\u0334";
+  return afterHigh.normalize("NFD") !== afterHigh || beforeLow.normalize("NFD") !== beforeLow;
+}
+
+function foldCase(character: string): string {
+  // JS has no casefold. Round-trip each scalar so expansions such as ẞ → ß → SS
+  // match Python without applying word-final casing. Dotless i and Cherokee
+  // have special folds in Unicode's default case folding.
+  if (character === "ı") return character;
+  if (/\p{Script=Cherokee}/u.test(character)) return character.toUpperCase();
+  return character.toLowerCase().toUpperCase().toLowerCase();
+}
+
+/** Match the hub's spoken name key, including compatibility forms and whitespace. */
 export function nameKey(name: string): string {
-  return name.trim().normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("es");
+  return Array.from(name.normalize("NFKD"))
+    .filter((character) => !hasCombiningClass(character))
+    .map((character) =>
+      // Python also treats these four information separators as whitespace.
+      character >= "\u001c" && character <= "\u001f" ? " " : foldCase(character),
+    )
+    .join("")
+    .replace(/\p{White_Space}+/gu, " ")
+    .replace(/^ | $/g, "");
 }
 
 /** What is wrong with a name for `agentId`, or null; the hub checks the same. */

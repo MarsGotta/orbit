@@ -1,0 +1,14 @@
+[
+  { "case": "repeated spaces", "stored": "Nova Lab", "candidate": "Nova  Lab", "taken": true },
+  { "case": "Unicode spaces", "stored": "Luma Sala", "candidate": " Luma\u2003\u202fSala ", "taken": true },
+  { "case": "accents and case", "stored": "Velora", "candidate": "Vélóra", "taken": true },
+  { "case": "compatibility forms", "stored": "Fiora Lab", "candidate": "ﬁora Ｌａｂ", "taken": true },
+  { "case": "full case folding", "stored": "Nessa", "candidate": "Neẞa", "taken": true },
+  { "case": "Greek sigma", "stored": "Νόσα", "candidate": "Νόϲα", "taken": true },
+  { "case": "Cherokee case folding", "stored": "ᎠᎡᎳ", "candidate": "ꭰꭱꮃ", "taken": true },
+  { "case": "combining class one", "stored": "Vela", "candidate": "Ve\u0334la", "taken": true },
+  { "case": "combining class 240", "stored": "Αλφα", "candidate": "Αλφα\u0345", "taken": true },
+  { "case": "mark with class zero", "stored": "नव", "candidate": "नवा", "taken": false },
+  { "case": "dotless i", "stored": "Mira", "candidate": "Mıra", "taken": false },
+  { "case": "word boundary", "stored": "Nivara", "candidate": "Niva Ra", "taken": false }
+]
