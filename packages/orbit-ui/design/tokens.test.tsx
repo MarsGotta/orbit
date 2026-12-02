@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import fontCss from "./fonts.css?inline";
+import kimenThemeCss from "./kimen-theme.css?inline";
 import tokenCss from "./tokens.css?inline";
 
 it("does not ask Google for fonts from the webview", () => {
@@ -23,6 +24,15 @@ it("the dark theme, the system's light one and the fixed light one define the sa
   const fixedLight = definedIn(':root[data-theme="light"] {');
   expect([...systemLight.keys()].sort()).toEqual([...dark.keys()].sort());
   expect(fixedLight).toEqual(systemLight);
+});
+
+it("every Orbit token used by Kimen exists in the shared palette or both schemes", () => {
+  const references = new Set(
+    Array.from(kimenThemeCss.matchAll(/var\((--o-[\w-]+)/g), ([, name]) => name),
+  );
+  const declared = new Set(Array.from(tokenCss.matchAll(/(--o-[\w-]+):/g), ([, name]) => name));
+  expect(references.size).toBeGreaterThan(0);
+  expect([...references].filter((name) => !declared.has(name))).toEqual([]);
 });
 
 it("has the selection and the word under the mouse, in both themes", () => {

@@ -86,6 +86,66 @@ describe("test bridge DOM requests", () => {
     ).toMatchObject({ ok: false, cause: "view_deadline_expired" });
     expect(screen.getByRole("status").textContent).toBe(":0");
   });
+  it("reads nested shadow controls with scoped and slotted names, and dispatches to them", () => {
+    const { container } = render(
+      <>
+        <span id="field-label">Outside label</span>
+        <div data-host="">
+          <span slot="action">Save draft</span>
+          <span slot="switch">Keep draft</span>
+          <button>Unassigned</button>
+        </div>
+      </>,
+    );
+    const host = container.querySelector("[data-host]")!;
+    const shadow = host.attachShadow({ mode: "open" });
+    shadow.innerHTML = `
+      <p><button><slot name="action">Fallback</slot></button></p>
+      <label><input type="checkbox" role="switch"><slot name="switch"></slot></label>
+      <div id="nested"></div><div id="hidden" aria-hidden="true"></div>
+    `;
+    const nested = shadow.querySelector("#nested")!.attachShadow({ mode: "open" });
+    nested.innerHTML =
+      '<span id="field-label">Draft title</span><input aria-labelledby="field-label">';
+    shadow.querySelector("#hidden")!.attachShadow({ mode: "open" }).innerHTML =
+      "<button>Hidden action</button>";
+    const clicked = vi.fn();
+    const input = nested.querySelector("input")!;
+    const onInput = vi.fn();
+    const onHostInput = vi.fn();
+    shadow.querySelector("button")!.addEventListener("click", clicked);
+    input.addEventListener("input", onInput);
+    host.addEventListener("input", onHostInput);
+
+    const rows = request("read").elements as { role: string; name: string; target: number[] }[];
+    expect(rows.filter(({ role }) => ["button", "switch", "textbox"].includes(role))).toEqual([
+      expect.objectContaining({ role: "button", name: "Save draft" }),
+      expect.objectContaining({ role: "switch", name: "Keep draft", ax_role: "AXCheckBox" }),
+      expect.objectContaining({ role: "textbox", name: "Draft title" }),
+    ]);
+    expect(
+      evaluate({
+        command: "press",
+        role: "button",
+        name: "Save draft",
+        target: rows.find(({ name }) => name === "Save draft")!.target,
+        deadline: Date.now() + 2000,
+        max_reply_bytes: 100_000,
+      }),
+    ).toMatchObject({ ok: true, count: 1 });
+    expect(clicked).toHaveBeenCalledOnce();
+    expect(request("press", "Keep draft", "switch")).toMatchObject({ ok: true, count: 1 });
+    expect(shadow.querySelector<HTMLInputElement>('[role="switch"]')!.checked).toBe(true);
+    expect(request("type", "Draft title", "textbox", "A new draft")).toMatchObject({
+      ok: true,
+      count: 1,
+    });
+    expect(input.value).toBe("A new draft");
+    expect(onInput).toHaveBeenCalledOnce();
+    expect(onHostInput).toHaveBeenCalledOnce();
+    for (const name of ["Unassigned", "Hidden action", "Fallback"])
+      expect(request("press", name)).toMatchObject({ ok: false, cause: "match_count", count: 0 });
+  });
   it("refuses an oversized DOM reading before it crosses the view callback", () => {
     render(<Fixture />);
     const reply = evaluate({ command: "read", deadline: Date.now() + 2000, max_reply_bytes: 80 });

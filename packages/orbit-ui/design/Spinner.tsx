@@ -1,4 +1,6 @@
+import { KiSpinner } from "@kimen/react/ki-spinner";
 import type { CSSProperties, ReactNode } from "react";
+import "./kimen-theme.css";
 import styles from "./Spinner.module.css";
 
 /** 13 is the progress card's. */
@@ -7,10 +9,11 @@ export type SpinnerSize = 12 | 13 | 14 | 16 | 20;
 /** «Gira»: something under way that will end by itself. Never alone on screen: see `Loading`. */
 export function Spinner({ size = 14, accent = false }: { size?: SpinnerSize; accent?: boolean }) {
   return (
-    <span
+    <KiSpinner
       aria-hidden="true"
       className={`${styles.spinner} ${accent ? styles.accent : ""}`}
-      style={{ "--spinner-size": `${size}px` } as CSSProperties}
+      label=""
+      style={{ "--ki-spinner-size": `${size}px` } as CSSProperties}
     />
   );
 }

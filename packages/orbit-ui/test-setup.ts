@@ -5,6 +5,8 @@ import { QUERY_BUDGET_MS } from "./test-budgets";
 import { TEST_NOW_MS } from "./test-clock";
 import { useUiStore } from "./state/ui";
 
+export { shadowScreen } from "./test-shadow-screen";
+
 // A query waits for what it asks about for as long as a loaded machine
 // takes to render it, which is more than Testing Library's default second.
 // The number and the measurement it comes from are in `test-budgets.ts`.
@@ -83,5 +85,28 @@ if (!("getBoundingClientRect" in Range.prototype)) {
   Object.defineProperty(Range.prototype, "getBoundingClientRect", {
     configurable: true,
     value: () => new DOMRect(),
+  });
+}
+
+// Kimen syncs form-associated controls through these APIs. jsdom tests exercise
+// the live control and its events; form submission and validation need WebKit.
+const internals = ElementInternals.prototype;
+for (const method of ["setFormValue", "setValidity"]) {
+  if (!(method in internals)) {
+    Object.defineProperty(internals, method, { configurable: true, value: () => undefined });
+  }
+}
+if (!("states" in internals)) {
+  const states = new WeakMap<ElementInternals, Set<string>>();
+  Object.defineProperty(internals, "states", {
+    configurable: true,
+    get(this: ElementInternals) {
+      let state = states.get(this);
+      if (!state) {
+        state = new Set();
+        states.set(this, state);
+      }
+      return state;
+    },
   });
 }

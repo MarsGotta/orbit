@@ -1,0 +1,80 @@
+/* Temporary bridge until Kimen ships Orbit's theme. Replace these aliases
+   with an import of @kimen/tokens/css/orbit and set data-ki-theme="orbit". */
+@import "@kimen/tokens/css/core";
+@import "@kimen/tokens/css/ki-spinner";
+@import "@kimen/tokens/css/ki-skeleton";
+
+/* Orbit's tokens.css sets color-scheme for the system and fixed themes.
+   The same aliases resolve against either of Orbit's palettes. */
+:root {
+  --ki-surface-base: var(--o-bg);
+  --ki-surface-raised: var(--o-raised);
+  --ki-surface-s0: var(--o-bg);
+  --ki-surface-s1: var(--o-side);
+  --ki-surface-s2: var(--o-surface);
+  --ki-surface-s3: var(--o-raised);
+  --ki-surface-s4: var(--o-line);
+  --ki-surface-s5: var(--o-line2);
+  --ki-surface-hover-overlay: var(--o-hover);
+
+  --ki-text-high-em: var(--o-ink);
+  --ki-text-med-em: var(--o-ink2);
+  --ki-text-low-em: var(--o-ink3);
+  --ki-text-primary-on-primary: var(--o-white);
+  --ki-text-primary-high-em: var(--o-accText);
+  --ki-surface-primary-high-em: var(--o-acc);
+  --ki-surface-primary-high-em-hover: color-mix(in srgb, var(--o-acc) 90%, var(--o-ink));
+  --ki-surface-primary-med-em: var(--o-acc);
+  --ki-surface-primary-med-em-hover: var(--ki-surface-primary-high-em-hover);
+  --ki-surface-primary-low-em: var(--o-accSoft);
+  --ki-surface-primary-tint: var(--o-accSoft);
+  --ki-surface-tint: var(--o-acc);
+
+  --ki-outline-base-em: var(--o-line);
+  --ki-outline-strong: var(--o-line2);
+  --ki-outline-control: var(--o-line2);
+  --ki-outline-control-hover: var(--o-ink3);
+  --ki-focus-ring-color: var(--o-accText);
+  --ki-focus-ring-width: var(--o-space-2);
+  --ki-focus-ring-offset: var(--o-space-2);
+
+  --ki-text-success-high-em: var(--o-ok);
+  --ki-text-warning-high-em: var(--o-warn);
+  --ki-text-danger-high-em: var(--o-recText);
+  --ki-text-info-high-em: var(--o-info);
+  --ki-surface-success-tint: var(--o-okSoft);
+  --ki-surface-warning-tint: var(--o-warnSoft);
+  --ki-surface-danger-tint: var(--o-recSoft);
+  --ki-outline-success-high-em: var(--o-ok);
+  --ki-outline-warning-high-em: var(--o-warn);
+  --ki-outline-danger-high-em: var(--o-rec);
+  --ki-outline-info-high-em: var(--o-info);
+  --ki-state-layer-hover: var(--o-hover);
+  --ki-state-layer-focus: var(--o-accSoft);
+  --ki-state-layer-pressed: var(--o-accSoft);
+
+  --ki-radius-component-xs: var(--o-radius-xs);
+  --ki-radius-component-sm: var(--o-radius-sm);
+  --ki-radius-component-md: var(--o-radius-md);
+  --ki-radius-component-lg: var(--o-radius-lg);
+  --ki-radius-component-xl: var(--o-radius-xl);
+  --ki-radius-component-2xl: var(--o-radius-2xl);
+  --ki-radius-round: var(--o-radius-pill);
+  --ki-spacing-inline: var(--o-space-8);
+  --ki-spacing-block: var(--o-space-16);
+  --ki-spacing-compact-inset: var(--o-space-8);
+  --ki-spacing-standard-inset: var(--o-space-16);
+  --ki-typography-family-base: var(--o-font-sans);
+  --ki-typography-family-body: var(--o-font-sans);
+  --ki-typography-family-display: var(--o-font-sans);
+  --ki-typography-family-heading: var(--o-font-sans);
+  --ki-typography-family-mono: var(--o-font-mono);
+
+  --ki-spinner-radius: var(--o-radius-pill);
+  --ki-spinner-stroke: var(--o-space-2);
+  --ki-spinner-ring-duration: var(--o-dur-spin);
+  --ki-skeleton-bg: var(--o-skel);
+  --ki-skeleton-highlight: var(--o-skel2);
+  --ki-skeleton-radius: var(--o-radius-sm);
+  --ki-skeleton-shimmer-duration: var(--o-dur-shimmer);
+}
