@@ -17,6 +17,28 @@ sys.path.insert(0, str(Path(__file__).parent))
 import support_workspace_actions as actions
 
 SECRET = "invented-vendor-credential-never-export"
+GENUI_PROMPT = "Show a freight bay choice for the invented Alder Depot."
+GENUI_FALLBACK = "Type the freight bay you would like to use."
+GENUI_SPEC = {
+    "version": 1,
+    "actions": ["choose_bay"],
+    "root": {
+        "component": "ki-card",
+        "slots": {
+            "": [
+                {"component": "ki-input", "id": "bay", "props": {"label": "Freight bay"}},
+                {
+                    "component": "ki-button",
+                    "id": "choose",
+                    "props": {"type": "button"},
+                    "action": "choose_bay",
+                    "collect": {"bay": "bay"},
+                    "slots": {"": ["Use this bay"]},
+                },
+            ],
+        },
+    },
+}
 
 
 def send(value):
@@ -29,7 +51,7 @@ def record(value):
         f.write(json.dumps(value) + "\n")
 
 
-async def orbit_tool(server):
+async def orbit_tool(server, name="orbit_devices", arguments=None):
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
 
@@ -40,8 +62,12 @@ async def orbit_tool(server):
         ClientSession(read, write) as client,
     ):
         await client.initialize()
-        result = await client.call_tool("orbit_devices", {})
+        result = await client.call_tool(name, arguments or {})
         record({"mcp_result": result.model_dump(mode="json")})
+
+
+async def try_emit_ui(server):
+    await orbit_tool(server, "emit_ui", {**GENUI_SPEC, "fallback": GENUI_FALLBACK})
 
 
 def main():
@@ -123,6 +149,21 @@ def claude(args):
         elif msg["type"] == "user":
             record({"user_message": msg})
             text = str(msg["message"]["content"])
+            if GENUI_PROMPT in text or 'UI action "choose_bay"' in text:
+                if GENUI_PROMPT in text:
+                    asyncio.run(try_emit_ui(server))
+                else:
+                    send(
+                        {
+                            "type": "assistant",
+                            "message": {
+                                "model": "fixture",
+                                "content": [{"type": "text", "text": "Bay choice received."}],
+                            },
+                        }
+                    )
+                result()
+                continue
             if broken_output(text):
                 continue
             if "CAPACITY" in text:
@@ -473,6 +514,12 @@ def codex():
                 }
             )
             text = str(params["input"])
+            if GENUI_PROMPT in text or 'UI action "choose_bay"' in text:
+                if GENUI_PROMPT in text:
+                    asyncio.run(try_emit_ui(server))
+                notify("item/agentMessage/delta", itemId="text-1", delta="Bay request received.")
+                end()
+                continue
             if broken_output(text):
                 continue
             if "CAPACITY" in text:

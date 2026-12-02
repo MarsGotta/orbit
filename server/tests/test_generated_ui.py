@@ -456,6 +456,45 @@ def test_announcement_only_carries_a_small_generic_schema(ui_hub, ui_translator)
     assert "ki-file-upload" not in node["properties"]["component"]["enum"]
 
 
+def test_tool_listing_guides_the_choice_without_announcing_the_full_guide(ui_hub, ui_translator):
+    http, _, _, _ = ui_hub
+    listing = {tool.name: tool for tool in http.portal.call(ui_translator.list_tools)}
+    description = listing["emit_ui"].description
+    # One short paragraph is sent every turn; the detailed guide stays on demand.
+    assert len(description.encode()) <= 240
+    assert "plain text" in description.lower()
+    assert "choice" in description.lower()
+    assert "ui_components" in description
+
+
+def test_component_lookup_explains_action_turns_and_repairs(ui_hub, ui_translator):
+    http, _, _, _ = ui_hub
+    result = http.portal.call(ui_translator.call_tool, "ui_components", {"names": ["ki-button"]})
+    assert not result.is_error, result.content
+    payload = json.loads(result.content[0].text)
+    guide = payload["guidance"]
+    assert all(
+        phrase in guide
+        for phrase in (
+            "top-level actions",
+            "collect",
+            "new user turn in the same conversation",
+            'UI action "choose_bay" on surface <id>: {"bay":"Four"}',
+            "path and rule",
+            "measured and maximum",
+            "native approval",
+        )
+    )
+    assert payload["limits"] == {
+        "bytes": 16384,
+        "nodes": 64,
+        "depth": 12,
+        "surfaces": 1,
+        "action_bytes": 4096,
+    }
+    assert "a named action fires on click" in payload["components"]["ki-button"]["guide"]
+
+
 def test_component_lookup_returns_contracts_and_valid_examples(ui_hub, ui_translator):
     http, _, _, _ = ui_hub
     result = http.portal.call(
