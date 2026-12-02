@@ -757,6 +757,14 @@ Sign-in is stopped after 15 minutes. Sign-out runs `<command> auth logout`
 or `<command> logout`. The hub never reads credentials, and tool output is
 not logged or forwarded beyond the sign-in address and code.
 
+## Generated chat interfaces
+
+OpenAI-compatible and Claude Code agents with the `generated_ui` access group
+can publish an interactive reply through Orbit MCP. A gesture on a stored
+surface starts a new turn with the conversation's agent. The
+[generated chat UI guide](generated-chat-ui.md) covers authoring, refusals,
+agent support and real Mac acceptance.
+
 ## Assistants added from Orbit
 
 Orbit can add a Claude Code or Codex agent without restarting the hub.

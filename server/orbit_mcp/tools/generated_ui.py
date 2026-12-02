@@ -16,6 +16,7 @@ from orbit_hub.genui import (
     TURN_ENV,
     TURN_METADATA,
 )
+from orbit_hub.genui.action import MAX_UI_ACTION_BYTES
 from orbit_hub.genui.validation import MAX_UI_BYTES, MAX_UI_DEPTH, MAX_UI_NODES, MAX_UI_SURFACES
 
 from ..hub import HubClientError
@@ -37,10 +38,34 @@ _GUIDE_SECTIONS = re.split(
     r"^### <([^>]+)>\n", _GUIDE_TEXT.split("## Example (valid)", 1)[0], flags=re.MULTILINE
 )
 _GUIDES = dict(zip(_GUIDE_SECTIONS[1::2], _GUIDE_SECTIONS[2::2], strict=True))
+_ORBIT_GUIDANCE = (
+    "Use plain text for a direct answer. Use a surface for a choice, form, or visual "
+    "comparison. Supply an equivalent plain-text fallback. "
+    "Declare each action in top-level actions and bind its name on the control. "
+    "For a form, collect maps result keys to input node IDs. "
+    "A gesture arrives as a new user turn in the same conversation, for example "
+    'UI action "choose_bay" on surface <id>: {"bay":"Four"}. '
+    "Use native approval for permissions. Surface bytes count compact UTF-8 JSON with fallback. "
+    "Action bytes include the whole submission. The root is depth 1. Use the refusal path and "
+    "rule to fix the document with ui_components, or the measured and maximum values to reduce "
+    "it. Keep an accepted surface. Answer in text if emission is unavailable."
+)
 
 
 def definitions() -> tuple[Tool, ...]:
-    return tuple(Tool.model_validate(item) for item in (TOOL, COMPONENTS_TOOL))
+    emit = (
+        "Publish one Kimen surface in this Orbit chat turn for a choice, form, or visual "
+        "comparison. Use plain text when it suffices. Read ui_components first for the guide "
+        "and contracts. Supply a plain-text fallback."
+    )
+    lookup = (
+        f"Read Orbit's surface guide plus props, slots, actions and examples "
+        f"for 1 to {MAX_UI_COMPONENT_NAMES} component names."
+    )
+    return (
+        Tool.model_validate({**TOOL, "description": emit}),
+        Tool.model_validate({**COMPONENTS_TOOL, "description": lookup}),
+    )
 
 
 def lookup(arguments: dict) -> CallToolResult:
@@ -72,7 +97,9 @@ def lookup(arguments: dict) -> CallToolResult:
                 "nodes": MAX_UI_NODES,
                 "depth": MAX_UI_DEPTH,
                 "surfaces": MAX_UI_SURFACES,
+                "action_bytes": MAX_UI_ACTION_BYTES,
             },
+            "guidance": _ORBIT_GUIDANCE,
             "components": {name: _component(name) for name in dict.fromkeys(names)},
         },
         ensure_ascii=False,
@@ -90,11 +117,28 @@ def lookup(arguments: dict) -> CallToolResult:
 
 def _component(name: str) -> dict:
     schema = SCHEMA["$defs"][name]
-    contract = {"schema": schema, "guide": _GUIDES[name].strip(), "example": _EXAMPLES[name]}
+    guide = _GUIDES[name].strip()
+    if name == "ki-button":
+        guide = guide.replace(
+            "an action name fires on `ki-change`",
+            "a named action fires on click, or on `ki-change` for a toggle",
+        )
+    contract = {"schema": schema, "guide": guide, "example": _EXAMPLES[name]}
     if name == "ki-chart":
         properties = schema["properties"]
         contract["schema"] = {**schema, "properties": {**properties, "props": {"type": "object"}}}
         contract["chart_props"] = _chart_props(properties["props"]["anyOf"])
+        # The flattened prop declaration repeats chart_props. Keep the
+        # defaults here, as the schema does not describe them.
+        props, events_header, events = guide.partition("- Events")
+        defaults = [line for line in props.splitlines() if "(default: " in line]
+        contract["guide"] = "\n".join(
+            [
+                "See chart_props for the plot's constraints. Defaults:",
+                *defaults,
+                events_header + events,
+            ]
+        )
     return contract
 
 
