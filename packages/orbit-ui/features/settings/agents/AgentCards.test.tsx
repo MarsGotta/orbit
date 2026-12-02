@@ -1,5 +1,6 @@
+import { overlayContent } from "../../../design/test-overlay-dom";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { shadowScreen } from "../../../test-shadow-screen";
+import { shadowScreen, shadowWithin } from "../../../test-shadow-screen";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentAnswer } from "../../../bridge/generated/AgentAnswer";
 import type { AgentCall } from "../../../bridge/generated/AgentCall";
@@ -146,6 +147,13 @@ async function renderVega() {
   await loaded();
 }
 
+async function openSkillMenu() {
+  const button = screen.getByRole("button", { name: "Nueva habilidad" });
+  await waitFor(() => expect(button.getAttribute("aria-haspopup")).toBe("menu"));
+  fireEvent.click(button);
+  expect(button.getAttribute("aria-expanded")).toBe("true");
+}
+
 describe("an assistant's cards", () => {
   it("reads the default agent's configuration and says what each group lets it do", async () => {
     await renderVega();
@@ -188,7 +196,7 @@ describe("an assistant's cards", () => {
       },
     });
     expect(calls[2]).toEqual({ call: "config", agent_id: "vega" });
-    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(shadowScreen.queryByRole("dialog")).toBeNull();
     expect((await screen.findByRole("status")).textContent).toBe("✓ Guardado en el hub");
   });
 
@@ -300,7 +308,7 @@ describe("an assistant's cards", () => {
       name: "Contenido del SKILL.md",
     })) as HTMLTextAreaElement;
     expect(calls[1]).toEqual({ call: "skill", agent_id: "vega", name: "resumen-diario" });
-    expect(screen.getByRole("dialog", { name: "resumen-diario" })).toBeTruthy();
+    expect(await shadowScreen.findByRole("dialog", { name: "resumen-diario" })).toBeTruthy();
     expect(content.value).toBe(SKILL_TEXT);
     fireEvent.change(content, { target: { value: `${SKILL_TEXT}\nUno más.` } });
     fireEvent.click(screen.getByRole("button", { name: "Guardar habilidad" }));
@@ -313,18 +321,19 @@ describe("an assistant's cards", () => {
       }),
     );
     // Taken by the hub, the window closes.
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(shadowScreen.queryByRole("dialog")).toBeNull());
   });
 
   it("offers two ways to start a skill, and no «Pegar SKILL.md»", async () => {
     await renderVega();
     expect(screen.queryByRole("button", { name: "Pegar SKILL.md" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Nueva habilidad" }));
-    const menu = screen.getByRole("dialog", { name: "Cómo empezar la habilidad" });
+    await openSkillMenu();
+    const menu = await shadowScreen.findByRole("menu", { name: "Cómo empezar la habilidad" });
+    const host = (menu.getRootNode() as ShadowRoot).host as HTMLElement;
     expect(
-      within(menu)
-        .getAllByRole("button")
-        .map((option) => option.textContent),
+      (await shadowWithin(host).findAllByRole("menuitem")).map(
+        (option) => (option.getRootNode() as ShadowRoot).host.textContent,
+      ),
     ).toEqual([
       "Escribir desde ceroUna plantilla con su nombre y su descripción por rellenar.",
       "Importar carpetaUna carpeta con un SKILL.md: solo se lee y se envía ese archivo.",
@@ -333,9 +342,9 @@ describe("an assistant's cards", () => {
 
   it("writes a skill from scratch, named by its frontmatter", async () => {
     await renderVega();
-    fireEvent.click(screen.getByRole("button", { name: "Nueva habilidad" }));
-    fireEvent.click(screen.getByRole("button", { name: /^Escribir desde cero/ }));
-    expect(screen.getByRole("dialog", { name: "Nueva habilidad" })).toBeTruthy();
+    await openSkillMenu();
+    fireEvent.click(await shadowScreen.findByRole("menuitem", { name: /^Escribir desde cero/ }));
+    expect(await overlayContent("Nueva habilidad")).toBeTruthy();
     const content = screen.getByRole("textbox", {
       name: "Contenido del SKILL.md",
     }) as HTMLTextAreaElement;
@@ -402,13 +411,13 @@ describe("an assistant's cards", () => {
       refusal: { code: "too_many_skills", status: 409, numbers: { count: 8, max: 8 } },
     });
     await renderVega();
-    fireEvent.click(screen.getByRole("button", { name: "Nueva habilidad" }));
-    fireEvent.click(screen.getByRole("button", { name: /^Escribir desde cero/ }));
+    await openSkillMenu();
+    fireEvent.click(await shadowScreen.findByRole("menuitem", { name: /^Escribir desde cero/ }));
     fireEvent.change(screen.getByRole("textbox", { name: "Contenido del SKILL.md" }), {
       target: { value: "---\nname: otra\ndescription: Otra.\n---\n" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Guardar habilidad" }));
-    const window = screen.getByRole("dialog", { name: "Nueva habilidad" });
+    const window = await overlayContent("Nueva habilidad");
     expect((await within(window).findByRole("alert")).textContent).toBe(
       "Este agente ya tiene 8 habilidades; el máximo es 8.",
     );

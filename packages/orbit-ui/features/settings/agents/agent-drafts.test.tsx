@@ -1,3 +1,4 @@
+import "../../../design/test-overlay-dom";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { shadowScreen } from "../../../test-shadow-screen";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -131,7 +132,9 @@ describe("an agent's drafts", () => {
   it("dismissal recovers the skill draft; explicit discard lets it go", async () => {
     await openSettings();
     fireEvent.change(await openSkill(), { target: { value: `${SKILL_TEXT}\nUno más.` } });
-    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    const dialog = await shadowScreen.findByRole("dialog", { name: "resumen-diario" });
+    fireEvent(dialog, new Event("cancel", { cancelable: true }));
+    await waitFor(() => expect(shadowScreen.queryByRole("dialog")).toBeNull());
     expect((await openSkill()).value).toBe(`${SKILL_TEXT}\nUno más.`);
     fireEvent.click(screen.getByRole("button", { name: "Descartar cambios" }));
     expect((await openSkill()).value).toBe(SKILL_TEXT);

@@ -1,29 +1,45 @@
 .stack {
-  position: fixed;
-  z-index: 80;
-  top: 68px;
-  right: var(--o-space-16);
-  display: flex;
-  flex-direction: column;
-  gap: var(--o-space-8);
-  width: min(360px, calc(100vw - 32px));
+  --ki-toast-width: 360px;
+  --ki-toaster-inset-inline: var(--o-space-16);
+  --ki-toaster-inset-block: 68px;
+  --ki-toaster-gap: var(--o-space-8);
+}
+
+.stack::part(stack) {
   max-height: calc(100vh - 84px);
   overflow-y: auto;
   pointer-events: none;
 }
 
 .toast {
+  --ki-toast-bg: var(--o-surface);
+  --ki-toast-border: var(--o-line2);
+  --ki-toast-border-width: 1px;
+  --ki-toast-fg: var(--o-ink);
+  --ki-toast-message-fg: var(--o-ink);
+  --ki-toast-padding: 0px;
+  --ki-toast-radius: var(--o-radius-xl);
+  --ki-toast-shadow: var(--o-shadow);
+
+  display: block;
+  width: auto;
+  animation: orbit-in var(--o-dur-in) var(--o-ease);
+}
+
+.toast::part(toast) {
+  display: block;
+  pointer-events: auto;
+}
+
+.toast::part(icon) {
+  display: none;
+}
+
+.row {
   display: flex;
   align-items: flex-start;
   gap: var(--o-space-10);
   padding: var(--o-space-12) var(--o-space-12) var(--o-space-12) var(--o-space-14);
-  border: 1px solid var(--o-line2);
-  border-radius: var(--o-radius-xl);
-  background: var(--o-surface);
-  box-shadow: var(--o-shadow);
-  color: var(--o-ink);
-  pointer-events: auto;
-  animation: orbit-in var(--o-dur-in) var(--o-ease);
 }
 
 /* Only a notice that goes by itself fades out at the end of its time. */

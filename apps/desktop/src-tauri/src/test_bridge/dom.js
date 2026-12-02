@@ -157,6 +157,7 @@
         checkbox: "AXCheckBox",
         switch: "AXCheckBox",
         combobox: "AXPopUpButton",
+        menuitem: "AXMenuItem",
         tab: "AXRadioButton",
       }[role(element)] || "AXGroup"
     );
@@ -176,9 +177,17 @@
     const kept = hasBox && semantic(element);
     const kind = role(element);
     const actionable =
-      ["button", "link", "textbox", "radio", "checkbox", "switch", "combobox", "tab"].includes(
-        kind,
-      ) || isSelectOption(element);
+      [
+        "button",
+        "link",
+        "textbox",
+        "radio",
+        "checkbox",
+        "switch",
+        "combobox",
+        "menuitem",
+        "tab",
+      ].includes(kind) || isSelectOption(element);
     if (kept) {
       const text = ["INPUT", "TEXTAREA"].includes(element.tagName)
         ? element.value

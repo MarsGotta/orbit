@@ -1,3 +1,5 @@
+import { noticeContent } from "../../design/test-overlay-dom";
+import { shadowScreen } from "../../test-shadow-screen";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NoteListItem } from "../../bridge/generated/NoteListItem";
@@ -59,8 +61,8 @@ function show(initial: { meeting: Meeting; notes?: Notes }) {
 
 /** The notices on screen: their whole text, one each. */
 function notices(): string[] {
-  return [...screen.queryAllByRole("status"), ...screen.queryAllByRole("alert")].map(
-    (notice) => notice.textContent ?? "",
+  return [...shadowScreen.queryAllByRole("status"), ...shadowScreen.queryAllByRole("alert")].map(
+    (notice) => (notice.getRootNode() as ShadowRoot).host.textContent ?? "",
   );
 }
 
@@ -75,19 +77,21 @@ afterEach(() => {
 });
 
 describe("«Reunión guardada», until its note", () => {
-  it("stays past the five seconds of a confirmation while the note is written", () => {
+  it("stays past the five seconds of a confirmation while the note is written", async () => {
     const view = show({ meeting: meeting("recording"), notes: notes([row()]) });
     view.update({ meeting: meeting("idle"), notes: notes([row()]) });
+    await noticeContent("status");
     expect(notices()).toHaveLength(1);
     expect(notices()[0]).toContain("Reunión guardada");
     expect(notices()[0]).toContain("Te avisamos cuando la nota esté lista.");
     act(() => vi.advanceTimersByTime(40_000));
+    await noticeContent("status");
     expect(notices()).toHaveLength(1);
     expect(notices()[0]).toContain("Reunión guardada");
     expect(screen.queryByRole("button", { name: "Abrir" })).toBeNull();
   });
 
-  it("becomes «Tu nota está lista · Abrir» when the note is ready: one notice, never two", () => {
+  it("becomes «Tu nota está lista · Abrir» when the note is ready: one notice, never two", async () => {
     const view = show({
       meeting: meeting("recording"),
       notes: notes([row()], ready(3, "rec-antes")),
@@ -102,6 +106,7 @@ describe("«Reunión guardada», until its note", () => {
         ready(4),
       ),
     });
+    await noticeContent("status");
     expect(notices()).toHaveLength(1);
     expect(notices()[0]).toContain("Tu nota está lista");
     expect(notices()[0]).toContain(TITLE);
@@ -112,25 +117,25 @@ describe("«Reunión guardada», until its note", () => {
     expect(notices()).toEqual([]);
   });
 
-  it("says the note failed, in the list's words, and stays until closed", () => {
+  it("says the note failed, in the list's words, and stays until closed", async () => {
     const view = show({ meeting: meeting("recording"), notes: notes([row()]) });
     view.update({ meeting: meeting("idle"), notes: notes([row()]) });
     view.update({
       meeting: meeting("idle"),
       notes: notes([row({ state: "ready", headline: { phase: "failed" } })]),
     });
-    expect(screen.getByRole("alert").textContent).toContain("No se pudo escribir la nota");
+    expect((await noticeContent("alert")).textContent).toContain("No se pudo escribir la nota");
     expect(notices()).toHaveLength(1);
     act(() => vi.advanceTimersByTime(60_000));
-    expect(screen.getByRole("alert").textContent).toContain("No se pudo escribir la nota");
+    expect((await noticeContent("alert")).textContent).toContain("No se pudo escribir la nota");
     fireEvent.click(screen.getByRole("button", { name: "Cerrar aviso" }));
     expect(notices()).toEqual([]);
   });
 
-  it("says a transcription that failed as the list says it", () => {
+  it("says a transcription that failed as the list says it", async () => {
     const view = show({ meeting: meeting("recording"), notes: notes([row()]) });
     view.update({ meeting: meeting("idle"), notes: notes([row({ state: "failed" })]) });
-    expect(screen.getByRole("alert").textContent).toContain("No se pudo transcribir");
+    expect((await noticeContent("alert")).textContent).toContain("No se pudo transcribir");
   });
 
   it("closed by hand, it says nothing more of that meeting", () => {

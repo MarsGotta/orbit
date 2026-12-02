@@ -1,3 +1,4 @@
+import { overlayContent } from "../../design/test-overlay-dom";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { shadowScreen, shadowWithin } from "../../test-shadow-screen";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -154,11 +155,11 @@ describe("the header", () => {
     );
   });
 
-  it("the filter says how many calendars there are, with one dot each", () => {
+  it("the filter says how many calendars there are, with one dot each", async () => {
     setup();
     const filter = screen.getByRole("button", { name: /2 calendarios/ });
     fireEvent.click(filter);
-    const choices = screen.getByRole("dialog", { name: "Calendarios visibles" });
+    const choices = await overlayContent("Calendarios visibles");
     fireEvent.click(within(choices).getByRole("checkbox", { name: "Cliente" }));
     expect(screen.queryByRole("button", { name: /Visita del cliente/ })).toBeNull();
     expect(screen.getByRole("button", { name: /1 de 2 calendarios/ })).toBeTruthy();
@@ -303,11 +304,11 @@ describe("the event panel", () => {
     expect(within(details).queryByRole("button", { name: "Borrar" })).toBeNull();
   });
 
-  it("«Borrar» on a recurring event asks which ones, inside its own menu", () => {
+  it("«Borrar» on a recurring event asks which ones, inside its own menu", async () => {
     const { send } = setup();
     fireEvent.click(screen.getByRole("button", { name: /Revisión del tablero/ }));
     fireEvent.click(within(panel()).getByRole("button", { name: "Borrar" }));
-    const menu = screen.getByRole("dialog", { name: "Borrar" });
+    const menu = await overlayContent("Borrar");
     fireEvent.click(within(menu).getByRole("button", { name: "Este y los siguientes" }));
     expect(sent(send)).toContainEqual(
       expect.objectContaining({

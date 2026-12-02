@@ -1,3 +1,7 @@
+import { KiToast } from "@kimen/react/ki-toast";
+import { KiToaster } from "@kimen/react/ki-toaster";
+import "@kimen/tokens/css/ki-toast";
+import "@kimen/tokens/css/ki-toaster";
 import { useCopy } from "../i18n/CopyProvider";
 import {
   useCallback,
@@ -12,6 +16,7 @@ import type { NoticeClass } from "../bridge/generated/NoticeClass";
 
 import { Spinner } from "./Spinner";
 import { useCornerPlace } from "./toast-queue";
+import "./kimen-theme.css";
 import styles from "./Toast.module.css";
 
 const STACK_ID = "orbit-notices";
@@ -23,7 +28,10 @@ const ACTIONABLE_VISIBLE_MS = 10_000;
 
 /** The corner, top right, where every notice of the window appears. */
 export function ToastStack() {
-  return <div className={styles.stack} id={STACK_ID} />;
+  const es = useCopy();
+  return (
+    <KiToaster className={styles.stack} id={STACK_ID} label={es.shell.notice} placement="top-end" />
+  );
 }
 
 export type ToastKind = Exclude<NoticeClass, "silent">;
@@ -53,11 +61,15 @@ export function Toast({ persistent, ...props }: ToastProps) {
   const [stack, setStack] = useState<HTMLElement | null>(null);
   const shown = useCornerPlace(embedded !== true && visible);
   const close = useRef(onClose);
+  const dismissed = useRef(false);
   const duration =
     onUndo !== undefined || action !== undefined ? ACTIONABLE_VISIBLE_MS : DONE_VISIBLE_MS;
 
-  const dismiss = useCallback(() => {
+  const dismiss = useCallback((beforeClose?: () => void) => {
+    if (dismissed.current) return;
+    dismissed.current = true;
     setVisible(false);
+    beforeClose?.();
     close.current();
   }, []);
 
@@ -69,31 +81,42 @@ export function Toast({ persistent, ...props }: ToastProps) {
   }, [embedded]);
   useEffect(() => {
     if (!visible || !shown || persistent || kind !== "done") return;
-    const timer = window.setTimeout(dismiss, duration);
+    const timer = window.setTimeout(() => dismiss(), duration);
     return () => window.clearTimeout(timer);
   }, [dismiss, duration, kind, persistent, shown, visible]);
 
   if (!visible || !shown) return null;
+  // Orbit starts the timer when a corner place opens and keeps it running
+  // through hover and focus. Kimen supplies the live region and the surface.
   const toast = (
-    <div
-      aria-label={es.shell.notice}
+    <KiToast
       className={`${styles.toast} ${embedded ? styles.embedded : ""}`}
       data-expires={(kind === "done" && !persistent) || undefined}
       data-kind={kind}
-      role={kind === "fixable" || kind === "failed" ? "alert" : "status"}
+      dismissible={false}
+      duration={0}
+      onKiDismiss={(event) => {
+        if (event.target === event.currentTarget) dismiss();
+      }}
+      tone={kind === "fixable" || kind === "failed" ? "danger" : "neutral"}
       style={{ "--notice-duration": `${duration}ms` } as CSSProperties}
     >
-      <ToastBody {...props} kind={kind} dismiss={dismiss} />
-    </div>
+      <ToastBody {...props} kind={kind} dismiss={dismiss} closeLabel={es.shell.closeNotice} />
+    </KiToast>
   );
   return stack && !embedded ? createPortal(toast, stack) : toast;
 }
 
-function ToastBody(props: ToastProps & { kind: ToastKind; dismiss: () => void }) {
-  const es = useCopy();
-  const { message, detail, kind, action, onUndo, dismiss } = props;
+function ToastBody(
+  props: ToastProps & {
+    kind: ToastKind;
+    dismiss: (beforeClose?: () => void) => void;
+    closeLabel: string;
+  },
+) {
+  const { message, detail, kind, action, onUndo, dismiss, closeLabel } = props;
   return (
-    <>
+    <div className={styles.row}>
       <span aria-hidden="true" className={styles.signal} data-signal={kind}>
         {kind === "working" && <Spinner size={12} />}
       </span>
@@ -103,24 +126,24 @@ function ToastBody(props: ToastProps & { kind: ToastKind; dismiss: () => void })
         {(action !== undefined || onUndo !== undefined) && (
           <div className={styles.actions}>
             {action}
-            {onUndo && <UndoButton onUndo={onUndo} dismiss={dismiss} />}
+            {onUndo && <UndoButton onUndo={() => dismiss(onUndo)} />}
           </div>
         )}
       </div>
       <button
-        aria-label={es.shell.closeNotice}
+        aria-label={closeLabel}
         className={styles.close}
-        onClick={dismiss}
+        onClick={() => dismiss()}
         type="button"
       >
         <span aria-hidden="true">×</span>
       </button>
-    </>
+    </div>
   );
 }
 
 /** «Deshacer 9s»: the real undo, offered while the notice lasts. */
-function UndoButton({ onUndo, dismiss }: { onUndo: () => void; dismiss: () => void }) {
+function UndoButton({ onUndo }: { onUndo: () => void }) {
   const es = useCopy();
   const [count, setCount] = useState(ACTIONABLE_VISIBLE_MS / 1_000);
   useEffect(() => {
@@ -130,13 +153,7 @@ function UndoButton({ onUndo, dismiss }: { onUndo: () => void; dismiss: () => vo
     return () => window.clearInterval(interval);
   }, []);
   return (
-    <button
-      onClick={() => {
-        onUndo();
-        dismiss();
-      }}
-      type="button"
-    >
+    <button onClick={onUndo} type="button">
       {es.design.undo} {es.shellInline.undoCountdown(count)}
     </button>
   );

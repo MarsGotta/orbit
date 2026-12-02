@@ -134,29 +134,26 @@
 }
 
 .menu {
-  display: flex;
-  width: 300px;
-  max-width: 100%;
-  flex-direction: column;
-  gap: 2px;
+  --ki-menu-bg: var(--o-surface);
+  --ki-menu-fg: var(--o-ink);
+  --ki-menu-radius: var(--o-radius-xl);
+  --ki-menu-shadow: var(--o-shadow);
+}
+
+.menu::part(popup) {
+  width: min(300px, calc(100vw - 32px));
+  border: 1px solid var(--o-line2);
 }
 
 .option {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: var(--o-space-8) var(--o-space-10);
-  border: 0;
-  border-radius: var(--o-radius-md);
-  background: transparent;
-  color: var(--o-ink);
-  text-align: left;
-  cursor: pointer;
-  transition: background var(--o-dur-fast);
+  --ki-menu-item-radius: var(--o-radius-md);
+  --ki-menu-item-hover-bg: var(--o-hover);
 }
 
-.option:hover {
-  background: var(--o-hover);
+.optionTitle,
+.optionHelp {
+  display: block;
+  white-space: normal;
 }
 
 .optionTitle {
@@ -164,6 +161,7 @@
 }
 
 .optionHelp {
+  margin-top: 2px;
   color: var(--o-ink2);
   font: var(--o-text-meta);
 }

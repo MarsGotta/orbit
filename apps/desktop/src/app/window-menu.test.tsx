@@ -1,3 +1,5 @@
+import { shadowScreen } from "orbit-ui/test-shadow-screen";
+import "orbit-ui/design/test-overlay-dom";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { DaemonPort } from "orbit-ui/bridge/port";
@@ -91,7 +93,7 @@ it("opens New Recording and disables it while a recording is already running", a
   await screen.findByRole("button", { name: "Ocultar barra lateral" });
   expect(app.states.at(-1)).toMatchObject({ record: true, finish: false });
   app.menu("record");
-  expect(await screen.findByRole("dialog", { name: "Nueva grabación" })).toBeTruthy();
+  expect(await shadowScreen.findByRole("dialog", { name: "Nueva grabación" })).toBeTruthy();
   app.unmount();
   const views = baseViews();
   views.recording.meeting.phase = "recording";

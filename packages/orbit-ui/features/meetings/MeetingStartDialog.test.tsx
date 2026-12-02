@@ -1,4 +1,6 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import "../../design/test-overlay-dom";
+import { shadowScreen } from "../../test-shadow-screen";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import type { AppCommand } from "../../bridge/generated";
@@ -73,11 +75,12 @@ it.each(sources)("recording «%s» sends orbit-core's audio selection", async (s
 
 it("is «Nueva grabación», a window that Esc closes", async () => {
   const { close } = open(view());
-  const dialog = screen.getByRole("dialog", { name: "Nueva grabación" });
-  expect(dialog.textContent).toContain("Orbit graba y, al terminar, escribe la nota por ti.");
-  expect(dialog.textContent).toContain("esc para cerrar");
-  await userEvent.keyboard("{Escape}");
-  expect(close).toHaveBeenCalledOnce();
+  const dialog = await shadowScreen.findByRole("dialog", { name: "Nueva grabación" });
+  const content = (dialog.getRootNode() as ShadowRoot).host;
+  expect(content.textContent).toContain("Orbit graba y, al terminar, escribe la nota por ti.");
+  expect(content.textContent).toContain("esc para cerrar");
+  fireEvent(dialog, new Event("cancel", { cancelable: true }));
+  await waitFor(() => expect(close).toHaveBeenCalledOnce());
 });
 
 it("an untitled recording is «Reunión HH:MM» and the limit is said before it starts", () => {

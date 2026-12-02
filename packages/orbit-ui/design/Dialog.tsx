@@ -1,8 +1,10 @@
+import { KiDialog } from "@kimen/react/ki-dialog";
+import "@kimen/tokens/css/ki-dialog";
 import { useCopy } from "../i18n/CopyProvider";
-import { useEffect, useId, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, type ComponentRef, type ReactNode } from "react";
 
 import { Icon } from "./Icon";
-import { useModalFocus } from "./use-modal-focus";
+import "./kimen-theme.css";
 import styles from "./Dialog.module.css";
 
 export interface DialogProps {
@@ -14,7 +16,8 @@ export interface DialogProps {
   onClose: () => void;
 }
 
-const FIELDS = "input:not(:disabled), textarea:not(:disabled), select:not(:disabled)";
+const FIELDS =
+  "input:not(:disabled):not([type=hidden]), textarea:not(:disabled), select:not(:disabled)";
 
 /**
  * A window over the view. Esc, a press outside it or its × close it; the focus
@@ -22,60 +25,77 @@ const FIELDS = "input:not(:disabled), textarea:not(:disabled), select:not(:disab
  */
 export function Dialog({ title, subtitle, children, footer, onClose }: DialogProps) {
   const es = useCopy();
-  const titleId = useId();
-  const subtitleId = useId();
-  const panel = useModalFocus(true);
+  const content = useRef<HTMLDivElement>(null);
+  const previous = useRef<Element | null>(null);
+  const surface = useDialogDescription(subtitle);
+  useLayoutEffect(() => {
+    previous.current = document.activeElement;
+    // Keep the close button first in Tab order while entering at the first field.
+    const field = content.current?.querySelector<HTMLElement>(FIELDS);
+    if (!field || content.current?.querySelector("[autofocus]")) return;
+    field.setAttribute("autofocus", "");
+    return () => field.removeAttribute("autofocus");
+  }, []);
   useEffect(() => {
-    panel.current?.querySelector<HTMLElement>(FIELDS)?.focus();
-  }, [panel]);
+    return () => {
+      const opener = previous.current;
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+    };
+  }, []);
   return (
-    <div
-      className={styles.scrim}
-      onMouseDown={(event) => {
+    <KiDialog
+      className={styles.dialog}
+      closeOnBackdrop
+      heading={title}
+      onKiClose={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
+      open
+      ref={surface}
     >
-      <section
-        aria-describedby={subtitle ? subtitleId : undefined}
-        aria-labelledby={titleId}
-        aria-modal="true"
-        className={styles.dialog}
-        onKeyDown={(event) => {
-          if (event.key !== "Escape") return;
-          event.stopPropagation();
-          onClose();
-        }}
-        ref={panel}
-        role="dialog"
-      >
-        <header className={styles.header}>
-          <div>
-            <h2 className={styles.title} id={titleId}>
-              {title}
-            </h2>
-            {subtitle && (
-              <p className={styles.subtitle} id={subtitleId}>
-                {subtitle}
-              </p>
-            )}
-          </div>
-          <button
-            aria-label={es.controls.close}
-            className={styles.close}
-            onClick={onClose}
-            type="button"
-          >
-            <Icon name="close" size={16} />
-          </button>
-        </header>
-        <div className={styles.content}>{children}</div>
-        {footer && (
-          <footer className={styles.footer}>
-            <span className={styles.hint}>{es.controls.escToClose}</span>
-            <div className={styles.actions}>{footer}</div>
-          </footer>
-        )}
-      </section>
-    </div>
+      <div className={styles.content} ref={content}>
+        <button
+          aria-label={es.controls.close}
+          className={styles.close}
+          onClick={onClose}
+          type="button"
+        >
+          <Icon name="close" size={16} />
+        </button>
+        {subtitle && <p className={styles.subtitle}>{subtitle}</p>}
+        {children}
+      </div>
+      {footer && (
+        <footer className={styles.footer} slot="footer">
+          <span className={styles.hint}>{es.controls.escToClose}</span>
+          <div className={styles.actions}>{footer}</div>
+        </footer>
+      )}
+    </KiDialog>
   );
+}
+
+function useDialogDescription(subtitle: string | undefined) {
+  const host = useRef<ComponentRef<typeof KiDialog>>(null);
+  useLayoutEffect(() => {
+    const shadow = host.current?.shadowRoot;
+    if (!shadow) return;
+
+    // The title is a Kimen prop. Associate the subtitle with the native
+    // dialog once its public surface part is present.
+    const describe = () => {
+      const dialog = shadow.querySelector('[part="dialog"]');
+      if (!dialog) return false;
+      if (subtitle) dialog.setAttribute("aria-description", subtitle);
+      else dialog.removeAttribute("aria-description");
+      return true;
+    };
+    if (describe()) return;
+    const rendered = new MutationObserver(() => {
+      if (describe()) rendered.disconnect();
+    });
+    rendered.observe(shadow, { childList: true });
+    return () => rendered.disconnect();
+  }, [subtitle]);
+  return host;
 }

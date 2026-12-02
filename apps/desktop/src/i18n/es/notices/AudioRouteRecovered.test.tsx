@@ -1,3 +1,5 @@
+import { noticeContent } from "orbit-ui/design/test-overlay-dom";
+import { shadowScreen } from "orbit-ui/test-shadow-screen";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { Notice } from "orbit-ui/bridge/generated/Notice";
@@ -32,8 +34,8 @@ it.each<[number | undefined, string]>([
   expect(recovered(duration)).toEqual([{ op: "audio-route-recovered", class: "done", text }]);
 });
 
-it("the visible notice has no action and expires after five seconds", () => {
-  vi.useFakeTimers();
+it("the visible notice has no action and expires after five seconds", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   const dismiss = vi.fn();
   render(
     <NoticeBanner
@@ -43,13 +45,13 @@ it("the visible notice has no action and expires after five seconds", () => {
       onRetry={vi.fn()}
     />,
   );
-  expect(screen.getByRole("status").textContent).toContain("Se perdió el audio 2 s");
+  expect((await noticeContent("status")).textContent).toContain("Se perdió el audio 2 s");
   expect(screen.getAllByRole("button")).toHaveLength(1);
   expect(screen.getByRole("button", { name: "Cerrar aviso" })).toBeTruthy();
   act(() => vi.advanceTimersByTime(4_999));
-  expect(screen.getByRole("status")).toBeTruthy();
+  expect(shadowScreen.getByRole("status")).toBeTruthy();
   expect(dismiss).not.toHaveBeenCalled();
   act(() => vi.advanceTimersByTime(1));
-  expect(screen.queryByRole("status")).toBeNull();
+  expect(shadowScreen.queryByRole("status")).toBeNull();
   expect(dismiss).toHaveBeenCalledExactlyOnceWith("audio-route-recovered");
 });

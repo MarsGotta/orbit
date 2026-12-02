@@ -125,6 +125,15 @@ it("focuses the first choice when the note options open from the keyboard", asyn
   const select = page.getByRole("combobox", { name: "Model" });
   await expect.element(select).toHaveTextContent("Hub model");
   expect(select.element().matches(":focus")).toBe(true);
+  await userEvent.keyboard("{Enter}");
+  await expect.element(page.getByRole("listbox", { name: "Model" })).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(select).toHaveAttribute("aria-expanded", "false");
+  await expect.element(page.getByRole("dialog", { name: "Note options" })).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  const trigger = page.getByRole("button", { name: "Note options" });
+  await expect.element(trigger).toHaveAttribute("aria-expanded", "false");
+  await expect.element(trigger).toHaveFocus();
 });
 
 it("keeps a native named select on WebKit without CSS anchor positioning", async () => {

@@ -1,3 +1,4 @@
+import { overlayContent } from "orbit-ui/design/test-overlay-dom";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
@@ -82,7 +83,7 @@ describe("the top bar", () => {
     expect(notice.textContent).toMatch(/Todo está parado/);
     expect(notice.textContent).not.toMatch(/micrófono/);
     await userEvent.click(screen.getByRole("button", { name: "Ver 1 aviso más" }));
-    const rest = screen.getByRole("dialog", { name: "Avisos" });
+    const rest = await overlayContent("Avisos");
     expect(rest.textContent).toMatch(/Falta el permiso de micrófono/);
     expect(within(rest).getByRole("link", { name: "Arreglar" }).getAttribute("href")).toBe(
       "#/settings/privacidad",
