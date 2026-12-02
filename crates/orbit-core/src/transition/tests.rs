@@ -908,13 +908,17 @@ fn system_and_application_scopes_need_screen_audio_but_not_microphone_only() {
     )
     .unwrap();
     // An application scope without a positive PID is not an application.
-    assert!(
+    assert_eq!(
         decide(
             &capable(true),
             audio_start(crate::protocol::MeetingAudio::Application { application_pid: 0 }),
             0
         )
-        .is_err(),
+        .unwrap_err(),
+        Refusal::InvalidParameter {
+            parameter: crate::refusal::Parameter::Meeting,
+            expected: crate::refusal::Expected::ValidMeeting,
+        },
         "a null PID identifies no application"
     );
 }

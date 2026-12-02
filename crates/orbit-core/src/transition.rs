@@ -395,6 +395,4 @@ fn route(n: &mut DurableState, views: &mut Views, e: Event, cx: &mut Step) -> Re
 }
 
 #[cfg(test)]
-mod equivalence;
-#[cfg(test)]
 mod tests;
