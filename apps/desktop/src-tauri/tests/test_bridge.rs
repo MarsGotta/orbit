@@ -325,3 +325,13 @@ fn dom_bridge_reads_and_presses_a_slotted_checkbox() -> anyhow::Result<()> {
 fn dom_bridge_reads_and_presses_a_named_switch() -> anyhow::Result<()> {
     shadow_control_round_trip("switch")
 }
+
+#[test]
+fn dom_bridge_reads_and_presses_a_slotted_radio() -> anyhow::Result<()> {
+    shadow_control_round_trip("radio")
+}
+
+#[test]
+fn dom_bridge_reads_and_changes_a_shadow_select() -> anyhow::Result<()> {
+    shadow_control_round_trip("select")
+}

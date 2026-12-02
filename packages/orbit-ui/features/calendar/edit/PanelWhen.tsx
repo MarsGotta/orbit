@@ -1,3 +1,4 @@
+import { Select } from "../../../design/Select";
 import { useCopy } from "../../../i18n/CopyProvider";
 import type { CalendarFrequency } from "../../../bridge/generated/CalendarFrequency";
 import { Switch } from "../../../design/Switch";
@@ -134,10 +135,10 @@ function RepeatField({ onChange, repeat }: { onChange: (repeat: Repeat) => void;
   const options = es.calendar.edit.repeatOptions;
   return (
     <span className={styles.repeat}>
-      <select
-        aria-label={es.calendar.edit.repeat}
-        onChange={(event) => {
-          const value = event.target.value;
+      <Select
+        label={es.calendar.edit.repeat}
+        labelHidden
+        onChange={(value) => {
           if (value === "kept") return;
           const frequency = FREQUENCIES.find((item) => item === value);
           const keep = repeat.kind === "none" ? undefined : repeat.rule;
@@ -152,16 +153,13 @@ function RepeatField({ onChange, repeat }: { onChange: (repeat: Repeat) => void;
               : { kind: "none" },
           );
         }}
+        options={[
+          { value: "none", label: options.none },
+          ...FREQUENCIES.map((frequency) => ({ value: frequency, label: options[frequency] })),
+          ...(repeat.kind === "kept" ? [{ value: "kept", label: options.kept }] : []),
+        ]}
         value={choice}
-      >
-        <option value="none">{options.none}</option>
-        {FREQUENCIES.map((frequency) => (
-          <option key={frequency} value={frequency}>
-            {options[frequency]}
-          </option>
-        ))}
-        {repeat.kind === "kept" && <option value="kept">{options.kept}</option>}
-      </select>
+      />
       {repeat.kind === "rule" && <IntervalField onChange={onChange} repeat={repeat} />}
     </span>
   );

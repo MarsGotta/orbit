@@ -1,3 +1,4 @@
+import { Select } from "../../design/Select";
 import { getCopy } from "../../i18n";
 import { useCopy } from "../../i18n/CopyProvider";
 import { useState } from "react";
@@ -106,18 +107,19 @@ export function AIProviderEditor(props: Props) {
   return (
     <List busy={view.busy}>
       <Row title={inlineCopy.provider}>
-        <div className={styles.select}>
-          <select
-            aria-label={inlineCopy.providerType}
-            disabled={view.busy || existing !== undefined}
-            value={kind}
-            onChange={(e) => setKind(e.target.value)}
-          >
-            <option value="local">{copy.local}</option>
-            <option value="openrouter">{inlineCopy.openRouter}</option>
-            <option value="api">{copy.api}</option>
-          </select>
-        </div>
+        <Select
+          className={styles.select}
+          disabled={view.busy || existing !== undefined}
+          label={inlineCopy.providerType}
+          labelHidden
+          onChange={setKind}
+          options={[
+            { value: "local", label: copy.local },
+            { value: "openrouter", label: inlineCopy.openRouter },
+            { value: "api", label: copy.api },
+          ]}
+          value={kind}
+        />
         {form.endpoint && <EndpointFields form={form} busy={view.busy} />}
         <Field
           disabled={view.busy}

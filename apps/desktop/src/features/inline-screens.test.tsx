@@ -1,3 +1,5 @@
+import { shadowScreen } from "orbit-ui/test-shadow-screen";
+import { chooseOption } from "orbit-ui/design/Select.test-utils";
 import { Sidebar } from "../app/Sidebar";
 import { appView, notesSnapshot } from "orbit-ui/features/notes/test-notes";
 import { ConnectionCard } from "orbit-ui/shared/vault/ConnectionCard";
@@ -83,7 +85,10 @@ it("renders vault connection, format and the vault model link in English", async
   expect(screen.getByLabelText("Path on the hub").getAttribute("placeholder")).toBe(
     "/absolute/path/to/vault",
   );
-  fireEvent.change(screen.getByLabelText("Connector"), { target: { value: "fast_note_sync" } });
+  await chooseOption(
+    await shadowScreen.findByRole("combobox", { name: "Connector" }),
+    "Fast Note Sync",
+  );
   expect(screen.getByLabelText("Fast Note Sync URL")).toBeTruthy();
   expect(screen.queryByRole("switch", { name: "Apply automatically and notify me" })).toBeNull();
   expect(
@@ -127,18 +132,18 @@ it("renders AI settings, model capabilities and the provider editor in English",
   );
   await screen.findByText("Cedar");
   fireEvent.click(screen.getByRole("button", { name: "Edit Cedar" }));
-  expect(screen.getByLabelText("Provider type")).toBeTruthy();
+  expect(await shadowScreen.findByRole("combobox", { name: "Provider type" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Save capabilities" })).toBeTruthy();
   expectEnglish(view.container);
 });
-it("renders the onboarding AI choices and provider form in English", () => {
+it("renders the onboarding AI choices and provider form in English", async () => {
   const view = render(
     <CopyProvider choice="en">
       <AIStep agent={aiPort} />
     </CopyProvider>,
   );
   fireEvent.click(screen.getByRole("radio", { name: "Add a provider" }));
-  expect(screen.getByLabelText("Provider type")).toBeTruthy();
+  expect(await shadowScreen.findByRole("combobox", { name: "Provider type" })).toBeTruthy();
   expectEnglish(view.container);
 });
 it("translates helper-generated dates and work summaries at the point of use", () => {

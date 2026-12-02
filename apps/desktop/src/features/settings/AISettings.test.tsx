@@ -1,3 +1,5 @@
+import { shadowScreen } from "orbit-ui/test-shadow-screen";
+import { selectOptions } from "orbit-ui/design/Select.test-utils";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { AgentPort } from "orbit-ui/shared/agent/agent-port";
@@ -122,14 +124,17 @@ it("the Notes settings deep link focuses the vault model function", async () => 
     },
   }));
   render(<AISettings agent={agent} />);
-  const model = await screen.findByRole("combobox", { name: "Destilado y revisión de Notas" });
-  await waitFor(() => expect(document.activeElement).toBe(model));
+  const model = await shadowScreen.findByRole("combobox", {
+    name: "Destilado y revisión de Notas",
+  });
+  await waitFor(() => expect((model.getRootNode() as ShadowRoot).activeElement).toBe(model));
 });
 
 it("names the hub's transcriber by the hub, not by its wire id", async () => {
   render(<AISettings agent={port()} />);
   await screen.findByText("El audio se queda en tu hub.");
-  const labels = screen.getAllByRole("option").map((option) => option.textContent ?? "");
+  const select = await shadowScreen.findByRole("combobox");
+  const labels = (await selectOptions(select)).map((option) => option.textContent ?? "");
   expect(labels).toContain("En tu hub");
   expect(labels.join(" ")).not.toMatch(/whisper/i);
 });

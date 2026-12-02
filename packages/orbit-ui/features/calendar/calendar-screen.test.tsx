@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { shadowWithin } from "../../test-shadow-screen";
+import { shadowScreen, shadowWithin } from "../../test-shadow-screen";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppCommand } from "../../bridge/generated";
 import type { CalendarEventSnapshot } from "../../bridge/generated/CalendarEventSnapshot";
@@ -129,23 +129,26 @@ afterEach(() => {
 });
 
 describe("the header", () => {
-  it("names the week «Septiembre 2026 · semana 38» and offers the five views", () => {
+  it("names the week «Septiembre 2026 · semana 38» and offers the five views", async () => {
     setup();
     expect(screen.getByRole("heading", { name: "Septiembre 2026 · semana 38" })).toBeTruthy();
-    const views = screen.getByRole("radiogroup", { name: "Vista del calendario" });
+    const group = await shadowScreen.findByRole("radiogroup", { name: "Vista del calendario" });
+    const choices = shadowWithin((group.getRootNode() as ShadowRoot).host as HTMLElement);
     expect(
-      within(views)
-        .getAllByRole("radio")
-        .map((radio) => radio.textContent),
+      (await choices.findAllByRole("radio")).map(
+        (radio) => (radio.getRootNode() as ShadowRoot).host.textContent,
+      ),
     ).toEqual(["Día", "3 días", "Semana", "Mes", "Agenda"]);
-    expect(within(views).getByRole("radio", { name: "Semana" }).getAttribute("aria-checked")).toBe(
-      "true",
-    );
+    expect(
+      (await choices.findByRole("radio", { name: "Semana", checked: true })).getAttribute(
+        "aria-checked",
+      ),
+    ).toBe("true");
   });
 
-  it("choosing «Mes» asks for the month around the day on screen", () => {
+  it("choosing «Mes» asks for the month around the day on screen", async () => {
     const { send } = setup();
-    fireEvent.click(screen.getByRole("radio", { name: "Mes" }));
+    fireEvent.click(await shadowScreen.findByRole("radio", { name: "Mes" }));
     expect(sent(send)).toContainEqual(
       expect.objectContaining({ command: "calendar_set_range", view: "month" }),
     );
@@ -212,7 +215,7 @@ describe("the grid", () => {
 });
 
 describe("the event panel", () => {
-  it("follows the design's order and says «Sin cambios» until something changes", () => {
+  it("follows the design's order and says «Sin cambios» until something changes", async () => {
     setup();
     fireEvent.click(screen.getByRole("button", { name: /Revisión del tablero/ }));
     const details = panel();
@@ -224,7 +227,7 @@ describe("the event panel", () => {
       within(details).getByText("meet.example/tablero · graba hasta 15 min después del final"),
     ).toBeTruthy();
     expect(within(details).getByText("Avisarme")).toBeTruthy();
-    expect(within(details).getByRole("radio", { name: "Ocupada" })).toBeTruthy();
+    expect(await shadowWithin(details).findByRole("radio", { name: "Ocupada" })).toBeTruthy();
     expect(within(details).getByText("Has aceptado")).toBeTruthy();
     expect(within(details).getByText("Invitados · 2")).toBeTruthy();
     expect(within(details).getByText("Va")).toBeTruthy();

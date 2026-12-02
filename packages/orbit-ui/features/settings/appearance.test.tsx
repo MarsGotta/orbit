@@ -1,4 +1,5 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { shadowScreen, shadowWithin } from "../../test-shadow-screen";
+import { act, render, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { followTheme, toggleTheme } from "../../design/theme";
 import { CopyProvider } from "../../i18n/CopyProvider";
@@ -17,7 +18,7 @@ it.each([
   ["es", "Tema", "Sistema", "Claro", "Oscuro"],
 ] as const)(
   "%s: System is the default and can follow the Mac again after a fixed theme",
-  (language, label, system, light, dark) => {
+  async (language, label, system, light, dark) => {
     window.localStorage.clear();
     const media = new EventTarget();
     let systemLight = false;
@@ -43,15 +44,17 @@ it.each([
         />
       </CopyProvider>,
     );
-    const choices = within(screen.getByRole("radiogroup", { name: label }));
+    const group = await shadowScreen.findByRole("radiogroup", { name: label });
+    const choices = shadowWithin((group.getRootNode() as ShadowRoot).host as HTMLElement);
     const selected = (name: string) =>
       choices.getByRole("radio", { name }).getAttribute("aria-checked");
-    expect(selected(system)).toBe("true");
-    act(() => choices.getByRole("radio", { name: light }).click());
-    expect(selected(light)).toBe("true");
+    await waitFor(() => expect(selected(system)).toBe("true"));
+    const lightOption = await choices.findByRole("radio", { name: light });
+    act(() => lightOption.click());
+    await waitFor(() => expect(selected(light)).toBe("true"));
     expect(document.documentElement.dataset.theme).toBe("light");
     act(() => toggleTheme());
-    expect(selected(dark)).toBe("true");
+    await waitFor(() => expect(selected(dark)).toBe("true"));
     act(() => choices.getByRole("radio", { name: system }).click());
     expect(window.localStorage.getItem("orbit.ui.theme.local")).toBeNull();
     expect(document.documentElement.dataset.theme).toBeUndefined();
@@ -59,7 +62,7 @@ it.each([
       systemLight = true;
       media.dispatchEvent(new Event("change"));
     });
-    expect(selected(system)).toBe("true");
+    await waitFor(() => expect(selected(system)).toBe("true"));
     // The top bar keeps toggling the resolved theme, even from System.
     act(() => toggleTheme());
     expect(document.documentElement.dataset.theme).toBe("dark");

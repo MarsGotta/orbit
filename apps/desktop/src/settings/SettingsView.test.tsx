@@ -1,5 +1,5 @@
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { shadowScreen } from "orbit-ui/test-shadow-screen";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { shadowScreen, shadowWithin } from "orbit-ui/test-shadow-screen";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AppView } from "orbit-ui/state/app-view";
 import { CopyProvider } from "orbit-ui/i18n/CopyProvider";
@@ -187,14 +187,15 @@ describe("General", () => {
     expect(onReopenOnboarding).toHaveBeenLastCalledWith();
   });
 
-  it("fixes the theme from Aspecto", () => {
+  it("fixes the theme from Aspecto", async () => {
     renderSettings();
-    const themes = screen.getByRole("radiogroup", { name: "Tema" });
-    const light = within(themes).getByRole("radio", { name: "Claro" });
+    const group = await shadowScreen.findByRole("radiogroup", { name: "Tema" });
+    const choices = shadowWithin((group.getRootNode() as ShadowRoot).host as HTMLElement);
+    const light = await choices.findByRole("radio", { name: "Claro" });
     fireEvent.click(light);
     expect(document.documentElement.dataset.theme).toBe("light");
-    expect(light.getAttribute("aria-checked")).toBe("true");
-    fireEvent.click(within(themes).getByRole("radio", { name: "Oscuro" }));
+    await waitFor(() => expect(light.getAttribute("aria-checked")).toBe("true"));
+    fireEvent.click(await choices.findByRole("radio", { name: "Oscuro" }));
     expect(document.documentElement.dataset.theme).toBe("dark");
   });
 

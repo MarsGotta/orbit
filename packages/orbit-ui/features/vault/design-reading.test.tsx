@@ -1,3 +1,4 @@
+import { shadowScreen } from "../../test-shadow-screen";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
 import { fixturePort } from "./test-port";
@@ -45,7 +46,7 @@ it("57 is read-only and 58 exposes each map note to keyboard users", async () =>
   expect(
     screen.getAllByRole("checkbox").every((input) => (input as HTMLInputElement).disabled),
   ).toBe(true);
-  fireEvent.click(screen.getByRole("radio", { name: "Por proyecto" }));
+  fireEvent.click(await shadowScreen.findByRole("radio", { name: "Por proyecto" }));
   expect(await screen.findByRole("heading", { name: /Garden Pilot/ })).not.toBeNull();
   window.location.hash = "#/vault/map";
   fireEvent(window, new Event("hashchange"));

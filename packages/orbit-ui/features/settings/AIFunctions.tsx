@@ -1,4 +1,5 @@
-import { useEffect, useRef } from "react";
+import { Select } from "../../design/Select";
+import { useCallback, useEffect, useRef } from "react";
 import { lookupCopy } from "../../i18n";
 import { useCopy } from "../../i18n/CopyProvider";
 import type { AiFunction } from "../../bridge/generated/AiFunction";
@@ -41,35 +42,35 @@ function FunctionRow({ fn, providers, view }: FunctionRowProps) {
       title={lookupCopy(copy.functions, fn.id) ?? fn.id}
       help={aiPrivacy.text(fn.privacy_copies, fn.privacy)}
     >
-      <div className={`${styles.select} ${styles.aiSelect}`}>
-        <select
-          ref={target}
-          aria-label={lookupCopy(copy.functions, fn.id) ?? fn.id}
-          disabled={view.busy}
-          value={fn.provider_id === "operator" ? operator : selected}
-          onChange={(e) => {
-            const [provider_id, model] = JSON.parse(e.target.value) as [string, string];
-            void view.call({
-              call: "ai_function_save",
-              function: fn.id,
-              choice: { provider_id, model },
-            });
-          }}
-        >
-          <option value={operator}>
-            {copy.operator}
-            {fn.provider_id === "operator" ? ` · ${aiPrivacy.modelName(fn.model)}` : ""}
-          </option>
-          {options.map((option) => (
-            <option
-              key={JSON.stringify([option.provider_id, option.model])}
-              value={JSON.stringify([option.provider_id, option.model])}
-            >
-              {option.label}
-            </option>
-          ))}
-        </select>
-      </div>
+      <Select
+        className={`${styles.select} ${styles.aiSelect}`}
+        disabled={view.busy}
+        label={lookupCopy(copy.functions, fn.id) ?? fn.id}
+        labelHidden
+        onChange={(value) => {
+          const [provider_id, model] = JSON.parse(value) as [string, string];
+          void view.call({
+            call: "ai_function_save",
+            function: fn.id,
+            choice: { provider_id, model },
+          });
+        }}
+        options={[
+          {
+            value: operator,
+            label:
+              fn.provider_id === "operator"
+                ? `${copy.operator} · ${aiPrivacy.modelName(fn.model)}`
+                : copy.operator,
+          },
+          ...options.map((option) => ({
+            value: JSON.stringify([option.provider_id, option.model]),
+            label: option.label,
+          })),
+        ]}
+        ref={target}
+        value={fn.provider_id === "operator" ? operator : selected}
+      />
       {view.errorPlace === fn.id && view.error.length > 0 && <p role="alert">{view.error}</p>}
       {fn.id === "vault" && <p>{inlineCopy.vaultFunctionHelp}</p>}
       {fn.id === "assistants" && <p>{inlineCopy.assistantFunctionHelp}</p>}
@@ -92,18 +93,22 @@ export function AIFunctions({ view }: { view: View }) {
 }
 
 function useFunctionTarget(id: string) {
-  const target = useRef<HTMLSelectElement>(null);
+  const target = useRef<HTMLElement>(null);
+  const focus = useCallback(() => {
+    const query = window.location.hash.split("?")[1] ?? "";
+    if (new URLSearchParams(query).get("function") !== id) return;
+    target.current?.focus();
+    target.current?.scrollIntoView?.({ block: "center" });
+  }, [id]);
   useEffect(() => {
-    const focus = () => {
-      const query = window.location.hash.split("?")[1] ?? "";
-      if (new URLSearchParams(query).get("function") === id) {
-        target.current?.focus();
-        target.current?.scrollIntoView?.({ block: "center" });
-      }
-    };
-    focus();
     window.addEventListener("hashchange", focus);
     return () => window.removeEventListener("hashchange", focus);
-  }, [id]);
-  return target;
+  }, [focus]);
+  return useCallback(
+    (trigger: HTMLElement | null) => {
+      target.current = trigger;
+      if (trigger) focus();
+    },
+    [focus],
+  );
 }

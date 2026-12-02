@@ -1,3 +1,4 @@
+import { Select } from "../../design/Select";
 import { useCopy } from "../../i18n/CopyProvider";
 import { useState } from "react";
 import type { VaultConnection } from "../../bridge/generated/VaultConnection";
@@ -114,17 +115,17 @@ export function ConnectionCard(props: Props) {
           void save();
         }}
       >
-        <label className={styles.selectLabel}>
-          {inlineCopy.connector}
-          <select
-            disabled={busy}
-            onChange={(e) => setDraft({ ...draft, kind: e.target.value, token: "" })}
-            value={draft.kind}
-          >
-            <option value="folder">{inlineCopy.hubFolder}</option>
-            <option value="fast_note_sync">{inlineCopy.sync}</option>
-          </select>
-        </label>
+        <Select
+          className={styles.selectLabel}
+          disabled={busy}
+          label={inlineCopy.connector}
+          onChange={(kind) => setDraft({ ...draft, kind, token: "" })}
+          options={[
+            { value: "folder", label: inlineCopy.hubFolder },
+            { value: "fast_note_sync", label: inlineCopy.sync },
+          ]}
+          value={draft.kind}
+        />
         {draft.kind === "folder" ? (
           <Field
             disabled={busy}

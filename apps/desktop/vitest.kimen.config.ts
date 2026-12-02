@@ -5,10 +5,27 @@ import { defineConfig } from "vitest/config";
 // The UI gate runs this project and installs WebKit with --install.
 export default defineConfig({
   plugins: [react()],
+  resolve: { dedupe: ["react", "react-dom"] },
+  optimizeDeps: {
+    include: [
+      "@testing-library/react",
+      "orbit-ui > @kimen/react/ki-checkbox",
+      "orbit-ui > @kimen/react/ki-option",
+      "orbit-ui > @kimen/react/ki-segment",
+      "orbit-ui > @kimen/react/ki-segmented-control",
+      "orbit-ui > @kimen/react/ki-select",
+      "orbit-ui > @kimen/react/ki-skeleton",
+      "orbit-ui > @kimen/react/ki-spinner",
+      "orbit-ui > @kimen/react/ki-switch",
+    ],
+  },
   server: { fs: { allow: [".", "../../packages/orbit-ui"] } },
   test: {
     include: [
       "../../packages/orbit-ui/design/test-kimen.browser.tsx",
+      "src/test-design-choices.browser.tsx",
+      "src/test-design-forms.browser.tsx",
+      "src/test-design-select.browser.tsx",
       "src/test-design-controls.browser.tsx",
     ],
     browser: {

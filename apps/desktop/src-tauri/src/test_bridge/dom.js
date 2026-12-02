@@ -138,7 +138,14 @@
       element.hasAttribute("role")
     );
   }
+  function isSelectOption(element) {
+    return (
+      element.matches('[role="option"][part="option"]') &&
+      element.getRootNode().host?.localName === "ki-select"
+    );
+  }
   function axRole(element) {
+    if (isSelectOption(element)) return "AXMenuItem";
     if (element.tagName === "TEXTAREA") return "AXTextArea";
     return (
       {
@@ -168,16 +175,10 @@
     const hasBox = element.getClientRects().length > 0;
     const kept = hasBox && semantic(element);
     const kind = role(element);
-    const actionable = [
-      "button",
-      "link",
-      "textbox",
-      "radio",
-      "checkbox",
-      "switch",
-      "combobox",
-      "tab",
-    ].includes(kind);
+    const actionable =
+      ["button", "link", "textbox", "radio", "checkbox", "switch", "combobox", "tab"].includes(
+        kind,
+      ) || isSelectOption(element);
     if (kept) {
       const text = ["INPUT", "TEXTAREA"].includes(element.tagName)
         ? element.value
@@ -191,10 +192,13 @@
         target: target(element),
       };
       if (element.tagName === "SELECT") row.text = clean(element.selectedOptions[0]?.textContent);
-      if (kind === "checkbox" || kind === "switch") {
+      if (kind === "checkbox" || kind === "switch" || kind === "radio") {
         const checked = element.getAttribute("aria-checked");
         if (checked === "true" || checked === "false") row.checked = checked === "true";
-        else if (element instanceof HTMLInputElement && element.type === "checkbox")
+        else if (
+          element instanceof HTMLInputElement &&
+          ["checkbox", "radio"].includes(element.type)
+        )
           row.checked = element.checked;
       }
       rows.push(row);

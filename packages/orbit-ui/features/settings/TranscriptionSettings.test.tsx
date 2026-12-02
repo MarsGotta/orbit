@@ -1,3 +1,5 @@
+import { shadowScreen } from "../../test-shadow-screen";
+import { chooseOption, selectValue } from "../../design/Select.test-utils";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { AgentPort } from "../../shared/agent/agent-port";
@@ -21,9 +23,9 @@ it("reads the hub choice, explains the transfer, validates and forgets the key",
     };
   }) as AgentPort;
   render(<TranscriptionSettings agent={agent} />);
-  const select = await screen.findByRole("combobox", { name: "Modelo de transcripción" });
-  expect((select as HTMLSelectElement).value).toBe("whisper");
-  fireEvent.change(select, { target: { value: "mai" } });
+  const select = await shadowScreen.findByRole("combobox", { name: "Modelo de transcripción" });
+  expect(selectValue(select)).toBe("whisper");
+  await chooseOption(select, "MAI-Transcribe-2 (OpenRouter)");
   expect(screen.getByText(/Microsoft a través de OpenRouter/)).toBeTruthy();
   const key = screen.getByLabelText("Clave de OpenRouter");
   expect(key.getAttribute("type")).toBe("password");
@@ -58,7 +60,7 @@ it("keeps a refusal in place without claiming the change was saved", async () =>
           },
   })) as AgentPort;
   render(<TranscriptionSettings agent={agent} />);
-  fireEvent.change(await screen.findByRole("combobox"), { target: { value: "mai" } });
+  await chooseOption(await shadowScreen.findByRole("combobox"), "MAI-Transcribe-2 (OpenRouter)");
   fireEvent.change(screen.getByLabelText("Clave de OpenRouter"), { target: { value: "invented" } });
   fireEvent.click(screen.getByRole("button", { name: "Guardar transcripción" }));
   await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("saldo"));

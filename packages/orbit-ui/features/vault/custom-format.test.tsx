@@ -1,3 +1,4 @@
+import { shadowScreen } from "../../test-shadow-screen";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
 import type { VaultPort } from "../../shared/vault/vault-request";
@@ -83,7 +84,7 @@ it("tasks with custom person and project types keep their owners and project gro
   window.location.hash = "#/vault/tasks";
   render(<VaultView port={customPort()} />);
   expect(await screen.findByRole("heading", { name: /Ada Vale/ })).not.toBeNull();
-  fireEvent.click(screen.getByRole("radio", { name: "Por proyecto" }));
+  fireEvent.click(await shadowScreen.findByRole("radio", { name: "Por proyecto" }));
   expect(await screen.findByRole("heading", { name: /Garden Pilot/ })).not.toBeNull();
 });
 

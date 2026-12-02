@@ -1,9 +1,9 @@
-import type { InputHTMLAttributes } from "react";
+import type { ComponentPropsWithRef } from "react";
 import styles from "./TextInput.module.css";
 
 export type TextInputVariant = "transparent" | "dotted";
 
-export interface TextInputProps extends InputHTMLAttributes<HTMLInputElement> {
+export interface TextInputProps extends ComponentPropsWithRef<"input"> {
   variant?: TextInputVariant;
 }
 

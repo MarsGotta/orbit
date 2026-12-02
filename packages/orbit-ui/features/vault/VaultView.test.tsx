@@ -1,3 +1,5 @@
+import { shadowScreen } from "../../test-shadow-screen";
+import { chooseOption } from "../../design/Select.test-utils";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { VaultPort } from "../../shared/vault/vault-request";
@@ -59,7 +61,10 @@ it("keeps a settings refusal in place and clears the token after submitting", as
   );
   render(<VaultView port={port} />);
   await screen.findByLabelText("Ruta en el hub");
-  fireEvent.change(screen.getByLabelText("Conector"), { target: { value: "fast_note_sync" } });
+  await chooseOption(
+    await shadowScreen.findByRole("combobox", { name: "Conector" }),
+    "Fast Note Sync",
+  );
   fireEvent.change(screen.getByLabelText("URL de Fast Note Sync"), {
     target: { value: "https://sync.example.test" },
   });

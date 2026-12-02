@@ -1,0 +1,81 @@
+ki-select.select {
+  --ki-select-height: var(--o-control-lg);
+  --ki-select-min-target: var(--o-control-lg);
+  --ki-select-radius: var(--o-radius-md);
+  --ki-select-rest-bg: var(--o-surface);
+  --ki-select-focus-bg: var(--o-surface);
+  --ki-select-disabled-bg: var(--o-surface);
+  --ki-select-disabled-fg: var(--o-ink3);
+  --ki-select-rest-label-fg: var(--o-ink2);
+  --ki-select-listbox-bg: var(--o-raised);
+  --ki-select-listbox-bg-image: none;
+  --ki-option-highlight-bg: var(--o-hover);
+  --ki-option-hover-bg: var(--o-hover);
+
+  display: inline-grid;
+  height: auto;
+  min-inline-size: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.select::part(trigger) {
+  min-inline-size: 0;
+  font: var(--o-text-control);
+  box-shadow: none;
+}
+
+.select::part(value) {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.select::part(label) {
+  padding: 0;
+  font: var(--o-text-meta);
+}
+
+.labelHidden::part(label) {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+label.native {
+  display: inline-grid;
+  gap: var(--o-space-4);
+  height: auto;
+  min-inline-size: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--o-ink2);
+  font: var(--o-text-meta);
+}
+
+label.native > select {
+  height: var(--o-control-lg);
+  min-inline-size: 0;
+  padding: 0 var(--o-space-12);
+  appearance: auto;
+  border: 1px solid var(--o-line2);
+  border-radius: var(--o-radius-md);
+  background: var(--o-surface);
+  color: var(--o-ink);
+  font: var(--o-text-control);
+}
+
+label.native > select:focus-visible {
+  outline: 2px solid var(--o-accText);
+  outline-offset: 2px;
+}
+
+label.native > select:disabled {
+  color: var(--o-ink3);
+}

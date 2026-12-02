@@ -1,5 +1,6 @@
+import { chooseOption, selectOptions, selectValue } from "../../design/Select.test-utils";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { shadowWithin } from "../../test-shadow-screen";
+import { shadowScreen, shadowWithin } from "../../test-shadow-screen";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { NoteLibrarySnapshot } from "../../bridge/generated/NoteLibrarySnapshot";
 import type { OpenNoteSnapshot } from "../../bridge/generated/OpenNoteSnapshot";
@@ -158,10 +159,8 @@ function tick(dialog: HTMLElement, name: string) {
   fireEvent.click(within(dialog).getByRole("checkbox", { name: new RegExp(`^${name}`) }));
 }
 
-function choose(dialog: HTMLElement, label: string, value: string) {
-  fireEvent.change(within(dialog).getByRole("combobox", { name: label }), {
-    target: { value },
-  });
+async function choose(dialog: HTMLElement, label: string, option: string) {
+  await chooseOption(await shadowWithin(dialog).findByRole("combobox", { name: label }), option);
 }
 
 describe("how Orbit writes the note", () => {
@@ -187,14 +186,14 @@ describe("how Orbit writes the note", () => {
   it("offers the template, the meeting's language, its dictionaries and one switch for the series", async () => {
     header(written());
     const dialog = menu();
-    expect(
-      (within(dialog).getByRole("combobox", { name: "Plantilla" }) as HTMLSelectElement).value,
-    ).toBe("review");
-    const language = within(dialog).getByRole("combobox", {
+    const template = await shadowWithin(dialog).findByRole("combobox", { name: "Plantilla" });
+    expect(selectValue(template)).toBe("review");
+    expect((template.getRootNode() as ShadowRoot).activeElement).toBe(template);
+    const language = await shadowWithin(dialog).findByRole("combobox", {
       name: "Idioma de la reunión",
-    }) as HTMLSelectElement;
-    expect(language.value).toBe("es");
-    expect(Array.from(language.options).map((option) => option.textContent)).toEqual([
+    });
+    expect(selectValue(language)).toBe("es");
+    expect((await selectOptions(language)).map((option) => option.textContent)).toEqual([
       "Español",
       "English",
       "Català",
@@ -222,10 +221,10 @@ describe("how Orbit writes the note", () => {
     expect(within(dialog).queryByRole("button", { name: "Reescribir la nota" })).toBeNull();
   });
 
-  it("does not write the note again on a mere change of template", () => {
+  it("does not write the note again on a mere change of template", async () => {
     const { send } = header(written());
     const dialog = menu();
-    choose(dialog, "Plantilla", "interview");
+    await choose(dialog, "Plantilla", "Entrevista");
     expect(send).not.toHaveBeenCalled();
     expect(
       within(dialog).getByText(
@@ -252,10 +251,10 @@ describe("how Orbit writes the note", () => {
     );
   });
 
-  it("transcribes the meeting in another language only when asked to write it again", () => {
+  it("transcribes the meeting in another language only when asked to write it again", async () => {
     const { send } = header(written());
     const dialog = menu();
-    choose(dialog, "Idioma de la reunión", "en");
+    await choose(dialog, "Idioma de la reunión", "English");
     expect(send).not.toHaveBeenCalled();
     expect(
       within(dialog).getByText(
@@ -384,7 +383,7 @@ describe("how Orbit writes the note", () => {
     note.transcript.language = null;
     header(note);
     fireEvent.click(screen.getByRole("button", { name: /^Plantilla: Revisión/ }));
-    expect(screen.queryByRole("combobox", { name: "Idioma de la reunión" })).toBeNull();
+    expect(shadowScreen.queryByRole("combobox", { name: "Idioma de la reunión" })).toBeNull();
   });
 
   it("says how far transcribing it again got", () => {

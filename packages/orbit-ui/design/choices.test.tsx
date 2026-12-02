@@ -1,6 +1,7 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { shadowScreen } from "../test-shadow-screen";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { Field } from "./Field";
 import { RadioList } from "./RadioList";
 import { Segmented } from "./Segmented";
@@ -14,26 +15,39 @@ const views = [
   { value: "month", label: "Mes" },
 ];
 
-function View() {
+function View({ onChange }: { onChange: (value: string) => void }) {
   const [value, setValue] = useState("week");
-  return <Segmented label="Vista" onChange={setValue} options={views} value={value} />;
+  return (
+    <Segmented
+      label="Vista"
+      onChange={(next) => {
+        onChange(next);
+        setValue(next);
+      }}
+      options={views}
+      value={value}
+    />
+  );
 }
 
-it("the segmented control is a radio group the arrows move through", () => {
-  render(<View />);
-  expect(screen.getByRole("radiogroup", { name: "Vista" })).toBeTruthy();
-  const week = screen.getByRole("radio", { name: "Semana" });
-  expect(week.getAttribute("aria-checked")).toBe("true");
+it("the segmented control is a radio group the arrows move through", async () => {
+  const change = vi.fn();
+  render(<View onChange={change} />);
+  expect(await shadowScreen.findByRole("radiogroup", { name: "Vista" })).toBeTruthy();
+  const week = await shadowScreen.findByRole("radio", { name: "Semana" });
+  await waitFor(() => expect(week.getAttribute("aria-checked")).toBe("true"));
   expect(week.tabIndex).toBe(0);
-  expect(screen.getByRole("radio", { name: "Día" }).tabIndex).toBe(-1);
+  fireEvent.click(week);
+  expect(change).toHaveBeenCalledExactlyOnceWith("week");
+  expect((await shadowScreen.findByRole("radio", { name: "Día" })).tabIndex).toBe(-1);
   fireEvent.keyDown(week, { key: "ArrowRight" });
-  const month = screen.getByRole("radio", { name: "Mes" });
+  const month = await shadowScreen.findByRole("radio", { name: "Mes", checked: true });
   expect(month.getAttribute("aria-checked")).toBe("true");
-  expect(document.activeElement).toBe(month);
+  expect((month.getRootNode() as ShadowRoot).activeElement).toBe(month);
   fireEvent.keyDown(month, { key: "ArrowRight" });
-  expect(screen.getByRole("radio", { name: "Día" }).getAttribute("aria-checked")).toBe("true");
-  fireEvent.click(screen.getByRole("radio", { name: "Semana" }));
-  expect(screen.getByRole("radio", { name: "Semana" }).getAttribute("aria-checked")).toBe("true");
+  expect(await shadowScreen.findByRole("radio", { name: "Día", checked: true })).toBeTruthy();
+  fireEvent.click(week);
+  await waitFor(() => expect(week.getAttribute("aria-checked")).toBe("true"));
 });
 
 function Sections() {

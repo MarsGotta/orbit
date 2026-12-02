@@ -1,4 +1,6 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { shadowScreen } from "../test-shadow-screen";
+import { chooseOption, selectOptions } from "../design/Select.test-utils";
+import { render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import type { AppView } from "../state/app-view";
 import SettingsView from "../features/settings/SettingsView";
@@ -29,9 +31,10 @@ it("changes the visible Settings copy immediately and sends the Mac's choice", a
     </CopyProvider>,
   );
   expect(screen.getByRole("heading", { name: "Ajustes" })).toBeTruthy();
-  fireEvent.change(screen.getByRole("combobox", { name: "Idioma" }), { target: { value: "en" } });
+  await chooseOption(await shadowScreen.findByRole("combobox", { name: "Idioma" }), "English");
   expect(await screen.findByRole("heading", { name: "Settings" })).toBeTruthy();
-  expect(screen.getByRole("combobox", { name: "Language" }).textContent).toContain(
+  const select = await shadowScreen.findByRole("combobox", { name: "Language" });
+  expect((await selectOptions(select)).map((option) => option.textContent)).toContain(
     "Same as the system",
   );
   expect(send).toHaveBeenCalledWith({ command: "language_set", language: "en" });

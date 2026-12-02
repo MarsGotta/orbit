@@ -1,9 +1,9 @@
 import { useCopy } from "../i18n/CopyProvider";
-import { useId, type InputHTMLAttributes } from "react";
+import { useId, type ComponentPropsWithRef } from "react";
 
 import styles from "./Field.module.css";
 
-export interface FieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "size"> {
+export interface FieldProps extends Omit<ComponentPropsWithRef<"input">, "size"> {
   label: string;
   help?: string;
   /** 36 standard; 40 in the first run and the composer. */

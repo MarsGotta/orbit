@@ -1,3 +1,4 @@
+import { Select } from "../../design/Select";
 import { useCopy } from "../../i18n/CopyProvider";
 import type { TranscriptionModel } from "../../bridge/generated/TranscriptionModel";
 
@@ -12,18 +13,16 @@ export function TranscriptionModelChoice({
   const modelCopy = useCopy().extras.transcription;
   return (
     <>
-      <label>
-        {modelCopy.compare}
-        <select
-          aria-label={modelCopy.compare}
-          value={model ?? ""}
-          onChange={(event) => onChange((event.target.value as TranscriptionModel) || undefined)}
-        >
-          <option value="">{inlineCopy.hubModel}</option>
-          <option value="whisper">{modelCopy.whisper}</option>
-          <option value="mai">{modelCopy.mai}</option>
-        </select>
-      </label>
+      <Select
+        label={modelCopy.compare}
+        onChange={(value) => onChange((value as TranscriptionModel) || undefined)}
+        options={[
+          { value: "", label: inlineCopy.hubModel },
+          { value: "whisper", label: modelCopy.whisper },
+          { value: "mai", label: modelCopy.mai },
+        ]}
+        value={model ?? ""}
+      />
       {model === "mai" && <span>{modelCopy.privacy}</span>}
     </>
   );
