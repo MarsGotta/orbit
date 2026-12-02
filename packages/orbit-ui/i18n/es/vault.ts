@@ -62,5 +62,4 @@ export const vaultCopy = {
     "Los tipos de nota (persona, proyecto, decisión, tema…), sus plantillas y las reglas que sigue el asistente.",
   untouched:
     "Las fuentes, nunca. Lo que escribes tú, no lo reescribe sin preguntar: si choca con algo nuevo, te lo propone.",
-  phaseTwo: "Disponible en la fase de escritura. Este ajuste aún no ejecuta nada.",
 } as const;
