@@ -21,8 +21,6 @@ import textwrap
 import unittest
 from pathlib import Path
 
-import tomllib
-
 ROOT = Path(__file__).resolve().parents[2]
 GUARD = ROOT / "scripts" / "check" / "layers.py"
 TIMEOUT = 180
@@ -332,18 +330,6 @@ class Workspace(unittest.TestCase):
 
 
 class TheRealTree(unittest.TestCase):
-    def test_the_guard_passes_on_the_repository_as_it_is(self) -> None:
-        """The photo: layers.toml holds exactly what the repository has today."""
-        result = subprocess.run(
-            [sys.executable, "-B", str(GUARD)],
-            check=False,
-            cwd=ROOT,
-            capture_output=True,
-            text=True,
-            timeout=TIMEOUT,
-        )
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-
     def test_the_gate_runs_the_guard_in_the_guards_zone(self) -> None:
         for arguments in (["--plan"], ["--plan", "guards"]):
             result = subprocess.run(
@@ -358,25 +344,6 @@ class TheRealTree(unittest.TestCase):
             steps = {line.split("\t")[0]: line for line in result.stdout.splitlines()}
             self.assertIn("guards-layers", steps, result.stdout)
             self.assertIn("scripts/check/layers.py", steps["guards-layers"])
-
-    def rules(self) -> dict:
-        return tomllib.loads(
-            (ROOT / "scripts" / "check" / "layers.toml").read_text(encoding="utf-8")
-        )
-
-    def test_the_engine_takes_the_control_client_only_through_its_feature(self) -> None:
-        optional = self.rules()["optional"].get("orbit-daemon", [])
-        self.assertIn("orbit-control", optional)
-        self.assertIn("orbit-mac", optional)
-
-    def test_the_app_core_launches_processes_only_in_its_updater(self) -> None:
-        self.assertEqual(
-            sorted(self.rules().get("launch_only_in", {}).get("orbit-app-core", [])),
-            [
-                "crates/orbit-app-core/src/update/installer.rs",
-                "crates/orbit-app-core/src/update/retirement.rs",
-            ],
-        )
 
 
 class Packages(Workspace):

@@ -1,8 +1,7 @@
 //! The configuration of one agent, read and changed on the hub (hub-v1
 //! «Agents»): its personality, its skills and which groups of Orbit's
 //! tools it may use. The hub is the single source; the Mac keeps none of it.
-//! Pure: where each order goes and what a refusal says are decided here, the
-//! daemon only performs the request.
+//! The hub client maps these calls to HTTP requests.
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -230,14 +229,6 @@ pub enum AgentCall {
     },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum HubMethod {
-    Get,
-    Put,
-    Post,
-    Delete,
-}
-
 /// Where one sign-in is, as the hub says it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -290,125 +281,6 @@ pub struct SignInAttempt {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional, type = "number"))]
     pub exit_status: Option<i64>,
-}
-
-/// Where one call goes: its path segments (each encoded by the adapter, so
-/// an id or a name is never read as a path) and its JSON body.
-#[derive(Debug, Clone, PartialEq)]
-pub struct HubRoute {
-    pub method: HubMethod,
-    pub segments: Vec<String>,
-    pub body: Option<serde_json::Value>,
-}
-
-impl AgentCall {
-    /// The agent the call is about; `None` for one that adds an agent.
-    pub fn agent_id(&self) -> Option<&str> {
-        match self {
-            Self::Config { agent_id }
-            | Self::WorkingFolder { agent_id, .. }
-            | Self::Personality { agent_id, .. }
-            | Self::Access { agent_id, .. }
-            | Self::Skill { agent_id, .. }
-            | Self::SkillSave { agent_id, .. }
-            | Self::SkillEnabled { agent_id, .. }
-            | Self::SkillDelete { agent_id, .. }
-            | Self::Profile { agent_id, .. }
-            | Self::Remove { agent_id }
-            | Self::SignIn { agent_id }
-            | Self::SignInStatus { agent_id }
-            | Self::SignInCode { agent_id, .. }
-            | Self::SignInCancel { agent_id }
-            | Self::SignOut { agent_id } => Some(agent_id),
-            Self::AiSettings
-            | Self::AiProviderSave { .. }
-            | Self::AiFunctionSave { .. }
-            | Self::Add { .. }
-            | Self::TranscriptionSettings
-            | Self::TranscriptionSave { .. } => None,
-        }
-    }
-
-    pub fn route(&self) -> HubRoute {
-        let agent = |tail: &[&str]| agent_segments(self.agent_id(), tail);
-        let (method, segments, body) = match self {
-            Self::AiSettings => crate::ai_config::read_route(),
-            Self::AiProviderSave {
-                provider_id,
-                provider,
-            } => crate::ai_config::provider_route(provider_id, provider),
-            Self::AiFunctionSave { function, choice } => {
-                crate::ai_config::function_route(function, choice)
-            }
-            Self::TranscriptionSettings => transcription_route(HubMethod::Get, None),
-            Self::TranscriptionSave { model, api_key } => transcription_route(
-                HubMethod::Put,
-                Some(serde_json::json!({ "model": model, "api_key": api_key })),
-            ),
-            Self::Config { .. } => (HubMethod::Get, agent(&["config"]), None),
-            Self::WorkingFolder { path, .. } => {
-                working_folder_route(agent(&["working-folder"]), path)
-            }
-            Self::Personality { text, .. } => (
-                HubMethod::Put,
-                agent(&["personality"]),
-                Some(serde_json::json!({ "text": text })),
-            ),
-            Self::Access { groups, .. } => (
-                HubMethod::Put,
-                agent(&["access"]),
-                Some(serde_json::json!({ "groups": groups })),
-            ),
-            Self::Skill { name, .. } => (HubMethod::Get, agent(&["skills", name]), None),
-            Self::SkillSave { name, content, .. } => (
-                HubMethod::Put,
-                agent(&["skills", name]),
-                Some(serde_json::json!({ "content": content })),
-            ),
-            Self::SkillEnabled { name, enabled, .. } => (
-                HubMethod::Put,
-                agent(&["skills", name, "enabled"]),
-                Some(serde_json::json!({ "enabled": enabled })),
-            ),
-            Self::SkillDelete { name, .. } => (HubMethod::Delete, agent(&["skills", name]), None),
-            Self::Profile {
-                name,
-                description,
-                color,
-                primary,
-                ..
-            } => profile_route(agent(&["profile"]), name, description, color, *primary),
-            Self::Add {
-                service,
-                name,
-                description,
-                color,
-                access,
-            } => (
-                HubMethod::Post,
-                agent(&[]),
-                Some(serde_json::json!({
-                    "service": service, "name": name, "description": description,
-                    "color": color, "access": access
-                })),
-            ),
-            Self::Remove { .. } => (HubMethod::Delete, agent(&[]), None),
-            Self::SignIn { .. } => (HubMethod::Post, agent(&["sign-in"]), None),
-            Self::SignInStatus { .. } => (HubMethod::Get, agent(&["sign-in"]), None),
-            Self::SignInCode { code, .. } => (
-                HubMethod::Post,
-                agent(&["sign-in", "code"]),
-                Some(serde_json::json!({ "code": code })),
-            ),
-            Self::SignInCancel { .. } => (HubMethod::Delete, agent(&["sign-in"]), None),
-            Self::SignOut { .. } => (HubMethod::Post, agent(&["sign-out"]), None),
-        };
-        HubRoute {
-            method,
-            segments,
-            body,
-        }
-    }
 }
 
 /// One number of a hub refusal: hub-v1 keeps them scalar (integers, text,
@@ -531,52 +403,3 @@ pub enum AgentOutcome {
 
 #[cfg(test)]
 mod tests;
-
-fn working_folder_route(
-    segments: Vec<String>,
-    path: &str,
-) -> (HubMethod, Vec<String>, Option<serde_json::Value>) {
-    (
-        HubMethod::Put,
-        segments,
-        Some(serde_json::json!({ "path": path })),
-    )
-}
-
-fn transcription_route(
-    method: HubMethod,
-    body: Option<serde_json::Value>,
-) -> (HubMethod, Vec<String>, Option<serde_json::Value>) {
-    (
-        method,
-        ["v1", "settings", "transcription"]
-            .map(str::to_owned)
-            .into(),
-        body,
-    )
-}
-
-fn profile_route(
-    segments: Vec<String>,
-    name: &str,
-    description: &str,
-    color: &str,
-    primary: bool,
-) -> (HubMethod, Vec<String>, Option<serde_json::Value>) {
-    (
-        HubMethod::Put,
-        segments,
-        Some(
-            serde_json::json!({"name": name, "description": description, "color": color, "primary": primary}),
-        ),
-    )
-}
-
-fn agent_segments(agent_id: Option<&str>, tail: &[&str]) -> Vec<String> {
-    ["v1", "agents"]
-        .into_iter()
-        .chain(agent_id)
-        .chain(tail.iter().copied())
-        .map(str::to_owned)
-        .collect()
-}

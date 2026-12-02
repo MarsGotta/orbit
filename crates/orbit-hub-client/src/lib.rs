@@ -8,6 +8,7 @@
 
 use anyhow::{Context, Result, bail};
 
+mod agent_routes;
 pub mod hub;
 pub mod hub_agents;
 pub mod hub_notes;

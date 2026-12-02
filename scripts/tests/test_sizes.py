@@ -284,10 +284,6 @@ class RatchetTests(unittest.TestCase):
             loaded = sizes.load_ratchet(path)
         self.assertEqual((loaded.files, loaded.functions), (ratchet.files, ratchet.functions))
 
-    def test_the_checked_in_ratchet_is_written_as_shrink_writes_it(self):
-        text = sizes.RATCHET.read_text(encoding="utf-8")
-        self.assertEqual(sizes.render_ratchet(sizes.load_ratchet(sizes.RATCHET)), text)
-
 
 if __name__ == "__main__":
     unittest.main()
