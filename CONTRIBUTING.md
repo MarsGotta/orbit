@@ -106,6 +106,11 @@ Linux runs the whole gate, and passing it is necessary, never sufficient. These
 need macOS on Apple Silicon:
 
 - The Swift helper: `gtimeout 600 swift test --package-path native/macos`.
+- The shared iOS code: `gtimeout 600 bash scripts/macos/ios-check.sh` checks six
+  Rust crates (also app-core and the daemon without default features) and
+  `OrbitNativeProtocol`, `OrbitNativeState` and `OrbitNativeCalendar` for iOS 18.
+  It needs the iPhoneOS SDK and the pinned Rust toolchain's `aarch64-apple-ios`
+  target; it installs nothing and keeps Swift build output in `target/ios-swift`.
 - The app bundle: `ORBIT_CUA_DRIVER_BINARY=/absolute/path/to/cua-driver bash scripts/macos/bundle.sh`
   (see [installation](docs/INSTALL.md#build-a-macos-package)).
 - An isolated launch of a built helper:

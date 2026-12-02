@@ -1,5 +1,5 @@
 //! A finalized capture is distinct from uploaded audio and a ready transcript.
-use super::{Runtime, WorkResult};
+use super::{Runtime, WorkResult, timed_reader::TimedReader};
 use anyhow::{Context, Result, bail};
 use orbit_core::{CapturePhase, Event};
 use orbit_store::{Job, JobState};
@@ -22,13 +22,23 @@ struct TrackSummary {
     total_frames: u64,
 }
 
+fn recording_closure(reader: &TimedReader, recording_id: &str) -> Result<Option<Job>> {
+    let job = reader.get_job(&format!("finalize-{recording_id}"))?;
+    if let Some(job) = &job
+        && (job.kind != "recording_finalize" || job.payload["recording_id"] != recording_id)
+    {
+        bail!("The durable closure does not match this recording");
+    }
+    Ok(job)
+}
+
 impl Runtime {
     /// A durable closure is an irrevocable capture fence, including closures
     /// left beside an Interrupted snapshot by an older version of the daemon.
     pub(super) fn validate_recording_start(&self, decision: &orbit_core::Decision) -> Result<()> {
         for effect in &decision.effects {
             if let orbit_core::Effect::StartCapture { recording_id, .. } = effect
-                && self.recording_closure(recording_id)?.is_some()
+                && recording_closure(&self.reader, recording_id)?.is_some()
             {
                 return Err(orbit_core::refusal::Refusal::InvalidParameter {
                     parameter: orbit_core::refusal::Parameter::Request,
@@ -38,16 +48,6 @@ impl Runtime {
             }
         }
         Ok(())
-    }
-
-    fn recording_closure(&self, recording_id: &str) -> Result<Option<Job>> {
-        let job = self.reader.get_job(&format!("finalize-{recording_id}"))?;
-        if let Some(job) = &job
-            && (job.kind != "recording_finalize" || job.payload["recording_id"] != recording_id)
-        {
-            bail!("The durable closure does not match this recording");
-        }
-        Ok(job)
     }
 
     /// Prepare the retiring identity's closure without writing it. Interrupted
@@ -112,7 +112,7 @@ impl Runtime {
         let Some(ended_at_ms) = recording.ended_at_ms else {
             return Ok(None);
         };
-        if self.recording_closure(&previous.id)?.is_some() {
+        if recording_closure(&self.reader, &previous.id)?.is_some() {
             return Ok(None);
         }
         let mut job = self.capture_finalize_job(
@@ -137,6 +137,9 @@ impl Runtime {
         }) else {
             return Ok(());
         };
+        if self.capture.enqueued_closure.as_ref() == Some(&recording.id) {
+            return Ok(());
+        }
         let recording = recording.clone();
         self.queue_capture_finalize(
             &recording.id,
@@ -144,7 +147,9 @@ impl Runtime {
             recording.ended_at_ms.unwrap_or(recording.started_at_ms),
             recording.gaps,
         )
-        .await
+        .await?;
+        self.capture.enqueued_closure = Some(recording.id);
+        Ok(())
     }
 
     pub(super) async fn close_empty_interrupted(
@@ -193,18 +198,34 @@ impl Runtime {
         ended_at_ms: i64,
         gaps: u64,
     ) -> Result<()> {
-        let job = self.capture_finalize_job(recording_id, started_at_ms, ended_at_ms, gaps)?;
-        self.store_actor
-            .run(move |store| Ok(store.enqueue_job(&job)?))
-            .await?;
+        if recording_closure(&self.reader, recording_id)?.is_none() {
+            let job =
+                self.new_capture_finalize_job(recording_id, started_at_ms, ended_at_ms, gaps)?;
+            self.store_actor
+                .run(move |store| Ok(store.enqueue_job(&job)?))
+                .await?;
+        }
         // The local enqueue is the durable closure, including while the hub
-        // is disconnected or privacy-stopped. The topic sees this generation
-        // in the same actor turn after the write receipt.
+        // is disconnected or privacy-stopped. Publish once it is confirmed
+        // by the read or the write receipt.
         self.notes.head.touch();
         Ok(())
     }
 
     fn capture_finalize_job(
+        &self,
+        recording_id: &str,
+        started_at_ms: i64,
+        ended_at_ms: i64,
+        gaps: u64,
+    ) -> Result<Job> {
+        if let Some(existing) = recording_closure(&self.reader, recording_id)? {
+            return Ok(existing);
+        }
+        self.new_capture_finalize_job(recording_id, started_at_ms, ended_at_ms, gaps)
+    }
+
+    fn new_capture_finalize_job(
         &self,
         recording_id: &str,
         started_at_ms: i64,
@@ -224,9 +245,6 @@ impl Runtime {
             .into());
         }
         let job_id = format!("finalize-{recording_id}");
-        if let Some(existing) = self.recording_closure(recording_id)? {
-            return Ok(existing);
-        }
         let manifest = self.closure_manifest(recording_id, started_at_ms, ended_at_ms, gaps)?;
         Ok(Job {
             id: job_id,

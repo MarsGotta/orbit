@@ -1,14 +1,8 @@
 import { describe, expect, it } from "vitest";
+import nameCases from "../../../../contracts/assistant-name-cases.json";
 import type { Agent } from "../../bridge/generated/Agent";
-import {
-  colorOf,
-  composerBlock,
-  healthOf,
-  nameKey,
-  profileProblem,
-  rowWarning,
-  statusLine,
-} from "./assistants";
+import { composerBlock, nameKey, profileProblem, rowWarning, statusLine } from "./assistants";
+import { colorOf, healthOf } from "../../shared/agent/assistant-profile";
 
 // Wednesday 21 October 2026, 12:00 on the Mac's clock.
 const NOW = new Date(2026, 9, 21, 12, 0).getTime();
@@ -109,6 +103,12 @@ describe("the name in the pencil", () => {
 
   it("compares names as the wake phrase hears them: no case, no accents", () => {
     expect(nameKey("  Árès ")).toBe("ares");
+  });
+
+  it.each(nameCases)("matches the hub for $case", ({ stored, candidate, taken }) => {
+    expect(profileProblem(candidate, phobos.id, [{ id: "fixture", name: stored }])).toBe(
+      taken ? "taken" : null,
+    );
   });
 
   it("refuses an empty name and one another assistant has, and keeps its own", () => {

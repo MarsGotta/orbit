@@ -6,8 +6,10 @@ import { Tooltip } from "../../design/Tooltip";
 
 import { useNow } from "../../use-now";
 import type { AppView as AppSnapshot } from "../../state/app-view";
-import { assistantHash, useAssistantRoute } from "./assistant-route";
-import { colorOf, rowWarning } from "./assistants";
+import { useAssistantRoute } from "./assistant-route";
+import { assistantHash } from "../../shared/agent/assistant-hash";
+import { rowWarning } from "./assistants";
+import { colorOf } from "../../shared/agent/assistant-profile";
 import { agentsOf } from "../../state/agents";
 import styles from "./Sessions.module.css";
 

@@ -8,8 +8,8 @@ import { Loading } from "orbit-ui/design/Spinner";
 import { TextLink } from "orbit-ui/design/TextLink";
 import { useCopy } from "orbit-ui/i18n/CopyProvider";
 import { useNow } from "orbit-ui/use-now";
-import { PendingCard } from "orbit-ui/features/assistant/PendingCard";
-import { MarkdownView } from "orbit-ui/features/notes/MarkdownView";
+import { PendingCard } from "orbit-ui/shared/conversation/PendingCard";
+import { MarkdownView } from "orbit-ui/shared/markdown/MarkdownView";
 import { Remaining } from "./CallPanel";
 import styles from "./CallPanel.module.css";
 

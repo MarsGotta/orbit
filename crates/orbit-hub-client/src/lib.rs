@@ -8,6 +8,7 @@
 
 use anyhow::{Context, Result, bail};
 
+mod agent_routes;
 pub mod hub;
 pub mod hub_agents;
 pub mod hub_notes;
@@ -26,7 +27,21 @@ pub struct HubEndpoint {
     pub installation_id: Option<String>,
 }
 
-pub fn validate_hub_url(raw: &str, development: bool) -> Result<reqwest::Url> {
+/// A validated hub origin. Only this client builds request URLs from it.
+#[derive(Clone)]
+pub struct HubOrigin(reqwest::Url);
+
+impl std::fmt::Display for HubOrigin {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.fmt(formatter)
+    }
+}
+
+pub fn validate_hub_url(raw: &str, development: bool) -> Result<HubOrigin> {
+    parse_hub_url(raw, development).map(HubOrigin)
+}
+
+fn parse_hub_url(raw: &str, development: bool) -> Result<reqwest::Url> {
     let url = reqwest::Url::parse(raw).context("Invalid hub URL")?;
     let local = matches!(
         url.host_str(),

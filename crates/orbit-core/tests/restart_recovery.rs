@@ -4,6 +4,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use orbit_core::notice::{Notice, NoticeCode, NoticeKey};
+use orbit_core::voice::short_voice_note;
 use orbit_core::{
     Capabilities, CapturePhase, Connection, DurableState, Effect, Event, Recording, State, decide,
     protocol::MeetingAudio,
@@ -66,7 +67,9 @@ fn a_recording_that_was_running_stays_interrupted_with_its_fragments() {
         CapturePhase::Finalizing,
     ] {
         let mut running = DurableState::default();
-        running.capture.recording = Some(recording(phase.clone()));
+        let mut capture = recording(phase.clone());
+        capture.gaps = 3;
+        running.capture.recording = Some(capture);
         running.voice.voice_active = true;
         let recovered = running.recovered();
         assert!(!recovered.privacy_stopped(), "{phase:?}");
@@ -79,6 +82,10 @@ fn a_recording_that_was_running_stays_interrupted_with_its_fragments() {
         assert_eq!(
             recording.sealed_chunks, 12,
             "{phase:?}: the saved fragments stay"
+        );
+        assert_eq!(
+            recording.gaps, 4,
+            "{phase:?}: the restart adds one gap to the three already recorded"
         );
         assert!(!recovered.voice.voice_active, "{phase:?}");
         assert!(
@@ -142,6 +149,56 @@ fn recovery_does_not_relabel_a_phase_that_was_not_live() {
             Some(NoticeCode::RecordingInterruptedByRestart)
         );
     }
+}
+
+#[test]
+fn recovery_forgets_the_short_voice_note_view() {
+    let short = short_voice_note(90).unwrap();
+    let served = decide(&State::default(), Event::VoiceTooShort(short.clone()), 1)
+        .unwrap()
+        .state;
+    assert_eq!(served.views.short_voice_note, Some(short));
+
+    let recovered = served.recovered();
+    assert_eq!(recovered.views.short_voice_note, None);
+    assert_eq!(
+        said(&recovered.durable).last().map(|notice| notice.code),
+        Some(NoticeCode::VoiceNoteTooShort)
+    );
+}
+
+#[test]
+fn recovery_clears_the_pending_approval() {
+    let json = include_str!("fixtures/durable/conversation_pending_voice.json");
+    let saved: DurableState = serde_json::from_str(json).unwrap();
+    assert!(saved.assistant.pending_approval.is_some());
+    assert_eq!(saved.recovered().assistant.pending_approval, None);
+}
+
+#[test]
+fn recovery_says_the_lost_turn_before_the_interrupted_recording() {
+    let recording =
+        serde_json::from_str(include_str!("fixtures/durable/live_recording.json")).unwrap();
+    let live = decide(
+        &recording,
+        Event::Submit {
+            id: "turn-before-restart".into(),
+            text: "Summarize the planning notes.".into(),
+            attachments: Vec::new(),
+        },
+        1_790_000_002_000,
+    )
+    .unwrap()
+    .state;
+    let recovered = live.durable.recovered();
+    let codes: Vec<_> = said(&recovered).iter().map(|notice| notice.code).collect();
+    assert!(
+        codes.ends_with(&[
+            NoticeCode::AssistantTurnLostByRestart,
+            NoticeCode::RecordingInterruptedByRestart,
+        ]),
+        "{codes:?}"
+    );
 }
 
 #[test]

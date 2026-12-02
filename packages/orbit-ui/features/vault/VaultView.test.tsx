@@ -1,9 +1,9 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import type { VaultPort } from "./api";
+import type { VaultPort } from "../../shared/vault/vault-request";
 import { fixturePort } from "./test-port";
 import VaultView from "./VaultView";
-import { VaultSettingsView } from "./VaultSettingsView";
+import { VaultSettingsView } from "../settings/VaultSettingsView";
 
 afterEach(() => {
   cleanup();

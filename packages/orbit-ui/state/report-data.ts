@@ -25,3 +25,17 @@ export function timeoutData({ operation, waited_ms, deadline_ms }: Refusal): Not
   if (typeof deadline_ms === "number") data.timeout_ms = deadline_ms;
   return closedData(data);
 }
+
+/** The service a refusal names and the HTTP status when it answered. */
+function upstreamFailedData({ service, status }: Refusal): NoticeData {
+  const data: NoticeData = {};
+  if (typeof service === "string") data.service = service;
+  if (typeof status === "number") data.status = status;
+  return closedData(data);
+}
+
+export function refusalData(refusal: Refusal): NoticeData {
+  if (refusal.code === "timeout") return timeoutData(refusal);
+  if (refusal.code === "upstream_failed") return upstreamFailedData(refusal);
+  return {};
+}

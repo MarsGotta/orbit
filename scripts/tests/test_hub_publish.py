@@ -244,7 +244,7 @@ class PublishedReleaseTests(unittest.TestCase):
     # What the running hub says about itself -----------------------------
 
     def test_the_hub_reports_the_version_it_was_published_as(self):
-        reported = self.python("-c", "from orbit_hub.app import hub_version; print(hub_version())")
+        reported = self.python("-c", "from orbit_hub.metadata import hub_version; print(hub_version())")
         self.assertEqual(reported.returncode, 0, reported.stderr)
         lock = lock_version((self.release / "uv.lock").read_text(encoding="utf-8"))
         self.assertEqual(

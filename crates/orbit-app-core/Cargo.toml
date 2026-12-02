@@ -9,25 +9,26 @@ build = "build.rs"
 # false` builds app-core without it.
 [features]
 default = ["updater"]
-updater = []
+updater = ["dep:reqwest", "dep:sha2", "dep:tempfile", "tokio/process"]
 
 [dependencies]
 chrono.workspace = true
 iana-time-zone = "0.1"
 orbit-core = { path = "../orbit-core", features = ["ts"] }
 orbit-ipc = { path = "../orbit-ipc" }
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots", "stream"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots", "stream"], optional = true }
 serde.workspace = true
 serde_json.workspace = true
-sha2.workspace = true
+sha2 = { workspace = true, optional = true }
 thiserror.workspace = true
-tempfile.workspace = true
-tokio = { version = "1.48", features = ["io-util", "macros", "process", "rt", "sync", "time"] }
+tempfile = { workspace = true, optional = true }
+tokio = { version = "1.48", features = ["io-util", "macros", "rt", "sync", "time"] }
 ts-rs = { version = "11", features = ["serde-compat"] }
 
 [dev-dependencies]
 orbit-daemon = { path = "../orbit-daemon" }
 serde_json.workspace = true
+tempfile.workspace = true
 tokio = { version = "1.48", features = ["macros", "net", "rt-multi-thread", "time"] }
 
 [lints]

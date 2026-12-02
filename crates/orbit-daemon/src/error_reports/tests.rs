@@ -239,6 +239,22 @@ fn an_event_that_was_not_made_here_is_not_sent() {
     assert!(scrub(Event::default()).is_none());
 }
 
+#[test]
+fn upstream_service_and_status_leave_but_an_open_token_stays_local() {
+    let mut event = Event::default();
+    event.tags.insert("code".into(), "upstream_failed".into());
+    event.extra.insert("service".into(), Value::from("hub"));
+    event.extra.insert("status".into(), Value::from(503));
+    event
+        .extra
+        .insert("stage".into(), Value::from("local-only"));
+
+    let clean = scrub(event).unwrap();
+    assert_eq!(clean.extra.get("status"), Some(&Value::from(503)));
+    assert!(!clean.extra.contains_key("stage"));
+    assert_eq!(clean.extra.get("service"), Some(&Value::from("hub")));
+}
+
 /// A panic of a release build has no names: the binary is stripped. That
 /// binary is the app, `Contents/MacOS/Orbit`, with the daemon
 /// inside; the image keeps its file name, whatever it is. Sentry

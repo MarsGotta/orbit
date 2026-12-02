@@ -9,10 +9,11 @@ import type { Feedback } from "../../design/feedback";
 import { Icon } from "../../design/Icon";
 import { Switch } from "../../design/Switch";
 
-import type { AgentPort } from "../settings/agents/use-agent-config";
-import { callAgent } from "./agent-calls";
-import { assistantHash } from "./assistant-route";
-import { colorOf, profileProblem } from "./assistants";
+import type { AgentPort } from "../../shared/agent/agent-port";
+import { callAgent } from "../../shared/agent/agent-calls";
+import { assistantHash } from "../../shared/agent/assistant-hash";
+import { profileProblem } from "./assistants";
+import { colorOf } from "../../shared/agent/assistant-profile";
 import { ColorField, DescriptionField, NameField } from "./ProfileFields";
 import styles from "./AssistantPages.module.css";
 

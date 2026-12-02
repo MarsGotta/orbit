@@ -3,7 +3,7 @@ import type { AppView as AppSnapshot } from "orbit-ui/state/app-view";
 import { Button } from "orbit-ui/design/Button";
 import { Skeleton } from "orbit-ui/design/Skeleton";
 import { useCopy } from "orbit-ui/i18n/CopyProvider";
-import { Row } from "orbit-ui/features/settings/layout";
+import { Row } from "orbit-ui/shared/SettingsLayout";
 import styles from "orbit-ui/features/settings/SettingsView.module.css";
 
 type Settings = AppSnapshot["settings"];

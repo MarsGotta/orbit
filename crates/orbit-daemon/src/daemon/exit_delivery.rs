@@ -21,6 +21,7 @@
 use super::upload_outcome;
 use super::*;
 use crate::hub::ChunkPut;
+use orbit_hub_client::HubOrigin;
 use std::collections::BTreeSet;
 use std::time::Instant;
 
@@ -129,7 +130,7 @@ impl Runtime {
         Ok(None)
     }
 
-    async fn send_exit_chunk(&mut self, job: Job, base: &reqwest::Url, token: &str) -> Result<()> {
+    async fn send_exit_chunk(&mut self, job: Job, base: &HubOrigin, token: &str) -> Result<()> {
         let chunk = job.payload["metadata"]["id"]
             .as_str()
             .context("Job has no chunk_id")?

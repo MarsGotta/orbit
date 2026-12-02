@@ -64,7 +64,16 @@ impl CapturePort {
 
     /// Admits one typed operation and returns its future durable receipt,
     /// never waiting for the writer.
+    #[track_caller]
     pub(in crate::daemon) fn begin_run<T, F>(&self, operation: F) -> Result<StoreReceipt<T>>
+    where
+        T: Send + 'static,
+        F: FnOnce(&mut Store) -> Result<T> + Send + 'static,
+    {
+        self.begin_run_at(std::panic::Location::caller(), operation)
+    }
+
+    pub(super) fn begin_run_at<T, F>(&self, at: StoreSite, operation: F) -> Result<StoreReceipt<T>>
     where
         T: Send + 'static,
         F: FnOnce(&mut Store) -> Result<T> + Send + 'static,
@@ -76,11 +85,12 @@ impl CapturePort {
             let changed = store.mutation_count() != before;
             receipt.send(uncertain(result, changed)).is_err()
         });
-        self.send(StoreOp::Run(operation))?;
+        self.send(StoreOp::Run(at, operation))?;
         Ok(StoreReceipt { response })
     }
 
     /// Admits a seal unless it was admitted already; never waits.
+    #[track_caller]
     pub(in crate::daemon) fn seal(&self, segment: Arc<crate::capture::Segment>) -> Result<()> {
         let id = segment.metadata.id.clone();
         let mut dispatched = self.dispatched.lock().map_err(|_| stopped())?;
@@ -88,6 +98,7 @@ impl CapturePort {
             return Ok(());
         }
         self.send(StoreOp::Seal {
+            at: std::panic::Location::caller(),
             segment,
             admitted_at: Instant::now(),
         })?;
@@ -101,8 +112,9 @@ impl CapturePort {
         }
     }
 
+    #[track_caller]
     pub(in crate::daemon) fn retry(&self) -> Result<()> {
-        self.send(StoreOp::RetrySeals)
+        self.send(StoreOp::RetrySeals(std::panic::Location::caller()))
     }
 
     /// The receipts and failures the writer has logged since the last take.
@@ -127,10 +139,12 @@ impl CapturePort {
 
 impl StoreActor {
     #[cfg(test)]
+    #[track_caller]
     pub(in crate::daemon) fn seal(&mut self, segment: Arc<crate::capture::Segment>) -> Result<()> {
         self.seals.seal(segment)
     }
 
+    #[track_caller]
     pub(in crate::daemon) fn retry_seals(&self) -> Result<()> {
         self.seals.retry()
     }

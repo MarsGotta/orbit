@@ -2,7 +2,7 @@ import { useCopy } from "../../i18n/CopyProvider";
 import { Button } from "../../design/Button";
 import type { Distillation } from "../../bridge/generated/Distillation";
 import type { useDistillation } from "./use-distillation";
-import { countChanges } from "./distillation-format";
+import { countChanges } from "../../shared/vault/distillation-counts";
 import styles from "./Distillation.module.css";
 type Model = ReturnType<typeof useDistillation>;
 export function DistillationControls({

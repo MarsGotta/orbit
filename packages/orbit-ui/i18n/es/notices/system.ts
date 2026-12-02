@@ -98,6 +98,7 @@ export const system = {
     class: "fixable",
     text: (data) => {
       let cause = "no se pudo conectar con el hub";
+      if (data.cause === "timeout") cause = "venció el plazo de espera de Orbit";
       if (data.cause === "hub_response_too_large")
         cause = "la respuesta del hub ocupa más de lo que Orbit lee";
       if (data.cause === "hub_response_cut") cause = "la respuesta del hub se interrumpió";

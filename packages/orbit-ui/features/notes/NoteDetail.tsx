@@ -1,4 +1,4 @@
-import type { VaultPort } from "../vault/api";
+import type { VaultPort } from "../../shared/vault/vault-request";
 import { getCopy } from "../../i18n";
 import { useCopy } from "../../i18n/CopyProvider";
 import { useUiStore } from "../../state/ui";

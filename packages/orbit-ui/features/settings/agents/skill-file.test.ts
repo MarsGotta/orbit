@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { folderSkill, skillName, utf8Bytes } from "./skill-file";
+import { folderSkill, skillName, utf8Bytes } from "../../assistant/agents/skill-file";
 
 // A skill is named by its SKILL.md's frontmatter; a folder gives its
 // top-level SKILL.md. Invented names.

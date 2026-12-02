@@ -7,7 +7,7 @@ import { Switch } from "../../design/Switch";
 
 import { useHeldChoice } from "../../state/use-held-choice";
 import type { SettingsFrameSections } from "./frame-sections";
-import { Group, List, Row, SectionHeading } from "./layout";
+import { Group, List, Row, SectionHeading } from "../../shared/SettingsLayout";
 import styles from "./SettingsView.module.css";
 
 type Send = (command: AppCommand) => unknown;

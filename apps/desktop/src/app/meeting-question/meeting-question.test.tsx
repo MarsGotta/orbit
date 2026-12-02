@@ -12,7 +12,7 @@ import { english } from "orbit-ui/i18n/en";
 import { spanish } from "orbit-ui/i18n/es";
 import { es } from "orbit-ui/i18n/es";
 import { AskDeimos } from "./AskDeimos";
-import { causeText, voiceStatusShort, voiceStatusText } from "./copy";
+import { causeText, voiceStatusText } from "./copy";
 import { QuestionCard } from "./QuestionCard";
 
 /** What app-core publishes; the interface never writes these numbers. */
@@ -244,10 +244,6 @@ describe("what the panel says is true", () => {
     ];
     for (const [cause, text] of cases) {
       expect(voiceStatusText({ state: "abandoned", cause })).toBe(text);
-      // The pill still says it listens: it does.
-      expect(voiceStatusShort({ state: "abandoned", cause })).toBe(
-        es.meetingQuestion.voice.short.listening,
-      );
     }
   });
 });

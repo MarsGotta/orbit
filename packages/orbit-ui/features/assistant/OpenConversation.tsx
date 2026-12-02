@@ -8,7 +8,7 @@ import { ConversationHeader } from "./ConversationHeader";
 import { ConversationTools } from "./ConversationTools";
 import { speakingShown, turnInFlight } from "./conversation";
 import { MessageList } from "./MessageList";
-import { PendingCard } from "./PendingCard";
+import { PendingCard } from "../../shared/conversation/PendingCard";
 import { ActivityLine, HubWarnings, turnFailure, turnQuestion } from "./ThreadParts";
 import { readsAloud } from "../../state/agents";
 import { ThreadHead, TurnEnd, type With } from "./thread-extras";

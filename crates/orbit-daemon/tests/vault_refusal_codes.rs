@@ -1,6 +1,7 @@
 //! Refusal metadata crosses the real HTTP adapter without interpreting fallback prose.
 use anyhow::Result;
 use orbit_core::vault::VaultCall;
+use orbit_daemon::config::validate_hub_url;
 use orbit_daemon::hub_notes::NoteHub;
 use serde_json::json;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -22,7 +23,7 @@ async fn vault_refusals_keep_the_cause_fields_and_signed_upstream_number() -> Re
         Result::<()>::Ok(())
     });
     let hub = NoteHub {
-        base: format!("http://{address}/").parse()?,
+        base: validate_hub_url(&format!("http://{address}/"), true)?,
         token: "synthetic-token".into(),
         op: orbit_ipc::new_op(),
     };

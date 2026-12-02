@@ -46,12 +46,29 @@ function cutByClosing(detail: string | null | undefined): boolean {
   return detail === CLOSED_IN_ORDER;
 }
 
+/** A read's detail carries the serialized refusal, or its code when known. */
+function hubUnreachable(detail: string | null | undefined): boolean {
+  if (detail === "hub_unreachable") return true;
+  if (detail == null || !detail.trimStart().startsWith("{")) return false;
+  try {
+    const refusal: unknown = JSON.parse(detail);
+    return (
+      typeof refusal === "object" &&
+      refusal !== null &&
+      "code" in refusal &&
+      refusal.code === "hub_unreachable"
+    );
+  } catch {
+    return false;
+  }
+}
+
 function noteFailures(view: AppView): StateFailure[] {
   const notes = view.notes;
   const failures: StateFailure[] = [];
   const read = notes?.open_read;
-  // A reread the closure cut keeps the note shown, with the cause as its detail.
-  const cut = cutByClosing(read?.detail);
+  // An interrupted reread keeps the note shown, with the cause as its detail.
+  const cut = cutByClosing(read?.detail) || hubUnreachable(read?.detail);
   if (!cut && (read?.state === "failed" || (read?.state === "available" && present(read.detail)))) {
     const stage = read.state === "failed" ? "failed" : "incomplete";
     failures.push({
@@ -61,7 +78,13 @@ function noteFailures(view: AppView): StateFailure[] {
     });
   }
   const open = notes?.open;
-  if (present(open?.transcript?.error) && !cutByClosing(open.transcript.error))
+  const transcriptError = open?.transcript?.error;
+  if (
+    open &&
+    present(transcriptError) &&
+    !cutByClosing(transcriptError) &&
+    !hubUnreachable(transcriptError)
+  )
     failures.push({
       key: `transcript:${open.recording_id}`,
       code: "transcript_read_failed",
@@ -69,11 +92,16 @@ function noteFailures(view: AppView): StateFailure[] {
     });
   // app-core reads again by itself a list whose cause passes; a failed list
   // is one that did not recover, said with its cause's code.
-  if (notes?.index?.state === "failed" && !cutByClosing(notes.index.detail))
+  const index = notes?.index;
+  if (
+    index?.state === "failed" &&
+    !cutByClosing(index.detail) &&
+    !hubUnreachable(index.cause ?? index.detail)
+  )
     failures.push({
       key: "notes_index",
       code: "notes_index_failed",
-      data: data({ cause: token(notes.index.cause) }),
+      data: data({ cause: token(index.cause) }),
     });
   return failures;
 }
@@ -82,8 +110,14 @@ function libraryFailures(view: AppView): StateFailure[] {
   const library = view.notes?.library;
   if (library == null) return [];
   const failures: StateFailure[] = [];
-  const cut = library.read === "failed" && cutByClosing(library.read_detail);
-  if (!cut && (library.read === "failed" || library.templates?.state === "failed"))
+  const readFailed = library.read === "failed";
+  const templates = library.templates;
+  const cut = readFailed && cutByClosing(library.read_detail);
+  if (
+    !cut &&
+    ((readFailed && !hubUnreachable(library.read_detail)) ||
+      (templates?.state === "failed" && !hubUnreachable(templates.detail)))
+  )
     failures.push({ key: "library_read", code: "library_read_failed", data: {} });
   for (const refusal of library.refusals ?? []) {
     failures.push({

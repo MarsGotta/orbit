@@ -140,14 +140,13 @@ pub struct Report {
 
 impl Report {
     /// Whether this line says something failed (only these leave for
-    /// Sentry). A line the interface reports as `failed` (a view that
-    /// failed to paint, an uncaught error, a code it has no entry for) is a
-    /// failure; any other is one when its code is a [`NoticeCode`] that
-    /// [`NoticeCode::is_failure`] says is.
+    /// Sentry). Known notices use the catalogue, including silent failures.
+    /// Refusals and other report codes use the class supplied with the line.
     pub fn is_failure(&self) -> bool {
-        self.class == NoticeClass::Failed
-            || serde_json::from_value::<NoticeCode>(serde_json::Value::from(self.code.as_str()))
-                .is_ok_and(NoticeCode::is_failure)
+        match serde_json::from_value::<NoticeCode>(serde_json::Value::from(self.code.as_str())) {
+            Ok(NoticeCode::Unknown) | Err(_) => self.class == NoticeClass::Failed,
+            Ok(code) => code.is_failure(),
+        }
     }
 
     pub fn of_notice(notice: &Notice, op: Op, source: ReportSource) -> Self {
@@ -159,5 +158,39 @@ impl Report {
             source,
             data: notice.data.clone(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn refusals_are_classified_by_their_report_class() -> serde_json::Result<()> {
+        let line = |code, class| {
+            serde_json::from_value::<Report>(json!({
+                "op": "0123abcd", "code": code, "class": class, "source": "app",
+            }))
+        };
+        assert!(!line("hub_unreachable", "fixable")?.is_failure());
+        assert!(line("upstream_failed", "failed")?.is_failure());
+        assert!(!line("unknown", "fixable")?.is_failure());
+        Ok(())
+    }
+
+    #[test]
+    fn a_known_notice_is_classified_by_its_code_in_every_report_class() -> serde_json::Result<()> {
+        for class in ["silent", "working", "done", "fixable", "failed"] {
+            let failure: Report = serde_json::from_value(json!({
+                "op": "0123abcd", "code": "note_read_problem", "class": class, "source": "ui",
+            }))?;
+            let warning: Report = serde_json::from_value(json!({
+                "op": "0123abcd", "code": "hub_problem", "class": class, "source": "hub",
+            }))?;
+            assert!(failure.is_failure(), "{class}");
+            assert!(!warning.is_failure(), "{class}");
+        }
+        Ok(())
     }
 }

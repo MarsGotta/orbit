@@ -7,8 +7,8 @@ import { AssistantAvatar } from "../../design/AssistantAvatar";
 import { Button } from "../../design/Button";
 import { Tooltip } from "../../design/Tooltip";
 
-import { assistantHash } from "./assistant-route";
-import { colorOf, healthOf, type Health } from "./assistants";
+import { assistantHash } from "../../shared/agent/assistant-hash";
+import { colorOf, healthOf, type Health } from "../../shared/agent/assistant-profile";
 import { handingOver, stopWaiting, useHandovers, waitFor } from "./handover";
 import styles from "./AssistantPages.module.css";
 

@@ -270,7 +270,7 @@ fn upgrade_request(
     tokio_tungstenite::tungstenite::handshake::client::Request,
     String,
 )> {
-    let mut url = validate_hub_url(
+    let mut url = parse_hub_url(
         endpoint.hub_url.as_deref().context("Device not paired")?,
         development,
     )?;

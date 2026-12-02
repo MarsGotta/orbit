@@ -28,14 +28,23 @@ public final class DiagnosticLog {
 
     public var url: URL { directory.appendingPathComponent(fileName) }
 
-    /// `directory` defaults to the user's own log folder, where Console.app and
-    /// a plain `cat` both find it without special tooling.
+    /// `directory` defaults to the user's own log folder on macOS, where
+    /// Console.app and a plain `cat` both find it, or app caches elsewhere.
     public init(directory providedDirectory: URL? = nil,
                 fileName: String = "native.log",
                 maximumBytes: Int = 1_048_576,
                 now: @escaping () -> Date = Date.init) {
+        #if os(macOS)
         self.directory = providedDirectory ?? FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Logs/Orbit", isDirectory: true)
+        #else
+        // /dev/null is not a directory: if caches are unavailable, the existing
+        // best-effort open fails and drops the record without affecting the app.
+        self.directory = providedDirectory ?? FileManager.default.urls(for: .cachesDirectory,
+                                                                       in: .userDomainMask).first?
+            .appendingPathComponent("Logs/Orbit", isDirectory: true)
+            ?? URL(fileURLWithPath: "/dev/null", isDirectory: false)
+        #endif
         self.fileName = fileName
         self.maximumBytes = maximumBytes
         self.now = now

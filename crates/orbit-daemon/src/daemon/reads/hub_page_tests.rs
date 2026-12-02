@@ -6,6 +6,68 @@ fn session_deadline_is_guarded_against_the_ipc_read_window() {
     assert!(SESSION_READ_DEADLINE < orbit_ipc::KEYED_READ_TIMEOUT);
 }
 
+// Let reqwest's own timers expire without touching the network.
+struct PendingDns;
+
+impl reqwest::dns::Resolve for PendingDns {
+    fn resolve(&self, _: reqwest::dns::Name) -> reqwest::dns::Resolving {
+        Box::pin(std::future::pending())
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn hub_request_timeout_reports_the_http_deadline() -> anyhow::Result<()> {
+    let deadline = crate::hub::HUB_HTTP_TIMEOUT;
+    let client = reqwest::Client::builder()
+        .no_proxy()
+        .dns_resolver(std::sync::Arc::new(PendingDns))
+        .build()?;
+    let error = client
+        .get("http://hub.example")
+        .timeout(deadline)
+        .send()
+        .await
+        .unwrap_err();
+    assert!(error.is_timeout() && !error.is_connect(), "{error:?}");
+    assert_transport_deadline(error, deadline);
+    Ok(())
+}
+
+#[tokio::test(start_paused = true)]
+async fn hub_connection_timeout_is_hub_unreachable() -> anyhow::Result<()> {
+    let deadline = crate::hub::HUB_CONNECT_TIMEOUT;
+    let client = reqwest::Client::builder()
+        .no_proxy()
+        .connect_timeout(deadline)
+        .dns_resolver(std::sync::Arc::new(PendingDns))
+        .build()?;
+    let error = client.get("http://hub.example").send().await.unwrap_err();
+    assert!(error.is_timeout() && error.is_connect(), "{error:?}");
+    assert!(matches!(
+        crate::hub::TransportCause::of(&error),
+        crate::hub::TransportCause::ConnectionTimeout
+    ));
+    assert_eq!(
+        hub::hub_refusal(&error.into(), Instant::now(), Operation::Chat),
+        Refusal::HubUnreachable { since_ms: None }
+    );
+    Ok(())
+}
+
+fn assert_transport_deadline(error: reqwest::Error, deadline: Duration) {
+    let refusal = hub::hub_refusal(&error.into(), Instant::now(), Operation::Chat);
+    let Refusal::Timeout {
+        operation,
+        deadline_ms,
+        ..
+    } = refusal
+    else {
+        panic!("expected a chat timeout, got {refusal:?}");
+    };
+    assert_eq!(operation, Operation::Chat);
+    assert_eq!(u128::from(deadline_ms), deadline.as_millis());
+}
+
 /// The hub's whole page of conversations, 128 rows with
 /// canonical ids, the longest agent id the hub admits (32 characters)
 /// and the longest numbers, fits the `Sessions` read.

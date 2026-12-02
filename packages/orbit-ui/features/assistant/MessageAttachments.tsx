@@ -1,4 +1,3 @@
-import { getCopy } from "../../i18n";
 import { useCopy } from "../../i18n/CopyProvider";
 import { useEffect, useRef, useState } from "react";
 import { openAttachment } from "../../bridge/attachments";
@@ -8,7 +7,8 @@ import { refusalOf } from "../../bridge/refusal";
 import { Button } from "../../design/Button";
 
 import { attachmentFailure } from "./attachment-drafts";
-import { useAttachmentUrl, useGallery } from "./AttachmentGallery";
+import { fileFacts } from "./attachment-format";
+import { useAttachmentUrl, useGallery } from "./use-attachment-url";
 import styles from "./Attachments.module.css";
 
 /** A preview can open the original even before its nearby bytes have arrived. */
@@ -68,13 +68,6 @@ function Thumbnail({ attachment }: { attachment: Attachment }) {
       )}
     </div>
   );
-}
-
-/** «2 páginas · 1,5 MB»: what the chip and the viewer say of a file. */
-export function fileFacts(attachment: Attachment): string {
-  const facts = [getCopy().extras.fileSize(attachment.bytes)];
-  if (attachment.pages !== undefined) facts.unshift(getCopy().attachments.pages(attachment.pages));
-  return facts.join(" · ");
 }
 
 /** A PDF, as a chip that opens it in the viewer. */

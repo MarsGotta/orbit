@@ -1,0 +1,29 @@
+.block {
+  display: block;
+  margin-top: 4px;
+}
+
+.deviceCode {
+  display: block;
+  margin-top: 6px;
+  color: var(--o-ink);
+  font: 500 14px/1.4 var(--o-font-mono);
+  letter-spacing: 0.04em;
+}
+
+.url {
+  font-family: var(--o-font-mono);
+  user-select: all;
+  word-break: break-all;
+}
+
+.pasteCode {
+  display: flex;
+  flex-direction: column;
+  margin-top: 10px;
+}
+
+.pasteRow {
+  display: flex;
+  gap: 8px;
+}

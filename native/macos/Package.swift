@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "OrbitNative",
-    platforms: [.macOS("15.0")],
+    platforms: [.macOS("15.0"), .iOS("18.0")],
     products: [
         .library(name: "OrbitNativeHost", targets: ["OrbitNativeHost"]),
         .executable(name: "OrbitNative", targets: ["OrbitNative"]),

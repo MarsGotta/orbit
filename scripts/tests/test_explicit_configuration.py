@@ -165,6 +165,7 @@ class InfrastructureTests(unittest.TestCase):
             config = tomllib.loads(
                 module.config_text(module.Paths(Path("/fixture")), "127.0.0.1", 8653)
             )
+            self.assertNotIn("hermes_ws_auth", config)
             self.assertEqual(
                 config["processing"]["endpoint"],
                 environment["ORBIT_TEST_PROCESSING_URL"],

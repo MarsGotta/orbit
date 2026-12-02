@@ -6,18 +6,18 @@ import type { AppView as AppSnapshot } from "../../state/app-view";
 import { ViewError } from "../../design/ViewError";
 
 import { SETTINGS_SECTIONS, type SettingsSection } from "../../state/ui";
-import type { AgentPort } from "./agents/use-agent-config";
+import type { AgentPort } from "../../shared/agent/agent-port";
 import { AssistantSection } from "./AssistantSection";
 import { GeneralSection } from "./GeneralSection";
-import { SectionHeading } from "./layout";
+import { SectionHeading } from "../../shared/SettingsLayout";
 import type { SettingsFrameSections } from "./frame-sections";
 import { MeetingDictionaries } from "./MeetingDictionaries";
 import { PrivacySection } from "./PrivacySection";
 import { AISettings } from "./AISettings";
 import { RecordingSection } from "./RecordingSection";
 import { NoteTemplates } from "./templates/NoteTemplates";
-import { VaultSettingsView } from "../vault/VaultSettingsView";
-import type { VaultPort } from "../vault/api";
+import { VaultSettingsView } from "./VaultSettingsView";
+import type { VaultPort } from "../../shared/vault/vault-request";
 import styles from "./SettingsView.module.css";
 
 export interface SettingsViewProps {

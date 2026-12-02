@@ -65,14 +65,7 @@ fn route_missing(status: u16, code: Option<&str>) -> bool {
 }
 
 pub(super) async fn send_delete(hub: &NoteHub, recording: &str) -> Outcome {
-    let answer: Answer<serde_json::Value> = hub
-        .send(
-            reqwest::Method::DELETE,
-            hub.endpoint(&["v1", "recordings", recording]),
-            None,
-        )
-        .await;
-    match answer {
+    match hub.delete_recording(recording).await {
         Answer::Value(value) if value["deleted"] == true && value["recording_id"] == recording => {
             Outcome::Done {
                 requeued: None,

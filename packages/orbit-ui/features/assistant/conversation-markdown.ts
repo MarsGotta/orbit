@@ -63,12 +63,6 @@ export function lastCodeBlock(messages: ChatMessage[]): string | null {
   return null;
 }
 
-/** A fragment of an answer as a Markdown quote, with a blank line to write after it. */
-export function quoteFragment(fragment: string): string {
-  const lines = fragment.trim().split("\n");
-  return `${lines.map((line) => `> ${line}`).join("\n")}\n\n`;
-}
-
 /** What «Reintentar» sends for the answer at `index`: the user's message before it. */
 export function retryText(messages: ChatMessage[], index: number): string | null {
   for (let at = index - 1; at >= 0; at -= 1) {

@@ -1,0 +1,32 @@
+.connection {
+  border: 1px solid var(--o-line);
+  padding: 16px;
+  border-radius: 10px;
+  margin-bottom: 20px;
+}
+.connection summary {
+  cursor: pointer;
+  font-size: 13px;
+}
+.linkOptions {
+  border: 0;
+  display: flex;
+  gap: 18px;
+  padding: 10px 0 0;
+  font-size: 12px;
+}
+.linkOptions label {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.linkOptions input {
+  accent-color: var(--o-acc);
+}
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+}

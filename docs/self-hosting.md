@@ -118,7 +118,6 @@ data_dir = "/opt/orbit/data"
 key_file = "/opt/orbit/secrets/storage.key"
 hermes_url = "http://127.0.0.1:8643"
 hermes_credential_file = "/opt/orbit/secrets/hermes-token"
-hermes_ws_auth = "token"
 profile = "deimos"
 assistant_name = "Atlas"
 allow_insecure_localhost = true
@@ -521,9 +520,8 @@ Keep the backend supervised separately from the hub.
 
 The hub creates and resumes device-scoped sessions; the Mac cannot supply a
 Hermes session ID.
-In token mode the WebSocket uses Hermes token authentication and HTTP audio uses
+The WebSocket uses Hermes token authentication and HTTP audio uses
 `X-Hermes-Session-Token`. Do not use a one-use WebSocket ticket as an HTTP token.
-The current hub accepts only `hermes_ws_auth = "token"`.
 
 Generate **two distinct** 32-byte HMAC keys as the service user, outside Git:
 

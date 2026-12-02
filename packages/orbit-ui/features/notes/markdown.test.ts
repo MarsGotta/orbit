@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type Block, parseInline, parseMarkdown, safeHref } from "./markdown";
+import { type Block, parseInline, parseMarkdown, safeHref } from "../../shared/markdown/markdown";
 
 describe("markdown subset", () => {
   it("parses what the hub writes into blocks and runs", () => {

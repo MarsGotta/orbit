@@ -3,12 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentAnswer } from "../../../bridge/generated/AgentAnswer";
 import type { AgentCall } from "../../../bridge/generated/AgentCall";
 import type { AgentConfig } from "../../../bridge/generated/AgentConfig";
-import { AgentCards } from "./AgentCards";
+import { AgentCards } from "../../assistant/agents/AgentCards";
 
 // A personality or a skill written and not saved yet stays on this Mac when
 // the person goes to another view, and comes back where it was written.
 // The Markdown editor is Tiptap's, tested on its own; a text box stands in.
-vi.mock("./PersonalityEditor", () => ({
+vi.mock("../../assistant/agents/PersonalityEditor", () => ({
   default: ({
     label,
     markdown,

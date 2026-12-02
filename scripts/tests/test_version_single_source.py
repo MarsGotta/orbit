@@ -184,7 +184,8 @@ class SetVersionRunTests(unittest.TestCase):
                 str(self.root / "server" / ".venv" / "bin" / "python"),
                 "-I",
                 "-c",
-                "from orbit_hub.app import hub_version; print(hub_version())",
+                "import sys; from orbit_hub.metadata import hub_version; reported = hub_version(); "
+                "assert 'orbit_hub.app' not in sys.modules; print(reported)",
             ],
             capture_output=True,
             text=True,

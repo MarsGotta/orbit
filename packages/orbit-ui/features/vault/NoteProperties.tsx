@@ -1,7 +1,7 @@
 import { useCopy } from "../../i18n/CopyProvider";
 import type { VaultMeta } from "../../bridge/generated/VaultMeta";
 import type { VaultNote } from "../../bridge/generated/VaultNote";
-import { noteRoute } from "./route";
+import { noteRoute } from "../../shared/vault/vault-links";
 import { taskTitle } from "./TaskRows";
 import styles from "./VaultReading.module.css";
 

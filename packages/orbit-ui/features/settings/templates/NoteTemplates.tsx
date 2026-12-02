@@ -7,7 +7,7 @@ import type { NoteLibrarySnapshot } from "../../../bridge/generated/NoteLibraryS
 import type { NoteTemplateDetailSnapshot } from "../../../bridge/generated/NoteTemplateDetailSnapshot";
 import { Toast } from "../../../design/Toast";
 
-import { Group, SkeletonRows } from "../layout";
+import { Group, SkeletonRows } from "../../../shared/SettingsLayout";
 import { LibraryStatus } from "./LibraryStatus";
 import { type Restoring, restoreNotice } from "./restore-notice";
 import { type RemovedTemplate, draftOf, newTemplateId, saveCommand } from "./template-draft";

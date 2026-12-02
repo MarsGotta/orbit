@@ -6,10 +6,10 @@ import { Button } from "../../design/Button";
 import { Loading } from "../../design/Spinner";
 
 import type { AppView as AppSnapshot } from "../../state/app-view";
-import type { AgentPort } from "../settings/agents/use-agent-config";
+import type { AgentPort } from "../../shared/agent/agent-port";
 import { agentsOf } from "../../state/agents";
 import { AssistantHome } from "./AssistantHome";
-import { healthOf } from "./assistants";
+import { healthOf } from "../../shared/agent/assistant-profile";
 import { ChooseAssistant } from "./ChooseAssistant";
 import { LimitCard } from "./LimitCard";
 import { ThreadSkeleton, TurnFailure, turnFailureCode } from "./ThreadParts";

@@ -11,6 +11,7 @@ from ..ai.registry import Registry
 from ..errors import HubError
 from ..meetings import ownership
 from ..meetings import repository as meetings
+from ..metadata import hub_version
 from ..processing import ProcessingError
 from ..vault.models import refusal
 from ..vault.privacy import private_read
@@ -144,8 +145,6 @@ class Distillations:
             remote.close()
 
     def _build(self, value, content, snapshot, schema, facts):
-        from ..app import hub_version
-
         value = validation.build(value, content, snapshot, schema, facts)
         value["by"] = "orbit-hub/" + hub_version()
         value["new_source"], value["source_raw"] = effects.source_for(

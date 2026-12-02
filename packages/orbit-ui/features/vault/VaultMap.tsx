@@ -4,7 +4,7 @@ import { MapNode } from "./MapNode";
 import { useState } from "react";
 import type { VaultMeta } from "../../bridge/generated/VaultMeta";
 
-import { noteRoute } from "./route";
+import { noteRoute } from "../../shared/vault/vault-links";
 import styles from "./VaultReading.module.css";
 
 function isolated(note: VaultMeta) {

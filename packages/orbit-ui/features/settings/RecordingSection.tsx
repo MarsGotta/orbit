@@ -5,7 +5,7 @@ import type { AppView as AppSnapshot } from "../../state/app-view";
 import { RadioList } from "../../design/RadioList";
 
 import { useHeldChoice } from "../../state/use-held-choice";
-import { Group, List, SectionHeading } from "./layout";
+import { Group, List, SectionHeading } from "../../shared/SettingsLayout";
 import styles from "./SettingsView.module.css";
 
 type Send = (command: AppCommand) => unknown;

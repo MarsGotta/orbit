@@ -69,21 +69,6 @@ export function voiceStatusText(
   }
 }
 
-/** The short form for the pill; the full sentence goes in its title. */
-export function voiceStatusShort(status: VoiceStatusSnapshot, copy = getCopy()): string | null {
-  switch (status.state) {
-    case "listening":
-    case "abandoned":
-      return copy.meetingQuestion.voice.short.listening;
-    case "starting":
-      return null;
-    case "downloading":
-      return copy.meetingQuestion.voice.short.downloading(status.percent ?? 0);
-    case "not_listening":
-      return copy.meetingQuestion.voice.short.off;
-  }
-}
-
 function offText(why: VoiceOffCause, copy: ReturnType<typeof getCopy>): string {
   const reasons = copy.meetingQuestion.voice.why;
   switch (why.cause) {

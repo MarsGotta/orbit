@@ -7,7 +7,7 @@ import type { AiProvider } from "../../bridge/generated/AiProvider";
 import type { AiProviderInput } from "../../bridge/generated/AiProviderInput";
 import { configureCopy, getCopy } from "../../i18n";
 import { CopyProvider } from "../../i18n/CopyProvider";
-import type { AgentPort } from "./agents/use-agent-config";
+import type { AgentPort } from "../../shared/agent/agent-port";
 import { AISettings } from "./AISettings";
 
 // An OpenAI-compatible API is never probed: the hub reads its catalogue and

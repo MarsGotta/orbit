@@ -7,9 +7,10 @@ import type { VaultCatalog } from "../../bridge/generated/VaultCatalog";
 import type { VaultNote } from "../../bridge/generated/VaultNote";
 import { Button } from "../../design/Button";
 
-import { readFilter, type VaultPort } from "./api";
+import { readFilter } from "./api";
+import { type VaultPort } from "../../shared/vault/vault-request";
 import { internalTarget } from "./markdown-tree";
-import { noteRoute } from "./route";
+import { noteRoute } from "../../shared/vault/vault-links";
 import { taskTitle } from "./TaskRows";
 import { useVaultRead } from "./use-vault-read";
 import styles from "./VaultReading.module.css";

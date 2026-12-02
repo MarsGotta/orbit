@@ -1,7 +1,14 @@
 # Orbit plugin protocol v1
 
-Status: proposed. The hub reads the manifests (`GET /v1/plugins`, `hub-v1.md`);
-nothing else implements this contract yet.
+The hub registers built-in plugins when it starts. Notes (`vault`) is the
+only registered plugin. The hub validates its manifest, mounts its routes,
+and exposes the manifest at `GET /v1/plugins` and its nine calls at
+`POST /v1/plugins/vault/call`. Both endpoints require a device credential.
+The manifest declares `assistant_tools` for the Notes access group, which
+offers `orbit_notes_search`, `orbit_note_read` and `orbit_notes_index` to
+assistants under the hub's access rules.
+
+`logic.command`, plugin events and notices are reserved for future support.
 
 ## Manifest
 
@@ -16,7 +23,7 @@ these seven fields:
 | `orbit_plugin_api` | the integer `1` |
 | `views` | object with `sidebar` (boolean), `settings` (boolean) and `slots` (list of texts); an absent field means no |
 | `permissions` | list of permissions, from the vocabulary below |
-| `logic` | the text `"none"`, or an object with one field, `command`: the list of texts that starts the plugin's MCP server |
+| `logic` | the text `"none"`, or an object with one field, `command`, a list of texts reserved for a future MCP launcher. The manifest validator accepts `command`. The registry only loads built-in Python code. |
 
 An `id` is never `hub` or `plugin` and does not begin with `hub_` or `plugin_`:
 a plugin's own refusal codes would otherwise be mistaken for this contract's.
@@ -63,8 +70,11 @@ The answer is `200` with a JSON object of one field, `value`, holding any JSON.
 A refusal from the hub is a status of 400 or above with the body in
 [Refusals](#refusals). A client looks only at that status and that body.
 
-The hub checks that the plugin is installed, its `orbit_plugin_api` and its
-permissions, and then passes the call to the plugin.
+The hub checks `orbit_plugin_api` when it reads the registered manifest and
+requires `assistant_tools` when the plugin offers assistant tools. For a call,
+it authenticates the device, finds the registered plugin and call, and invokes
+the call's handler. Notes calls use the same handlers and feature-specific
+limits as the corresponding Notes routes.
 
 Before a call reaches the plugin, the hub refuses:
 

@@ -1,0 +1,36 @@
+.history {
+  display: flex;
+  align-items: center;
+  gap: var(--o-space-14);
+  padding: 11px 18px;
+  font: 400 13px/1.5 var(--o-font-sans);
+}
+
+.historyApp {
+  width: 70px;
+  flex: none;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.historyAsked {
+  min-width: 0;
+  flex: 1;
+  color: var(--o-ink2);
+}
+
+.historyOutcome {
+  min-width: 48px;
+  color: var(--o-ink2);
+  text-align: right;
+}
+
+.historyOutcome[data-tone="ok"] {
+  color: var(--o-ok);
+}
+
+.historyOutcome[data-tone="warn"] {
+  color: var(--o-warn);
+}

@@ -2,7 +2,7 @@ import { useCopy } from "../../i18n/CopyProvider";
 import { dateTime } from "../../i18n/locale";
 import type { VaultMeta } from "../../bridge/generated/VaultMeta";
 import type { VaultTask } from "../../bridge/generated/VaultTask";
-import { noteRoute } from "./route";
+import { noteRoute } from "../../shared/vault/vault-links";
 import styles from "./VaultReading.module.css";
 
 export function taskTitle(path: string, notes: VaultMeta[]) {
