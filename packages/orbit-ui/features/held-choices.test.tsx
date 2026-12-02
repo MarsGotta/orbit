@@ -1,4 +1,5 @@
 import { render, screen, waitFor } from "@testing-library/react";
+import { shadowScreen } from "../test-shadow-screen";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { AppCommand } from "../bridge/generated";
@@ -47,12 +48,11 @@ describe("a choice kept until it is confirmed", () => {
     } as unknown as OpenNoteSnapshot;
     const send = accepted();
     render(<ActionsTab note={note} send={send} />);
-    await userEvent.click(screen.getByRole("checkbox"));
+    await userEvent.click(await shadowScreen.findByRole("checkbox"));
     expect(send).toHaveBeenCalledWith(
       expect.objectContaining({ command: "note_action_toggle", action_id: "a1", done: true }),
     );
-    // The design's checkbox (design/Checkbox.tsx) is a button with aria-checked.
-    expect(screen.getByRole("checkbox").getAttribute("aria-checked")).toBe("true");
+    expect(shadowScreen.getByRole<HTMLInputElement>("checkbox").checked).toBe(true);
   });
 });
 

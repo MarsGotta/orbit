@@ -69,7 +69,14 @@ const shadowQueries = {
 };
 
 /** Opt in when a test needs role or text queries across open shadow roots. */
+export function shadowWithin(root: HTMLElement) {
+  return getQueriesForElement<typeof shadowQueries>(root, shadowQueries) as Pick<
+    typeof screen,
+    keyof typeof shadowQueries
+  >;
+}
+
 export const shadowScreen = {
   ...screen,
-  ...getQueriesForElement<typeof shadowQueries>(document.body, shadowQueries),
-} as typeof screen;
+  ...shadowWithin(document.body),
+};

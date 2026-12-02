@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { shadowScreen } from "../../../test-shadow-screen";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentAnswer } from "../../../bridge/generated/AgentAnswer";
 import type { AgentCall } from "../../../bridge/generated/AgentCall";
@@ -138,7 +139,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 /** Its cards once the configuration is read: the switches are there. */
-const loaded = () => screen.findByRole("switch", { name: "Pantalla" });
+const loaded = () => shadowScreen.findByRole("switch", { name: "Pantalla" });
 
 async function renderVega() {
   render(<AgentCards agent={agent} target={VEGA} />);
@@ -149,12 +150,12 @@ describe("an assistant's cards", () => {
   it("reads the default agent's configuration and says what each group lets it do", async () => {
     await renderVega();
     expect(calls[0]).toEqual({ call: "config", agent_id: "vega" });
-    expect(screen.getByRole("switch", { name: "Pantalla" }).getAttribute("aria-checked")).toBe(
-      "true",
+    expect(shadowScreen.getByRole<HTMLInputElement>("switch", { name: "Pantalla" }).checked).toBe(
+      true,
     );
-    expect(screen.getByRole("switch", { name: "Usar el Mac" }).getAttribute("aria-checked")).toBe(
-      "false",
-    );
+    expect(
+      shadowScreen.getByRole<HTMLInputElement>("switch", { name: "Usar el Mac" }).checked,
+    ).toBe(false);
     const access = screen.getByRole("region", { name: "Qué puede usar" });
     expect(access.textContent).toContain(
       "Ver tus ventanas, hacer capturas y leer el texto que selecciones",
@@ -172,7 +173,7 @@ describe("an assistant's cards", () => {
 
   it("a switch is the decision: the order goes at once with the five groups, and the config is read again", async () => {
     await renderVega();
-    fireEvent.click(screen.getByRole("switch", { name: "Usar el Mac" }));
+    fireEvent.click(shadowScreen.getByRole("switch", { name: "Usar el Mac" }));
     await waitFor(() => expect(calls).toHaveLength(3));
     expect(calls[1]).toEqual({
       call: "access",
@@ -195,7 +196,7 @@ describe("an assistant's cards", () => {
     render(<AgentCards agent={agent} target={ATLAS} />);
     await loaded();
     for (const group of ["Pantalla", "Usar el Mac", "Calendario", "Reuniones", "Notas"]) {
-      expect(screen.getByRole("switch", { name: group }).hasAttribute("disabled")).toBe(true);
+      expect(shadowScreen.getByRole("switch", { name: group }).hasAttribute("disabled")).toBe(true);
     }
     expect(
       (screen.getByRole("textbox", { name: "Personalidad de Atlas" }) as HTMLTextAreaElement)
@@ -203,9 +204,9 @@ describe("an assistant's cards", () => {
     ).toBe(true);
     expect(screen.getByText("10 de 65.536 bytes")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Guardar" })).toBeNull();
-    expect(screen.getByRole("switch", { name: "Activar agenda" }).hasAttribute("disabled")).toBe(
-      true,
-    );
+    expect(
+      shadowScreen.getByRole("switch", { name: "Activar agenda" }).hasAttribute("disabled"),
+    ).toBe(true);
     expect(screen.getByRole("button", { name: "Ver agenda" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Borrar agenda" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Nueva habilidad" })).toBeNull();
@@ -226,7 +227,9 @@ describe("an assistant's cards", () => {
     expect(screen.getAllByText("Este tipo de agente no deja cambiarlo desde Orbit.")).toHaveLength(
       2,
     );
-    expect(screen.getByRole("switch", { name: "Pantalla" }).hasAttribute("disabled")).toBe(true);
+    expect(shadowScreen.getByRole("switch", { name: "Pantalla" }).hasAttribute("disabled")).toBe(
+      true,
+    );
   });
 
   it("another assistant's cards read its own configuration", async () => {
@@ -267,7 +270,7 @@ describe("an assistant's cards", () => {
 
   it("switches a skill on or off and deletes one after saying which", async () => {
     await renderVega();
-    fireEvent.click(screen.getByRole("switch", { name: "Activar resumen-diario" }));
+    fireEvent.click(shadowScreen.getByRole("switch", { name: "Activar resumen-diario" }));
     await waitFor(() =>
       expect(calls[1]).toEqual({
         call: "skill_enabled",

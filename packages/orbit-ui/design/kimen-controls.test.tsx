@@ -10,7 +10,7 @@ import type { ButtonProps } from "./Button";
 import type { FieldProps } from "./Field";
 import type { SwitchProps } from "./Switch";
 
-// Prototypes of the Orbit primitives, local to these tests until KIM-5.
+// Prototypes of the Orbit primitives on Kimen, local to these tests.
 function Button({ children, onClick }: Pick<ButtonProps, "children"> & { onClick: () => void }) {
   return <KiButton onClick={onClick}>{children}</KiButton>;
 }

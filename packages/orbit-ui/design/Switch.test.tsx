@@ -1,10 +1,11 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { shadowScreen } from "../test-shadow-screen";
 import { afterEach, expect, it, vi } from "vitest";
 import { Switch } from "./Switch";
 
 afterEach(cleanup);
 
-it("is a switch whose visible label also presses it", () => {
+it("is a switch whose visible label also presses it", async () => {
   const onCheckedChange = vi.fn();
   render(
     <Switch
@@ -15,12 +16,18 @@ it("is a switch whose visible label also presses it", () => {
       Abrir Orbit al encender el Mac
     </Switch>,
   );
+  const control = await shadowScreen.findByRole<HTMLInputElement>("switch", {
+    name: "Abrir Orbit al encender el Mac",
+  });
   fireEvent.click(screen.getByText("Abrir Orbit al encender el Mac"));
   expect(onCheckedChange).toHaveBeenCalledWith(true);
-  expect(screen.getByRole("switch", { name: "Abrir Orbit al encender el Mac" })).toBeTruthy();
+  expect(control.checked).toBe(false);
+  expect(shadowScreen.getByRole("switch", { name: "Abrir Orbit al encender el Mac" })).toBe(
+    control,
+  );
 });
 
-it("when it waits for the system it stays in place, says so, and moves once the state changes", () => {
+it("when it waits for the system it stays in place, says so, and moves once the state changes", async () => {
   const onCheckedChange = vi.fn();
   const view = render(
     <Switch
@@ -30,12 +37,15 @@ it("when it waits for the system it stays in place, says so, and moves once the 
       waitsForSystem
     />,
   );
-  const control = screen.getByRole("switch", { name: "Abrir Orbit al encender el Mac" });
+  const control = await shadowScreen.findByRole<HTMLInputElement>("switch", {
+    name: "Abrir Orbit al encender el Mac",
+  });
   fireEvent.click(control);
-  expect(control.getAttribute("aria-checked")).toBe("false");
+  expect(control.checked).toBe(false);
   expect(screen.getByText("Esperando a macOS…")).toBeTruthy();
   fireEvent.click(control);
   expect(onCheckedChange).toHaveBeenCalledOnce();
+  expect(control.checked).toBe(false);
   view.rerender(
     <Switch
       checked
@@ -44,7 +54,7 @@ it("when it waits for the system it stays in place, says so, and moves once the 
       waitsForSystem
     />,
   );
-  expect(control.getAttribute("aria-checked")).toBe("true");
+  expect(control.checked).toBe(true);
   expect(screen.queryByText("Esperando a macOS…")).toBeNull();
 });
 
@@ -59,9 +69,9 @@ it("stops waiting when the request is refused", async () => {
       waitsForSystem
     />,
   );
-  fireEvent.click(screen.getByRole("switch"));
+  fireEvent.click(await shadowScreen.findByRole("switch"));
   expect(screen.getByText("Esperando a macOS…")).toBeTruthy();
   await act(async () => refuse(new Error("rechazado")));
   expect(screen.queryByText("Esperando a macOS…")).toBeNull();
-  expect(screen.getByRole("switch").getAttribute("aria-checked")).toBe("false");
+  expect(shadowScreen.getByRole<HTMLInputElement>("switch").checked).toBe(false);
 });

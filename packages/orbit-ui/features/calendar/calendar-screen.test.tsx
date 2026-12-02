@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { shadowWithin } from "../../test-shadow-screen";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppCommand } from "../../bridge/generated";
 import type { CalendarEventSnapshot } from "../../bridge/generated/CalendarEventSnapshot";
@@ -340,13 +341,14 @@ describe("the month", () => {
     );
   });
 
-  it("a double click on a day drafts an all-day event", () => {
+  it("a double click on a day drafts an all-day event", async () => {
     setup(month);
     fireEvent.doubleClick(screen.getByRole("button", { name: /sábado 19 de septiembre/ }));
     expect(within(panel()).getByRole("textbox", { name: "Título" })).toBeTruthy();
     expect(
-      within(panel()).getByRole("switch", { name: "Todo el día" }).getAttribute("aria-checked"),
-    ).toBe("true");
+      (await shadowWithin(panel()).findByRole<HTMLInputElement>("switch", { name: "Todo el día" }))
+        .checked,
+    ).toBe(true);
   });
 });
 

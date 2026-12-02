@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { shadowWithin } from "../../test-shadow-screen";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { NoteLibrarySnapshot } from "../../bridge/generated/NoteLibrarySnapshot";
 import type { OpenNoteSnapshot } from "../../bridge/generated/OpenNoteSnapshot";
@@ -183,7 +184,7 @@ describe("how Orbit writes the note", () => {
     expect(screen.getByRole("button", { name: "Plantilla: Revisión · Español" })).toBeTruthy();
   });
 
-  it("offers the template, the meeting's language, its dictionaries and one switch for the series", () => {
+  it("offers the template, the meeting's language, its dictionaries and one switch for the series", async () => {
     header(written());
     const dialog = menu();
     expect(
@@ -214,8 +215,10 @@ describe("how Orbit writes the note", () => {
       ["Bibliotecaesta reuniónComité y Obras · 0 palabras", "true"],
       ["OtroNinguna serie · 0 palabras", "false"],
     ]);
-    const series = within(dialog).getByRole("switch", { name: "Usar lo mismo en toda la serie" });
-    expect(series.getAttribute("aria-checked")).toBe("true");
+    const series = await shadowWithin(dialog).findByRole<HTMLInputElement>("switch", {
+      name: "Usar lo mismo en toda la serie",
+    });
+    expect(series.checked).toBe(true);
     expect(within(dialog).queryByRole("button", { name: "Reescribir la nota" })).toBeNull();
   });
 
@@ -267,7 +270,7 @@ describe("how Orbit writes the note", () => {
     });
   });
 
-  it("saves the template and the dictionary for the series in one order, and writes the note again", () => {
+  it("saves the template and the dictionary for the series in one order, and writes the note again", async () => {
     const note = written();
     note.series = {
       calendar_item_id: "serie-comite",
@@ -275,8 +278,10 @@ describe("how Orbit writes the note", () => {
     };
     const { send } = header(note);
     const dialog = menu();
-    const series = within(dialog).getByRole("switch", { name: "Usar lo mismo en toda la serie" });
-    expect(series.getAttribute("aria-checked")).toBe("false");
+    const series = await shadowWithin(dialog).findByRole<HTMLInputElement>("switch", {
+      name: "Usar lo mismo en toda la serie",
+    });
+    expect(series.checked).toBe(false);
     fireEvent.click(series);
     // A hub up to 0.10.1 takes one dictionary: ticking another replaces it.
     tick(dialog, "Otro");
@@ -329,10 +334,12 @@ describe("how Orbit writes the note", () => {
       { dictionary_id: null, dictionary_ids: ["dic-biblio", "dic-otro"] },
     ],
     ["a hub up to 0.10.1", null, { dictionary_id: "dic-otro" }],
-  ])("chooses dictionaries for this meeting alone with %s", (_, ids, chosenOnes) => {
+  ])("chooses dictionaries for this meeting alone with %s", async (_, ids, chosenOnes) => {
     const { send } = header(ids === null ? written() : withLists(written(), ids));
     const dialog = menu();
-    fireEvent.click(within(dialog).getByRole("switch", { name: "Usar lo mismo en toda la serie" }));
+    fireEvent.click(
+      await shadowWithin(dialog).findByRole("switch", { name: "Usar lo mismo en toda la serie" }),
+    );
     tick(dialog, "Otro");
     fireEvent.click(within(dialog).getByRole("button", { name: "Reescribir la nota" }));
     expect(send).toHaveBeenCalledWith({

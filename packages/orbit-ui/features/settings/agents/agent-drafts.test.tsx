@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { shadowScreen } from "../../../test-shadow-screen";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentAnswer } from "../../../bridge/generated/AgentAnswer";
 import type { AgentCall } from "../../../bridge/generated/AgentCall";
@@ -84,7 +85,7 @@ afterEach(cleanup);
 
 async function openSettings() {
   const view = render(<AgentCards agent={agent} target={VEGA} />);
-  await screen.findByRole("switch", { name: "Pantalla" });
+  await shadowScreen.findByRole("switch", { name: "Pantalla" });
   return view;
 }
 

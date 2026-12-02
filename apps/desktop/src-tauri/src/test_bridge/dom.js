@@ -191,6 +191,12 @@
         target: target(element),
       };
       if (element.tagName === "SELECT") row.text = clean(element.selectedOptions[0]?.textContent);
+      if (kind === "checkbox" || kind === "switch") {
+        const checked = element.getAttribute("aria-checked");
+        if (checked === "true" || checked === "false") row.checked = checked === "true";
+        else if (element instanceof HTMLInputElement && element.type === "checkbox")
+          row.checked = element.checked;
+      }
       rows.push(row);
       lines.push(treeLine(row, depth, actionable));
       // Controls expose their own name/value once. Links also keep their text

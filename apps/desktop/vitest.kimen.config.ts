@@ -7,7 +7,10 @@ export default defineConfig({
   plugins: [react()],
   server: { fs: { allow: [".", "../../packages/orbit-ui"] } },
   test: {
-    include: ["../../packages/orbit-ui/design/test-kimen.browser.tsx"],
+    include: [
+      "../../packages/orbit-ui/design/test-kimen.browser.tsx",
+      "src/test-design-controls.browser.tsx",
+    ],
     browser: {
       enabled: true,
       headless: true,

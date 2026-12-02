@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { shadowScreen, shadowWithin } from "../../test-shadow-screen";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OpenNoteSnapshot } from "../../bridge/generated/OpenNoteSnapshot";
 import { NoteDetail } from "./NoteDetail";
@@ -84,7 +85,7 @@ describe("every «Copiar» says it copied", () => {
 });
 
 describe("the tasks", () => {
-  it("are grouped by person, yours first, with how many are left", () => {
+  it("are grouped by person, yours first, with how many are left", async () => {
     detail(writtenNote());
     fireEvent.click(screen.getByRole("tab", { name: "Acciones · 3" }));
     const panel = screen.getByRole("tabpanel");
@@ -94,23 +95,27 @@ describe("the tasks", () => {
         .getAllByRole("heading", { level: 3 })
         .map((heading) => heading.textContent),
     ).toEqual(["Tú", "Bruno Lago", "Sin asignar"]);
-    expect(within(panel).getByRole("checkbox", { name: /Reservar la sala/ }).textContent).toContain(
-      "para el viernes",
-    );
+    expect(
+      await shadowWithin(panel).findByRole("checkbox", {
+        name: /Reservar la sala.*para el viernes/,
+      }),
+    ).toBeTruthy();
   });
 
-  it("say «Guardando…» once marked, until the hub has the mark", () => {
+  it("say «Guardando…» once marked, until the hub has the mark", async () => {
     const { send, view } = detail(writtenNote());
     fireEvent.click(screen.getByRole("tab", { name: "Acciones · 3" }));
-    fireEvent.click(screen.getByRole("checkbox", { name: /Pedir tres presupuestos/ }));
+    fireEvent.click(await shadowScreen.findByRole("checkbox", { name: /Pedir tres presupuestos/ }));
     expect(send).toHaveBeenCalledWith({
       command: "note_action_toggle",
       recording_id: "rec-comite",
       action_id: "a1",
       done: true,
     });
-    const box = screen.getByRole("checkbox", { name: /Pedir tres presupuestos/ });
-    expect(box.getAttribute("aria-checked")).toBe("true");
+    const box = shadowScreen.getByRole<HTMLInputElement>("checkbox", {
+      name: /Pedir tres presupuestos/,
+    });
+    expect(box.checked).toBe(true);
     expect(screen.getByText("Guardando…")).toBeTruthy();
     const marked = writtenNote();
     marked.actions = marked.actions.map((action) =>

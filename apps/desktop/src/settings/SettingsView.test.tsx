@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { shadowScreen } from "orbit-ui/test-shadow-screen";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AppView } from "orbit-ui/state/app-view";
 import { CopyProvider } from "orbit-ui/i18n/CopyProvider";
@@ -197,9 +198,11 @@ describe("General", () => {
     expect(document.documentElement.dataset.theme).toBe("dark");
   });
 
-  it("switches «Abrir Orbit al iniciar sesión»", () => {
+  it("switches «Abrir Orbit al iniciar sesión»", async () => {
     const { send } = renderSettings();
-    fireEvent.click(screen.getByRole("switch", { name: "Abrir Orbit al iniciar sesión" }));
+    fireEvent.click(
+      await shadowScreen.findByRole("switch", { name: "Abrir Orbit al iniciar sesión" }),
+    );
     expect(send).toHaveBeenCalledWith({ command: "login_item", on: false });
   });
 
@@ -359,13 +362,14 @@ describe("Privacidad y permisos", () => {
     expect(within(permissions).queryByText("Permitido")).toBeNull();
   });
 
-  it("puts «Micrófono siempre listo» in the microphone's row, waiting for macOS until it answers", () => {
+  it("puts «Micrófono siempre listo» in the microphone's row, waiting for macOS until it answers", async () => {
     const { send, rerender } = renderSettings({
       section: "privacidad",
       overrides: { permissions: { microphone: "not_determined" } },
     });
-    const toggle = screen.getByRole("switch", { name: /Micrófono siempre listo/ });
-    expect(toggle.closest("[data-warn]")?.textContent).toContain(
+    const toggle = await shadowScreen.findByRole("switch", { name: /Micrófono siempre listo/ });
+    const host = (toggle.getRootNode() as ShadowRoot).host;
+    expect(host.closest("[data-warn]")?.textContent).toContain(
       "Para grabar reuniones, mandar notas de voz",
     );
     fireEvent.click(toggle);
@@ -384,10 +388,10 @@ describe("Privacidad y permisos", () => {
     return vi.waitFor(() => expect(screen.queryByText("Esperando a macOS…")).toBeNull());
   });
 
-  it("offers the error reports only when the build can send them", () => {
-    const { send, rerender } = renderSettings({ section: "privacidad" });
+  it("offers the error reports only when the build can send them", async () => {
+    const { send, rerender } = await act(async () => renderSettings({ section: "privacidad" }));
     expect(
-      screen.queryByRole("switch", { name: "Enviar informes de errores anónimos" }),
+      shadowScreen.queryByRole("switch", { name: "Enviar informes de errores anónimos" }),
     ).toBeNull();
     rerender(
       <SettingsView
@@ -399,8 +403,10 @@ describe("Privacidad y permisos", () => {
         snapshot={snapshot({ settings: { error_reports: false } })}
       />,
     );
-    const toggle = screen.getByRole("switch", { name: "Enviar informes de errores anónimos" });
-    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    const toggle = await shadowScreen.findByRole<HTMLInputElement>("switch", {
+      name: "Enviar informes de errores anónimos",
+    });
+    expect(toggle.checked).toBe(false);
     fireEvent.click(toggle);
     expect(send).toHaveBeenCalledWith({ command: "error_reports", enabled: true });
   });
