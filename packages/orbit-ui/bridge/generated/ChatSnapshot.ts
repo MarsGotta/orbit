@@ -4,6 +4,7 @@ import type { AssistantActivity } from "./AssistantActivity";
 import type { ChatMessage } from "./ChatMessage";
 import type { ChatPending } from "./ChatPending";
 import type { FeatureAvailability } from "./FeatureAvailability";
+import type { UiActionStatus } from "./UiActionStatus";
 import type { VoiceNoteAudioSnapshot } from "./VoiceNoteAudioSnapshot";
 import type { VoiceSnapshot } from "./VoiceSnapshot";
 
@@ -21,7 +22,7 @@ agent_id?: string,
  * The turn in progress, or the last one until another begins:
  * the user's message and the answer as it arrives.
  */
-turn: Array<ChatMessage>, waiting_sessions?: { [key in string]?: string }, history_revision?: number, 
+turn: Array<ChatMessage>, waiting_sessions?: { [key in string]?: string }, history_revision?: number, ui_actions?: { [key in string]?: UiActionStatus }, 
 /**
  * Voice notes this Mac keeps for the hub (spoken with it away, or
  * whose transcription failed) that a later turn replaced, oldest

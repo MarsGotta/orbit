@@ -13,6 +13,17 @@ impl Runtime {
                 attachments,
                 primary,
             } => self.chat_command(text, attachments, primary).await?,
+            Command::ChatUiAction(action) => {
+                if self.state.connection() != Connection::Online || self.state.privacy_stopped() {
+                    bail!("The hub is offline or Orbit is stopped");
+                }
+                if self.state.session_id().as_deref() != Some(&action.params.session_id) {
+                    bail!("The conversation is no longer open");
+                }
+                let (frame, entry) = self.assistant.prepare_ui_action(action)?;
+                self.send(frame).await?;
+                self.assistant.remember_ui_action(entry);
+            }
             Command::NewSession { agent_id } => self.new_session_command(agent_id).await?,
             Command::Handover {
                 session_id,

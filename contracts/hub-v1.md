@@ -109,6 +109,42 @@ spec or to recover after disconnect. A legacy client receives the usual
 `chat.completed` and text history, with no `chat.ui` event or `ui` field.
 The version of the device is independent of this negotiation.
 
+An opted-in socket can send `chat.ui.action` with
+`{session_id,message_id,surface_id,revision,action,node_id?,path?,values}`.
+The frame's UUID is the submission and new turn ID. `message_id` is the
+assistant message's decimal row ID as a string, and exactly one of `node_id`
+(the authored ID) and `path` (Kimen's `root.slots.<slot>[<index>]` path,
+starting at `root`) identifies its control. Kimen's default slot has an
+empty name, e.g. `root.slots.[1]`. The hub verifies the device's session,
+the assistant message and surface, the revision, and that both the spec and
+the named control declare the action. The values object contains exactly
+the control's `collect` keys, with text, finite numbers or booleans.
+The action parameters' compact UTF-8 JSON has a maximum of 4096 bytes.
+
+The action waits in the same FIFO and shares the same ceiling as
+`chat.send` in that conversation. Once stored, the requester receives
+`chat.ui.action.accepted` with the submission UUID in `id` and
+`{session_id,message_id}` in `data`, where `message_id` identifies the new
+user row. Repeating the same frame and UUID returns this receipt without
+another turn. Reusing the UUID with different content is
+`operation_conflict`. The hub sends its conversation's agent a normal user
+turn with English text such as `UI action "confirm" on surface <id>: {"bay":"Four"}`.
+The original turn may already be over. Native approval controls alone can
+respond to requests for permission.
+
+The encrypted user row has `kind: "ui_action"`, `client_id` equal to the
+submission UUID and the English text for older clients. Opted-in history
+also includes `ui_action: {message_id,surface_id,revision,action,node_id?,path?,values}`
+with the original assistant row ID. The Mac displays this structured part
+using its catalogue. Action fields and text are conversation content and
+are excluded from diagnostics.
+
+Refusals before storage include `ui_action_opt_in`, `session_not_found`,
+`ui_action_surface`, `ui_action_revision` (`revision`, `current_revision`),
+`ui_action_undeclared`, `ui_action_unbound`, `ui_action_fields` (`missing`,
+`extra`), `ui_action_value_type` (`invalid`), `ui_action_bytes` (`bytes`,
+`max_bytes`) and `too_many_waiting_turns` (`count`, `max`).
+
 ## Dependency health
 
 For a monitor that cannot reach the hub's own services, such as one in a
@@ -224,7 +260,8 @@ Mac's id for the message, `voice:{duration_ms}` for a voice note, and
 `agent_id` for the agent the turn is for (see [Agents](#agents)): the hub
 adds the meeting's last `minutes` of transcript and keeps only the question and
 «[Durante «título» · últimos N min]»; a recording this device does not hold is
-`meeting_not_found`), `chat.interrupt` (`session_id`,`turn_id`), `approval.respond`
+`meeting_not_found`), `chat.ui.action` (see [Generated chat UI](#generated-chat-ui)),
+`chat.interrupt` (`session_id`,`turn_id`), `approval.respond`
 (`session_id`,`request_id`,`approved`,`turn_id`, and optionally `choice`: one of
 the request's `choices`; see [Choices](#choices-and-questions)), `clarify.respond`
 (`session_id`,`request_id`,`answer`,`question_id` optional), `chat.observe`
@@ -233,7 +270,7 @@ the request's `choices`; see [Choices](#choices-and-questions)), `clarify.respon
 since 2026-10-15 the hub no longer keeps a notice for them and refuses
 them like any other method or route outside this contract. The only way
 anything reads the Mac's calendar is the live `calendar_read` below.
-`turn_id` is the UUID of the original `chat.send`, never a newly generated control
+`turn_id` is the UUID of the original `chat.send` or `chat.ui.action`, never a newly generated control
 ID. Interrupt and deny require it; the new client also sends it for approval.
 The server rejects a control for another device, session or stale turn. Legacy
 positive approvals may omit it but still require an exact live pending request.
@@ -243,13 +280,13 @@ Events: `ready` (`device_id`, `hub_id`, `assistant_name`, `agents`, `default_age
 `attachments`, `storage`, `change`: see [Changed meetings](#changed-meetings)),
 `storage.status`, `chat.session` (`session_id`), `chat.delta`
 (`session_id`,`text`), `chat.completed` (`session_id`,`text`,`status`,
-`persisted`,`warning`), `approval.required`
+`persisted`,`warning`), `chat.ui.action.accepted` (see [Generated chat UI](#generated-chat-ui)), `approval.required`
 (`session_id`,`request_id`,`description`), `clarify.required`
 (`session_id`,`request_id`,`question`), `chat.item` (see
 [What the agent does](#what-the-agent-does-chatitem)), `error` (`code`,`message`), `pong`,
 `revoked`. Unknown fields/methods and oversized messages are rejected.
 
-Asynchronous turn events carry the original `chat.send` UUID in `id`. A command
+Asynchronous turn events carry the original `chat.send` or `chat.ui.action` UUID in `id`. A command
 acknowledgement carries that command's UUID. A failed completion does not persist
 its text as an authoritative assistant history message. Terminal Hermes errors
 without completion become `error.code:upstream_turn_failed` on the same turn;

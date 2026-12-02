@@ -72,6 +72,7 @@ class Frame(StrictModel):
     id: str
     method: Literal[
         "chat.send",
+        "chat.ui.action",
         "chat.observe",
         "chat.interrupt",
         "approval.respond",
@@ -91,6 +92,25 @@ class Frame(StrictModel):
 
 class SessionParams(StrictModel):
     session_id: str = Field(min_length=1, max_length=80)
+
+
+class UiActionParams(SessionParams):
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    # SQLite's positive ROWID, sent as a string to preserve all 64 bits in JS.
+    message_id: str = Field(pattern=r"^[1-9][0-9]{0,18}$")
+    surface_id: InstallationId
+    revision: int = Field(ge=0, le=2**63 - 1)
+    action: str = Field(min_length=1)
+    node_id: str | None = Field(default=None, min_length=1)
+    path: str | None = Field(default=None, min_length=1)
+    values: dict[str, Any]
+
+    @model_validator(mode="after")
+    def node_identity(self):
+        if (self.node_id is None) == (self.path is None):
+            raise ValueError("provide either node_id or path")
+        return self
 
 
 class InterruptParams(SessionParams):
@@ -311,6 +331,7 @@ class RecordingManifest(StrictModel):
 
 PARAMETERS = {
     "chat.send": SendParams,
+    "chat.ui.action": UiActionParams,
     "chat.observe": SessionParams,
     "chat.interrupt": InterruptParams,
     "approval.respond": ApprovalParams,

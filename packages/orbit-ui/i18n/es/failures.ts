@@ -27,6 +27,7 @@ const commands: Record<AppCommand["command"], string> = {
   call_start: "empezar la llamada",
   call_stop: "colgar",
   call_keep: "seguir en la llamada",
+  chat_ui_action: "enviar la acción de la interfaz",
   chat: "enviar el mensaje",
   clarify: "enviar tu respuesta",
   language_set: "cambiar el idioma",

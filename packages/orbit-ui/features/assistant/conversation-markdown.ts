@@ -68,6 +68,7 @@ export function retryText(messages: ChatMessage[], index: number): string | null
   for (let at = index - 1; at >= 0; at -= 1) {
     const message = messages[at];
     if (message?.role !== "user") continue;
+    if (message.ui_action) return null;
     const text = said(message).trim();
     return text === "" ? null : text;
   }

@@ -16,6 +16,7 @@ fn chat(activity: Option<AssistantActivity>) -> ChatSnapshot {
         attachments: Vec::new(),
         work: None,
         ui: None,
+        ui_action: None,
     }];
     chat
 }

@@ -40,6 +40,7 @@ macro_rules! assistant_orders {
     () => {
         Command::SessionOpen { .. }
             | Command::Chat { .. }
+            | Command::ChatUiAction(_)
             | Command::NewSession { .. }
             | Command::Handover { .. }
             | Command::Interrupt

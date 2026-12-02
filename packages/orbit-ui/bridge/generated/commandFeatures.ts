@@ -18,6 +18,7 @@ export const commandFeature = {
   "call_start": "assistant",
   "call_stop": "assistant",
   "chat": "assistant",
+  "chat_ui_action": "assistant",
   "clarify": "assistant",
   "desktop_status": "local",
   "error_reports": "status",

@@ -67,6 +67,8 @@ class DeviceRuntime:
         self.resumed_message_counts: dict[LiveKey, int | None] = {}
         self.turn_ids: dict[str, str] = {}
         self.ui_turns: dict[str, TurnGrant] = {}
+        # Duplicate action frames share the pending answer and its durable receipt.
+        self.ui_action_waiters: dict[str, dict[asyncio.Queue, int]] = {}
         # What each conversation's turn in flight did, for its answer (`work`).
         self.work: dict[str, TurnWork] = {}
         # The `chat.send` ids whose message this hub stored, until the socket

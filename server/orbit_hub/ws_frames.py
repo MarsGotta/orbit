@@ -22,6 +22,7 @@ class MethodRoute(Enum):
 
 METHODS = {
     "chat.send": MethodRoute.OWN_LANE,
+    "chat.ui.action": MethodRoute.OWN_LANE,
     "chat.observe": MethodRoute.IN_LOOP,
     "chat.interrupt": MethodRoute.CONVERSATION_LANE,
     "approval.respond": MethodRoute.OWN_LANE,

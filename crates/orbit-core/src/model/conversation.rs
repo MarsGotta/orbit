@@ -216,6 +216,8 @@ pub struct SessionMessage {
     pub work: Option<crate::agent_work::WorkSummary>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ui: Option<GeneratedUi>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ui_action: Option<GeneratedUiAction>,
 }
 
 /// One versioned surface kept with the assistant's answer by the hub.
@@ -233,6 +235,41 @@ pub struct GeneratedUi {
     #[cfg_attr(feature = "ts", ts(type = "unknown"))]
     pub spec: serde_json::Value,
     pub fallback: String,
+}
+
+/// The gesture and its collected fields, in the user's durable history row.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(
+    feature = "ts",
+    derive(ts_rs::TS),
+    ts(export_to = "../../packages/orbit-ui/bridge/generated/")
+)]
+pub struct GeneratedUiAction {
+    pub message_id: String,
+    pub surface_id: String,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub revision: u64,
+    pub action: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub node_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub path: Option<String>,
+    pub values: std::collections::BTreeMap<String, UiActionValue>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+#[cfg_attr(
+    feature = "ts",
+    derive(ts_rs::TS),
+    ts(export_to = "../../packages/orbit-ui/bridge/generated/")
+)]
+pub enum UiActionValue {
+    Text(String),
+    Number(#[cfg_attr(feature = "ts", ts(type = "number"))] serde_json::Number),
+    Boolean(bool),
 }
 
 /// A voice note in a conversation: its length, and whether this Mac still

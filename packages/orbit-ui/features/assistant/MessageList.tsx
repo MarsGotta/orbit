@@ -1,5 +1,6 @@
 import { Fragment, type ReactNode } from "react";
 import type { AgentWork } from "../../bridge/generated/AgentWork";
+import type { ChatSnapshot } from "../../bridge/generated/ChatSnapshot";
 import type { ChatMessage } from "../../bridge/generated/ChatMessage";
 import type { VoiceNoteAudioSnapshot } from "../../bridge/generated/VoiceNoteAudioSnapshot";
 import type { DaemonPort } from "../../bridge/port";
@@ -16,6 +17,8 @@ import styles from "./AssistantView.module.css";
 
 interface Answering {
   report?: DaemonPort["report"];
+  sessionId?: string | null;
+  uiActions?: ChatSnapshot["ui_actions"];
   /** A turn is in flight: «Volver a preguntar» waits for it. */
   busy?: boolean;
   /** The answer being read aloud, by its message id. */
@@ -35,6 +38,22 @@ function UserMessage({
   voiceAudio?: VoiceNoteAudioSnapshot;
 }) {
   const es = useCopy();
+  if (message.ui_action) {
+    const { action, values } = message.ui_action;
+    return (
+      <article aria-label={es.assistant.uiActionLabel} className={styles.user}>
+        <p className={styles.bubble}>
+          {es.assistant.uiActionSummary(action)}
+          {Object.keys(values).length > 0 && (
+            <>
+              <br />
+              {JSON.stringify(values)}
+            </>
+          )}
+        </p>
+      </article>
+    );
+  }
   return (
     <article aria-label={es.assistant.yourMessage} className={styles.user}>
       {message.attachments !== undefined && message.attachments.length > 0 && (
@@ -86,6 +105,8 @@ function Answer({
         report={answering.report}
         retry={retry}
         send={send}
+        sessionId={answering.sessionId}
+        uiActionStatus={message.ui ? answering.uiActions?.[message.ui.id] : undefined}
         speaking={answering.speaking ?? null}
       />
       {message.streaming && <span aria-hidden="true" className={styles.cursor} />}

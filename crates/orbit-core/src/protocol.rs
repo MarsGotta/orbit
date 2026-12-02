@@ -142,6 +142,8 @@ pub enum Command {
         #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
         primary: bool,
     },
+    /// A gesture on a persisted generated chat interface.
+    ChatUiAction(crate::wire::hub::UiActionCommand),
     /// «Adjuntar», a file dropped on the window or a pasted image or text:
     /// the daemon reads it (by path) and uploads it to the hub, off its loop,
     /// and answers with the attachment (`AttachmentResponse`). Nothing is
@@ -403,6 +405,7 @@ impl Command {
             Self::Permissions { .. } => Some(FeatureId::Permissions),
             Self::SessionOpen { .. }
             | Self::Chat { .. }
+            | Self::ChatUiAction(_)
             | Self::AttachmentAdd { .. }
             | Self::AttachmentFetch { .. }
             | Self::AttachmentSave { .. }

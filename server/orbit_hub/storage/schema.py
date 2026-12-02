@@ -215,6 +215,7 @@ def _migrate_core(db) -> None:
         # The admitted user row is the surface's idempotency key.
         ("ui_turn", "INTEGER"),
         ("ui", "BLOB"),
+        ("ui_action", "BLOB"),
     ):
         if column not in message_columns:
             db.execute(f"ALTER TABLE messages ADD COLUMN {column} {definition}")
@@ -222,6 +223,10 @@ def _migrate_core(db) -> None:
     db.execute(
         "CREATE UNIQUE INDEX IF NOT EXISTS messages_ui_turn ON messages(ui_turn)"
         " WHERE ui_turn IS NOT NULL"
+    )
+    db.execute(
+        "CREATE INDEX IF NOT EXISTS messages_ui_action_client ON messages(client_id)"
+        " WHERE ui_action IS NOT NULL"
     )
 
 

@@ -7,14 +7,18 @@ target of an interrupt or a denial), then hands the answer to a lane
 because neither waits for anything.
 """
 
+import asyncio
 import json
 
 from pydantic import ValidationError
 
 from . import safety
 from .errors import HubError
-from .log import bind_op
-from .protocol import PARAMETERS, Frame
+from .genui import CAPABILITY_HEADER
+from .genui.action import validate as validate_ui_action
+from .log import bind_op, report
+from .protocol import PARAMETERS, Frame, SendParams, UiActionParams, emit
+from .runtime.send import UiActionTurn
 from .turns import TurnState, can_start_turn
 from .ws_dispatch import dispatch, in_conversation_lane, in_lane
 from .ws_frames import METHODS, MethodRoute, Socket, error_event, failed
@@ -75,6 +79,9 @@ def _parse(socket: Socket, raw: str) -> Frame:
 async def _request(socket: Socket, frame, request_id) -> None:
     """Reserve one request and hand its answer to its lane."""
     params = PARAMETERS[frame.method].model_validate(frame.params)
+    if frame.method == "chat.ui.action":
+        _ui_action(socket, frame, params, request_id)
+        return
     safe_control = frame.method == "chat.interrupt" or (
         frame.method == "approval.respond" and not params.approved
     )
@@ -111,6 +118,98 @@ async def _request(socket: Socket, frame, request_id) -> None:
         # The lane is never cancelled: its receipt is durable and a submit
         # that may have reached the agent is not retried.
         in_lane(socket, answer)
+
+
+def _ui_action(socket: Socket, frame: Frame, params: UiActionParams, request_id: str) -> None:
+    if socket.ws.headers.get(CAPABILITY_HEADER) != "1":
+        raise HubError("ui_action_opt_in", "This connection has not opted into generated chat UI")
+    chat, operations = socket.store.chat, socket.store.operations
+    chat.session(socket.device, params.session_id)
+    payload = frame.model_dump(exclude={"op"})
+    if operations.get(socket.device, request_id) is not None:
+        try:
+            cached = operations.reserve(socket.device, request_id, payload)
+        except HubError as error:
+            if error.code != "outcome_unknown":
+                raise
+            saved = chat.action_receipt(socket.device, params.session_id, request_id)
+            if saved is not None:
+                socket.queue.put_nowait(emit("chat.ui.action.accepted", saved, request_id))
+                return
+            queues = socket.runtime.ui_action_waiters.get(request_id)
+            if queues is None:
+                raise
+            # At most one outbound queue's capacity of replies per live socket;
+            # a duplicate never takes another place in the conversation.
+            for queue in queues.keys() - socket.runtime.listeners:
+                del queues[queue]
+            queues[socket.queue] = min(queues.get(socket.queue, 0) + 1, socket.queue.maxsize)
+            return
+        if cached is not None:
+            socket.queue.put_nowait(cached)
+            return
+
+    values = validate_ui_action(chat.action_surface(params.session_id, params.message_id), params)
+    send = SendParams(
+        session_id=params.session_id,
+        client_id=request_id,
+        text=f"UI action {json.dumps(params.action, ensure_ascii=False)} on surface {params.surface_id}: {values}",
+    )
+    operations.reserve(socket.device, request_id, payload)
+    socket.runtime.ui_action_waiters[request_id] = {socket.queue: 1}
+    in_lane(socket, lambda: _answer_ui_action(socket, params, request_id, send))
+
+
+async def _answer_ui_action(
+    socket: Socket, params: UiActionParams, request_id: str, send: SendParams
+) -> None:
+    runtime, store = socket.runtime, socket.store
+
+    def accepted(message_id: int) -> None:
+        data = {"session_id": params.session_id, "message_id": str(message_id)}
+        response = emit("chat.ui.action.accepted", data, request_id)
+        try:
+            store.operations.finish(socket.device, request_id, response)
+        except Exception:  # noqa: BLE001 - the encrypted row is already the durable receipt
+            report(event="ui_action_receipt_write_failed", code="ui_action_receipt_write_failed")
+        _deliver_ui_action(socket, request_id, response)
+
+    turn = UiActionTurn(params.model_dump(exclude={"session_id"}, exclude_none=True), accepted)
+    try:
+        try:
+            await runtime.sender.send(send, request_id, ui_action=turn)
+            return
+        except HubError as error:
+            refusal = error_event(error.code, str(error), request_id, numbers=error.numbers)
+        except Exception as error:  # noqa: BLE001 - action content must stay out of diagnostics
+            refusal = failed(socket, error, request_id)
+        if request_id in runtime.ui_action_waiters:
+            saved = store.chat.action_receipt(socket.device, params.session_id, request_id)
+            if saved is None:
+                store.operations.release(socket.device, request_id)
+                _deliver_ui_action(socket, request_id, refusal)
+                return
+            accepted(int(saved["message_id"]))
+        refusal["data"]["session_id"] = params.session_id
+        await runtime.publish(refusal)
+    except Exception as error:  # noqa: BLE001 - action content must stay out of diagnostics
+        _deliver_ui_action(socket, request_id, failed(socket, error, request_id))
+    finally:
+        runtime.forget_commit(request_id)
+
+
+def _deliver_ui_action(socket: Socket, request_id: str, response: dict) -> None:
+    runtime = socket.runtime
+    queues = runtime.ui_action_waiters.pop(request_id, {})
+    for queue in queues.keys() & runtime.listeners:
+        for _ in range(queues[queue]):
+            try:
+                queue.put_nowait(response)
+            except asyncio.QueueFull:
+                report(
+                    event="slow_client_evicted", code="slow_client_evicted", device=socket.device
+                )
+                break
 
 
 def _reserve_control(socket: Socket, frame, params, request_id, target) -> dict | None:

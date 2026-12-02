@@ -65,6 +65,7 @@ impl Runtime {
     async fn on_hub_disconnected(&mut self) -> Result<()> {
         let was_online = self.state.connection() == Connection::Online;
         self.assistant.background_voice_request = None;
+        self.assistant.lose_ui_action_receipts();
         // The engine and a claimed input do not depend on the hub.
         // A request still waiting on the hub is released below.
         // This path also retires pending bridge and journal work. A later
@@ -152,6 +153,7 @@ impl Runtime {
             | HubEventKind::Pong(_)
             | HubEventKind::ChatInterrupted(_)
             | HubEventKind::ChatUi(_)
+            | HubEventKind::ChatUiActionAccepted(_)
             | HubEventKind::InteractionResolved(_)
             | HubEventKind::InteractionExpired(_)
             | HubEventKind::DeviceRequest(_)
@@ -203,6 +205,11 @@ impl Runtime {
         {
             return Ok(());
         }
+        if let HubEventKind::Error(data) = &frame.kind
+            && self.assistant.refuse_ui_action(frame.id.as_deref(), data)
+        {
+            return Ok(());
+        }
         if !self.admits_hub_frame(&frame) {
             return Ok(());
         }
@@ -244,6 +251,12 @@ impl Runtime {
             HubEventKind::ChatStatus(data) => self.on_hub_chat_status(&data),
             HubEventKind::ChatItem(data) => self.on_hub_chat_item(&data),
             HubEventKind::ChatUi(data) => {
+                if self.state.session_id().as_deref() == Some(data.session_id.as_str()) {
+                    self.assistant.history_changed();
+                }
+            }
+            HubEventKind::ChatUiActionAccepted(data) => {
+                self.assistant.accept_ui_action(frame_id, &data.session_id);
                 if self.state.session_id().as_deref() == Some(data.session_id.as_str()) {
                     self.assistant.history_changed();
                 }

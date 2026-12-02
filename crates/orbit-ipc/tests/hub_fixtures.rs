@@ -5,6 +5,7 @@ use std::{collections::BTreeSet, error::Error, fs, path::Path};
 fn request_name(frame: &HubRequest) -> Option<&str> {
     match frame {
         HubRequest::ChatSend { .. } => Some("chat.send"),
+        HubRequest::ChatUiAction { .. } => Some("chat.ui.action"),
         HubRequest::ChatObserve { .. } => Some("chat.observe"),
         HubRequest::ChatInterrupt { .. } => Some("chat.interrupt"),
         HubRequest::ApprovalRespond { .. } => Some("approval.respond"),
@@ -25,6 +26,7 @@ fn event_name(frame: &HubEventKind) -> Option<&str> {
         HubEventKind::ChatStatus(_) => Some("chat.status"),
         HubEventKind::ChatItem(_) => Some("chat.item"),
         HubEventKind::ChatUi(_) => Some("chat.ui"),
+        HubEventKind::ChatUiActionAccepted(_) => Some("chat.ui.action.accepted"),
         HubEventKind::ApprovalRequired(_) => Some("approval.required"),
         HubEventKind::ClarifyRequired(_) => Some("clarify.required"),
         HubEventKind::InteractionResolved(_) => Some("interaction.resolved"),
@@ -66,6 +68,7 @@ fn every_hub_variant_has_one_consumed_fixture() -> Result<(), Box<dyn Error>> {
     let events = root.join("events");
     let expected_requests: BTreeSet<String> = [
         "chat.send",
+        "chat.ui.action",
         "chat.observe",
         "chat.interrupt",
         "approval.respond",
@@ -85,6 +88,7 @@ fn every_hub_variant_has_one_consumed_fixture() -> Result<(), Box<dyn Error>> {
         "chat.completed",
         "chat.status",
         "chat.item",
+        "chat.ui.action.accepted",
         "approval.required",
         "clarify.required",
         "interaction.resolved",

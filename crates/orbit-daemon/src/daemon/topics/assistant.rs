@@ -28,6 +28,12 @@ impl ProjectTopic for Projector {
             history_revision: source
                 .runtime
                 .and_then(|runtime| runtime.assistant.history_revision),
+            ui_actions: source
+                .runtime
+                .into_iter()
+                .flat_map(|runtime| runtime.assistant.ui_actions.iter())
+                .map(|entry| (entry.surface_id.clone(), entry.status.clone()))
+                .collect(),
             waiting_sessions: source
                 .runtime
                 .map(|runtime| runtime.assistant.waiting_sessions.clone())

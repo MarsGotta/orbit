@@ -1,0 +1,16 @@
+{
+  "method": "chat.ui.action",
+  "v": 1,
+  "id": "00000000-0000-4000-8000-000000000901",
+  "params": {
+    "session_id": "00000000-0000-4000-8000-000000000902",
+    "message_id": "41",
+    "surface_id": "00000000-0000-4000-8000-000000000910",
+    "revision": 1,
+    "action": "confirm",
+    "path": "root",
+    "values": {
+      "bay": "Four"
+    }
+  }
+}

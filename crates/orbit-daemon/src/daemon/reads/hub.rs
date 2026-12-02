@@ -290,6 +290,7 @@ fn session_message(
         attachments: message.attachments,
         work: message.work,
         ui: message.ui,
+        ui_action: message.ui_action,
     }
 }
 

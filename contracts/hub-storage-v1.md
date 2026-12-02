@@ -151,7 +151,7 @@ stands for that column's value in the same row, as stored (every column a
 context names is `TEXT`); the rest is literal. So `manifest:{device_id}:{recording}`
 of a row with `device_id` `d1` and `recording` `r1` is `manifest:d1:r1`. A
 context binds a value to its row only as far as it names the row's columns:
-the [`messages`](#messages) contexts do not name the message.
+the [`messages`](#messages) `body` context identifies the conversation and role.
 
 **The plaintext** is one of:
 
@@ -253,13 +253,14 @@ its own. It creates the tables and indexes that are missing
 2. `sessions.agent_id`;
 3. `recording_manifests.title`;
 4. `messages.created_at_ms`, `messages.kind`, `messages.duration_ms`,
-   `messages.client_id`, `messages.work`, `messages.ui_turn`, `messages.ui`;
+   `messages.client_id`, `messages.work`, `messages.ui_turn`, `messages.ui`,
+   `messages.ui_action`;
 5. `transcription_groups.language`;
 6. `recording_final_passes.progress`, `recording_final_passes.kept_draft`,
    `recording_final_passes.refresh_voices`;
 7. `transcription_groups.model`, `recording_final_passes.model`.
 
-Nineteen columns. Some of them are added even to a new database, whose
+Twenty columns. Some of them are added even to a new database, whose
 `CREATE TABLE` lacks them; an older database may hold some of them in another
 position than a new one (`devices.last_seen` after `revoked`, for one). Read
 and write those tables by column name.
@@ -434,7 +435,7 @@ Written by: `storage/chat.py`; `storage/database.py` at start.
 
 One row per message, in `id` order. `role` is `user` or `assistant`;
 `created_at_ms` is Unix milliseconds, NULL in rows from before it; `kind` is
-`text` or `voice`, with `duration_ms` for a voice note; `client_id` is the
+`text`, `voice` or `ui_action`, with `duration_ms` for a voice note; `client_id` is the
 Mac's id for the message; `work` is an answer's summary of its turn. The
 context of `body` names the conversation and the role, not the message: two
 messages of the same role in the same conversation can be swapped without the
@@ -446,6 +447,11 @@ A surface is stored with its fallback in `body` before the live notice is
 sent. Completion updates the same assistant row with any final text and
 work. The unique `ui_turn` index permits a single assistant surface per
 admitted user row and lets an identical retry recover its saved receipt.
+A generated interface action has a user row with kind `ui_action`, the
+submission UUID in `client_id`, its English fallback in `body`, and the
+structured action in `ui_action`, sealed with its conversation and submission
+UUID. An older row has NULL in the new column. The partial index finds the
+action receipt by submission ID when the operation ledger has no response.
 
 | column | type | null | key | default | sealed |
 |---|---|---|---|---|---|
@@ -460,11 +466,13 @@ admitted user row and lets an identical retry recover its saved receipt.
 | `work` | `BLOB` | yes |  |  | json, `message-work:{session_id}` |
 | `ui_turn` | `INTEGER` | yes |  |  |  |
 | `ui` | `BLOB` | yes |  |  | json, `message-ui:{session_id}:{ui_turn}` |
+| `ui_action` | `BLOB` | yes |  |  | json, `message-ui-action:{session_id}:{client_id}` |
 
 | kind | columns | detail |
 |---|---|---|
 | index `messages_session` | `session_id, id` |  |
 | unique index `messages_ui_turn` | `ui_turn` | `ui_turn IS NOT NULL` |
+| index `messages_ui_action_client` | `client_id` | `ui_action IS NOT NULL` |
 | references | `session_id` | `sessions(id)` |
 
 Written by: `storage/chat.py`.

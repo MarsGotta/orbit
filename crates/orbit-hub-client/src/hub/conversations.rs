@@ -117,6 +117,8 @@ pub struct HubMessage {
     pub work: Option<orbit_core::agent_work::WorkSummary>,
     #[serde(default)]
     pub ui: Option<orbit_core::GeneratedUi>,
+    #[serde(default)]
+    pub ui_action: Option<orbit_core::GeneratedUiAction>,
 }
 
 /// One page of a conversation: its messages in order, and the `before` of

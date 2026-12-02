@@ -2,6 +2,7 @@ import {
   CATALOG_SCHEMA_VERSION,
   getCatalogEntry,
   renderUiSpec,
+  type ActionEvent,
   type Catalog,
 } from "@kimen/catalog";
 import { defineCustomElement as defineKiAlert } from "@kimen/elements/ki-alert";
@@ -26,6 +27,7 @@ import { defineCustomElement as defineKiSwitch } from "@kimen/elements/ki-switch
 import { defineCustomElement as defineKiTable } from "@kimen/elements/ki-table";
 import { defineCustomElement as defineKiTextarea } from "@kimen/elements/ki-textarea";
 import { components, excluded_properties } from "../../../../contracts/genui/allowed.json";
+import type { GeneratedUiAction } from "../../bridge/generated/GeneratedUiAction";
 import type { ChatMessage } from "../../bridge/generated/ChatMessage";
 import "./generated-surface-tokens.css";
 
@@ -133,9 +135,51 @@ function treeRefusal(spec: unknown): RenderCause | undefined {
   return undefined;
 }
 
+export type Gesture = Pick<GeneratedUiAction, "action" | "node_id" | "path" | "values">;
+
+/** Kimen's data also includes activation props and event detail. */
+function actionValues(spec: unknown, event: ActionEvent): Gesture {
+  const pending = [{ node: isRecord(spec) ? spec.root : undefined, path: "root" }];
+  while (pending.length > 0) {
+    const current = pending.pop();
+    if (!current || !isRecord(current.node)) continue;
+    const { node, path } = current;
+    if (path === event.path) {
+      const keys = isRecord(node.collect) ? Object.keys(node.collect) : [];
+      const values = Object.fromEntries(
+        keys.flatMap((key) => {
+          if (!Object.hasOwn(event.data, key)) return [];
+          const value = event.data[key];
+          return typeof value === "boolean" ||
+            typeof value === "string" ||
+            (typeof value === "number" && Number.isFinite(value))
+            ? [[key, value] as const]
+            : [];
+        }),
+      );
+      return {
+        action: event.action,
+        ...(event.id === undefined ? { path } : { node_id: event.id }),
+        values,
+      };
+    }
+    if (!isRecord(node.slots)) continue;
+    for (const [slot, children] of Object.entries(node.slots)) {
+      if (Array.isArray(children)) {
+        children.forEach((child: unknown, index) =>
+          pending.push({ node: child, path: `${path}.slots.${slot}[${index}]` }),
+        );
+      }
+    }
+  }
+  return { action: event.action, path: event.path, values: {} };
+}
+
 export function renderGeneratedSurface(
   surface: Element,
   ui: NonNullable<ChatMessage["ui"]>,
+  submit: (gesture: Gesture) => void,
+  blocked: () => boolean,
 ): RenderCause | undefined {
   const refusal = treeRefusal(ui.spec);
   if (refusal !== undefined) return refusal;
@@ -145,8 +189,10 @@ export function renderGeneratedSurface(
     catalogSchemaVersion: ui.catalog_version,
     allowedUrlOrigins: [],
     budgets: { maxBytes: MAX_UI_BYTES, maxNodes: MAX_UI_NODES, maxDepth: MAX_UI_DEPTH },
-    // KIM-4 owns delivery. Activations stay local while the controls can be read and used.
-    onAction: () => undefined,
+    // A gesture we discard is local to this surface. Let the callback drop
+    // it at once so Kimen never buffers it for delivery after the receipt.
+    isLocalAction: blocked,
+    onAction: (event) => submit(actionValues(ui.spec, event)),
   });
   if (result.ok) return undefined;
   const rule = result.diagnostics[0]?.rule;

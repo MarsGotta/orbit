@@ -119,6 +119,9 @@ app_type! {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         pub ui: Option<orbit_core::GeneratedUi>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        pub ui_action: Option<orbit_core::GeneratedUiAction>,
     }
 }
 
@@ -221,6 +224,9 @@ app_type! {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(type = "number", optional)]
         pub history_revision: Option<u64>,
+        #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+        #[ts(as = "Option<std::collections::BTreeMap<String, orbit_core::topics::assistant::UiActionStatus>>", optional)]
+        pub ui_actions: std::collections::BTreeMap<String, orbit_core::topics::assistant::UiActionStatus>,
         /// Voice notes this Mac keeps for the hub (spoken with it away, or
         /// whose transcription failed) that a later turn replaced, oldest
         /// first: shown, each with «Reintentar transcripción».

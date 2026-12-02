@@ -119,6 +119,7 @@ fn empty_chat() -> ChatSnapshot {
         turn: Vec::new(),
         waiting_sessions: Default::default(),
         history_revision: None,
+        ui_actions: Default::default(),
         pending_voice: None,
         voice_audio: None,
         pending_contract: None,

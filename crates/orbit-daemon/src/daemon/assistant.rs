@@ -1,6 +1,10 @@
 //! The assistant's handle: the conversation in progress, its voice turns,
 //! what is read aloud and what the hub said about attachments.
 use super::*;
+use orbit_core::{
+    topics::assistant::{UiActionOutcome, UiActionRefusal, UiActionStatus},
+    wire::hub::{ErrorData, UiActionCommand},
+};
 
 /// The conversation's runtime state, kept in memory only.
 pub(super) struct AssistantHandle {
@@ -48,6 +52,7 @@ pub(super) struct AssistantHandle {
     /// Local signal to reread history, also advanced by a newly stored surface.
     pub(super) history_revision: Option<u64>,
     pub(super) supports_observe: bool,
+    pub(super) ui_actions: std::collections::VecDeque<UiActionFlight>,
     /// At most 128 detached request UUIDs, matching snapshot admission. This
     /// suppresses late submission errors without keeping conversation content.
     pub(super) detached_requests: std::collections::VecDeque<String>,
@@ -59,6 +64,52 @@ pub(super) struct AssistantHandle {
     /// not repeat them, so a restart or another conversation starts empty.
     pub(super) warnings: Vec<String>,
 }
+
+pub(super) struct UiActionFlight {
+    pub(super) session_id: String,
+    pub(super) surface_id: String,
+    pub(super) status: UiActionStatus,
+}
+
+impl UiActionFlight {
+    fn is_pending(&self) -> bool {
+        self.status.outcome == UiActionOutcome::Pending
+    }
+
+    fn refuse(&mut self, code: &str, data: Option<&orbit_core::wire::hub::RefusalData>) {
+        let numbers = data
+            .into_iter()
+            .flat_map(|data| {
+                [
+                    ("revision", data.revision),
+                    ("current_revision", data.current_revision),
+                    ("missing", data.missing),
+                    ("extra", data.extra),
+                    ("invalid", data.invalid),
+                    ("matches", data.matches),
+                    ("count", data.count),
+                    ("max", data.max),
+                    ("bytes", data.bytes),
+                    ("max_bytes", data.max_bytes),
+                ]
+            })
+            .filter_map(|(name, value)| value.map(|value| (name.to_owned(), value)))
+            .collect();
+        self.status.outcome = UiActionOutcome::Refused {
+            refusal: UiActionRefusal {
+                code: orbit_core::notice::Token::new(code).map_or_else(
+                    || "internal_error".into(),
+                    |token| token.as_str().to_owned(),
+                ),
+                numbers,
+            },
+        };
+    }
+}
+
+// Bound retained receipts across windows to one full outbound queue.
+// The hub separately limits waiting turns in each conversation.
+const MAX_ACTION_RECEIPTS: usize = 16;
 
 /// A turn brings one or two warnings (a withdrawn question, a trimmed
 /// history); the chat shows them beside the turn and is not a log, so the
@@ -82,6 +133,83 @@ impl AssistantHandle {
             self.history_revision
                 .map_or(1, |revision| revision.saturating_add(1)),
         );
+    }
+
+    pub(super) fn prepare_ui_action(
+        &self,
+        order: UiActionCommand,
+    ) -> Result<(Value, UiActionFlight)> {
+        let params = order.params;
+        let id = uuid::Uuid::parse_str(&order.submission_id)
+            .context("Invalid action UUID")?
+            .to_string();
+        if self.ui_actions.iter().any(|entry| {
+            (entry.surface_id == params.action.surface_id || entry.status.submission_id == id)
+                && entry.is_pending()
+        }) {
+            bail!("That interface is already sending an action");
+        }
+        if self.ui_actions.len() >= MAX_ACTION_RECEIPTS
+            && self.ui_actions.iter().all(UiActionFlight::is_pending)
+        {
+            bail!("There are {MAX_ACTION_RECEIPTS} unconfirmed interface actions");
+        }
+        let frame = crate::hub::command(&id, "chat.ui.action", serde_json::to_value(&params)?)?;
+        Ok((
+            frame,
+            UiActionFlight {
+                session_id: params.session_id,
+                surface_id: params.action.surface_id,
+                status: UiActionStatus {
+                    submission_id: id,
+                    outcome: UiActionOutcome::Pending,
+                },
+            },
+        ))
+    }
+
+    pub(super) fn remember_ui_action(&mut self, entry: UiActionFlight) {
+        self.ui_actions.retain(|known| {
+            known.surface_id != entry.surface_id
+                && known.status.submission_id != entry.status.submission_id
+        });
+        if self.ui_actions.len() >= MAX_ACTION_RECEIPTS
+            && let Some(previous) = self.ui_actions.iter().position(|known| !known.is_pending())
+        {
+            self.ui_actions.remove(previous);
+        }
+        self.ui_actions.push_back(entry);
+    }
+
+    pub(super) fn refuse_ui_action(&mut self, id: Option<&str>, data: &ErrorData) -> bool {
+        let Some(entry) = self
+            .ui_actions
+            .iter_mut()
+            .find(|entry| Some(entry.status.submission_id.as_str()) == id && entry.is_pending())
+        else {
+            return false;
+        };
+        entry.refuse(
+            data.code.as_deref().unwrap_or("internal_error"),
+            data.refusal.as_deref(),
+        );
+        true
+    }
+
+    pub(super) fn accept_ui_action(&mut self, id: Option<&str>, session_id: &str) {
+        if let Some(entry) = self.ui_actions.iter_mut().find(|entry| {
+            Some(entry.status.submission_id.as_str()) == id && entry.session_id == session_id
+        }) {
+            entry.status.outcome = UiActionOutcome::Accepted;
+        }
+    }
+
+    pub(super) fn lose_ui_action_receipts(&mut self) {
+        for action in &mut self.ui_actions {
+            if action.is_pending() {
+                action.refuse("receipt_lost", None);
+            }
+        }
     }
 
     /// The remote request of `kind` being served, if any.
@@ -148,6 +276,7 @@ impl AssistantHandle {
             window_attachment: None,
             snapshot_revision: None,
             history_revision: None,
+            ui_actions: Default::default(),
             supports_observe: false,
             detached_requests: Default::default(),
             waiting_sessions: BTreeMap::new(),

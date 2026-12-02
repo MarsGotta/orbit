@@ -1,3 +1,4 @@
+import { uiActionRefusal } from "./ui-actions";
 import { pluralRules } from "../locale";
 import { numberFormat } from "../locale";
 import { assistantBase } from "./assistantBase";
@@ -71,6 +72,10 @@ const base = {
     loadingOlder: "Loading earlier messages…",
     historyFailed: "Couldn’t load messages.",
     generatedSurface: "Assistant interface",
+    uiActionLabel: "Interface action",
+    uiActionSummary: (action: string) => `You selected “${action}”`,
+    uiActionNotSent: "Orbit could not queue the interface action.",
+    uiActionRefusal,
     // Before the hub's own words about the turn, never translated.
     hubWarning: "Hub notice",
   },

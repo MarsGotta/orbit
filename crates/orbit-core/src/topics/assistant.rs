@@ -47,6 +47,45 @@ pub enum VoiceAvailability {
     Present,
 }
 
+/// The result of one command from this interface. The action and fields do
+/// not travel with its progress or refusal.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(
+    feature = "ts",
+    derive(ts_rs::TS),
+    ts(export_to = "../../packages/orbit-ui/bridge/generated/")
+)]
+pub struct UiActionStatus {
+    pub submission_id: String,
+    #[serde(flatten)]
+    pub outcome: UiActionOutcome,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+#[cfg_attr(
+    feature = "ts",
+    derive(ts_rs::TS),
+    ts(export_to = "../../packages/orbit-ui/bridge/generated/")
+)]
+pub enum UiActionOutcome {
+    Pending,
+    Accepted,
+    Refused { refusal: UiActionRefusal },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(
+    feature = "ts",
+    derive(ts_rs::TS),
+    ts(export_to = "../../packages/orbit-ui/bridge/generated/")
+)]
+pub struct UiActionRefusal {
+    pub code: String,
+    #[cfg_attr(feature = "ts", ts(type = "Record<string, number | undefined>"))]
+    pub numbers: std::collections::BTreeMap<String, u64>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Value {
     /// The open conversation, `None` before its first turn.
@@ -67,6 +106,8 @@ pub struct Value {
     /// Changes when the open conversation should reread the hub's history.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub history_revision: Option<u64>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub ui_actions: std::collections::BTreeMap<String, UiActionStatus>,
     pub voice_active: bool,
     pub turn_in_flight: bool,
     pub activity: Option<Activity>,

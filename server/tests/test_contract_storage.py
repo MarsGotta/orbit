@@ -23,6 +23,7 @@ with a row per column and a row per key, check or index. Prose is for people.
 """
 
 import ast
+import asyncio
 import fcntl
 import hashlib
 import hmac
@@ -39,8 +40,10 @@ import httpx
 import pytest
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from fastapi.testclient import TestClient
 from support_distillation import distillation_client, prepare
 from support_pdf import pdf_bytes
+from test_openai_assistant import turn_frames
 
 from orbit_hub import safety
 from orbit_hub.ai.registry import Registry
@@ -634,6 +637,73 @@ class Written:
     operation: tuple
     control: tuple
     target: tuple
+    ui_action: tuple[str, dict]
+
+
+def write_chat(app, owner, attachment):
+    headers = {"Authorization": f"Bearer {owner['token']}", "X-Orbit-Chat-UI": "1"}
+    store = app.state.store
+    with TestClient(app).websocket_connect("wss://localhost/v1/ws", headers=headers) as ws:
+        assert ws.receive_json()["event"] == "ready"
+        turn = str(uuid4())
+        ws.send_json(
+            {
+                "v": 1,
+                "id": turn,
+                "method": "chat.send",
+                "params": {"text": "What starts?", "attachments": [attachment]},
+            }
+        )
+        completed = turn_frames(ws, turn)[-1]
+        assert completed["event"] == "chat.completed", completed
+        session = completed["data"]["session_id"]
+        user, _ = store.chat.session_messages(owner["device_id"], session, None, 2)["messages"]
+        message, surface, _ = store.chat.emit_ui(
+            session,
+            user["id"],
+            {
+                "id": str(uuid4()),
+                "catalog_version": "1.12.0",
+                "revision": 1,
+                "spec": {
+                    "version": 1,
+                    "actions": ["confirm"],
+                    "root": {
+                        "component": "ki-button",
+                        "id": "confirm",
+                        "action": "confirm",
+                        "slots": {"": ["Confirm Cedar plan"]},
+                    },
+                },
+                "fallback": "Confirm Cedar plan.",
+            },
+            2_000_001,
+        )
+        store.chat.finish_ui_answer(session, user["id"], "Cedar.", {"tools": 1})
+        submission = str(uuid4())
+        action = {
+            "message_id": str(message),
+            "surface_id": surface["id"],
+            "revision": 1,
+            "action": "confirm",
+            "node_id": "confirm",
+            "values": {},
+        }
+        ws.send_json(
+            {
+                "v": 1,
+                "id": submission,
+                "method": "chat.ui.action",
+                "params": {"session_id": session, **action},
+            }
+        )
+        frames = turn_frames(ws, submission)
+        assert frames[-1]["event"] == "chat.completed", frames
+        assert any(
+            frame["id"] == submission and frame["event"] == "chat.ui.action.accepted"
+            for frame in frames
+        ), frames
+    return session, (submission, action)
 
 
 async def write_everything(distillation_client) -> Written:
@@ -685,23 +755,7 @@ async def write_everything(distillation_client) -> Written:
     configs.put_skill("default", Skill("weekly-summary", "Sums up the week.", SKILL))
     configs.set_working_folder("default", "/home/example/project")
     Preferences(store).save("whisper", "invented-transcription-key")
-    session = store.chat.create_session(device, "default", "rt", "stored", "epoch", 2000)
-    user_message = store.chat.append_message(
-        session, "user", "What starts?", now_ms=2000, attachments=[attachment]
-    )
-    store.chat.emit_ui(
-        session,
-        user_message,
-        {
-            "id": str(uuid4()),
-            "catalog_version": "1.12.0",
-            "revision": 1,
-            "spec": {"version": 1, "root": {"component": "ki-note", "slots": {"": ["Cedar."]}}},
-            "fallback": "Cedar.",
-        },
-        2001,
-    )
-    store.chat.finish_ui_answer(session, user_message, "Cedar.", {"tools": 1})
+    session, ui_action = await asyncio.to_thread(write_chat, app, owner, attachment)
     operation = (str(uuid4()), {"method": "chat.send", "session_id": session, "text": "Hello"})
     store.operations.reserve(device, *operation)
     store.operations.finish(device, operation[0], {"id": operation[0], "status": "accepted"})
@@ -720,7 +774,9 @@ async def write_everything(distillation_client) -> Written:
     )
     safety.finish(store, device, key, {"id": control[0], "data": {"status": "interrupted"}})
     code = store.devices.create_code(2000)
-    return Written(owner, meeting, session, attachment, proposal, code, operation, control, target)
+    return Written(
+        owner, meeting, session, attachment, proposal, code, operation, control, target, ui_action
+    )
 
 
 def reads(store: Store, written: Written) -> dict:
@@ -873,6 +929,14 @@ async def test_what_the_hub_wrote_opens_by_the_contract_alone(environment, disti
         [check] = opened.get(("storage_key_check", "body"), [None])
         if check is None or check.plaintext != value["key_check_plaintext"].encode():
             problems.append("storage_key_check.body does not hold the key check plaintext")
+        submission, action = written.ui_action
+        actual = [
+            json.loads(item.plaintext)
+            for item in opened.get(("messages", "ui_action"), [])
+            if item.row["client_id"] == submission
+        ]
+        if actual != [action]:
+            problems.append(f"messages.ui_action: expected {[action]!r}, opened {actual!r}")
         problems += derived_differences(database, opened, value, key, written)
     assert not problems, "\n".join(problems)
 

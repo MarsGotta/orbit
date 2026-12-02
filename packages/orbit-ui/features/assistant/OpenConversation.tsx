@@ -131,6 +131,8 @@ function Thread({ decision, history, onDecided, report, send, snapshot, with: ta
           messages={messages}
           report={report}
           send={send}
+          sessionId={chat.session_id}
+          uiActions={chat.ui_actions}
           speaking={speakingShown(messages, chat.turn, chat.speaking ?? null)}
           voiceAudio={chat.voice_audio}
           wait={wait}

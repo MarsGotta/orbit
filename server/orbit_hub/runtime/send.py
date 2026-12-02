@@ -9,6 +9,8 @@ admission (`resume.Resumes`).
 """
 
 import asyncio
+from collections.abc import Callable
+from dataclasses import dataclass
 
 from ..assistant import handover
 from ..assistant.backend import ImageBlock, TextBlock
@@ -20,6 +22,7 @@ from ..meeting_context import MeetingTurn, meeting_context, read_meeting
 from ..protocol import HubError, emit
 from ..storage import SESSION_MESSAGES_PAGE_LIMIT
 from ..turns import TurnState, advance, can_start_turn
+from .observation import observe
 from .work import TurnWork
 
 _UNKNOWN_OUTCOME = "The previous turn's outcome is uncertain; open a new session (session.new) or wait for reconciliation"
@@ -36,11 +39,19 @@ _READ_ALOUD = "[Orbit will read your response aloud: reply in text only, without
 MAX_WAITING_TURNS = 4
 
 
+@dataclass(frozen=True)
+class UiActionTurn:
+    details: dict
+    accepted: Callable[[int], None]
+
+
 class TurnSender:
     def __init__(self, runtime):
         self.runtime = runtime
 
-    async def send(self, params, request_id: str) -> tuple[str, dict]:
+    async def send(
+        self, params, request_id: str, *, ui_action: UiActionTurn | None = None
+    ) -> tuple[str, dict]:
         """Submit one chat turn on an explicit state machine.
 
         The conversation's admission covers admission and, without a history
@@ -82,11 +93,11 @@ class TurnSender:
                 runtime.resumes.reserve(session_id, agent_id)
             else:
                 await runtime.resumes.wait_history(agent_id, binding, connection, loading)
-                upstream_text = await self._commit(params, request_id, admitted, meeting)
+                upstream_text = await self._commit(params, request_id, admitted, meeting, ui_action)
         if waits:
             try:
                 await runtime.resumes.wait_history(agent_id, binding, connection, loading)
-                upstream_text = await self._commit(params, request_id, admitted, meeting)
+                upstream_text = await self._commit(params, request_id, admitted, meeting, ui_action)
             finally:
                 runtime.resumes.release(session_id)
         # A failure here fails the turn itself: nothing reached the agent.
@@ -201,7 +212,7 @@ class TurnSender:
         # A conversation whose agent has left the configuration.
         return agents.get(owner).id
 
-    async def _commit(self, params, request_id: str, admitted: tuple, meeting) -> str:
+    async def _commit(self, params, request_id: str, admitted: tuple, meeting, ui_action) -> str:
         """Commit the turn under its conversation's lock; the text for the agent."""
         session_id, agent_id, connection, binding, _ = admitted
         runtime = self.runtime
@@ -219,7 +230,9 @@ class TurnSender:
                 )
             runtime.expire_stale_interrupt(session_id)
             state = self._startable(session_id)
-            return await self._commit_turn(params, request_id, session_id, agent_id, state, meeting)
+            return await self._commit_turn(
+                params, request_id, session_id, agent_id, state, meeting, ui_action
+            )
 
     def _startable(self, session_id: str) -> TurnState:
         """The conversation's state, refused when no turn may start in it: one
@@ -236,9 +249,15 @@ class TurnSender:
             raise HubError("session_busy", "Wait or interrupt the current turn")
         return state
 
-    async def _commit_turn(self, params, request_id, session_id, agent_id, state, meeting) -> str:
+    async def _commit_turn(
+        self, params, request_id, session_id, agent_id, state, meeting, ui_action
+    ) -> str:
         runtime = self.runtime
-        tracked_input_type = runtime.input_tracker.consume(runtime.device, params.text)
+        tracked_input_type = (
+            "interface action"
+            if ui_action is not None
+            else runtime.input_tracker.consume(runtime.device, params.text)
+        )
         input_type = "ongoing voice call" if params.call_active else tracked_input_type
         sent = meeting.text if meeting is not None else params.text
         header = f"[Orbit · {runtime.device_name} · {input_type}]"
@@ -247,11 +266,7 @@ class TurnSender:
             # made itself would be a file on the server Orbit never plays.
             header += "\n" + _READ_ALOUD
         upstream_text = f"{header}\n{sent}"
-        runtime.events.previews.pop(session_id, None)
-        runtime.events.retries.pop(session_id, None)
-        runtime.turn_ids[session_id] = request_id
         now_ms = round(runtime.now() * 1000)
-        runtime.work[session_id] = TurnWork(now_ms)
         # The conversation keeps what the user sees: a meeting question without
         # the transcript that went with it.
         user_message_id = runtime.store.chat.append_message(
@@ -259,11 +274,16 @@ class TurnSender:
             "user",
             meeting.visible if meeting is not None else params.text,
             now_ms=now_ms,
-            kind="voice" if params.voice is not None else "text",
+            kind="ui_action" if ui_action is not None else ("voice" if params.voice else "text"),
             duration_ms=params.voice.duration_ms if params.voice is not None else None,
             client_id=params.client_id,
             attachments=params.attachments,
+            ui_action=ui_action.details if ui_action is not None else None,
         )
+        runtime.events.previews.pop(session_id, None)
+        runtime.events.retries.pop(session_id, None)
+        runtime.turn_ids[session_id] = request_id
+        runtime.work[session_id] = TurnWork(now_ms)
         runtime.commit(request_id)
         if state is not TurnState.IDLE:
             # completed, failed and a cut turn first return to idle; the table
@@ -276,6 +296,12 @@ class TurnSender:
             runtime.ui_turns[session_id] = TurnGrant.issue(
                 agent_id, runtime.device, session_id, request_id, user_message_id
             )
+        # Adopt the action turn, including its history row identity, before
+        # the agent can stream. The Mac did not submit a local text turn for it.
+        if ui_action is not None:
+            ui_action.accepted(user_message_id)
+            runtime.touched()
+            await runtime.publish(emit("state.snapshot", observe(runtime, session_id)))
         # Publish before the prompt: upstream may emit before its acknowledgement.
         await runtime.publish(emit("chat.session", {"session_id": session_id}, request_id))
         if state is TurnState.OUTCOME_UNKNOWN:

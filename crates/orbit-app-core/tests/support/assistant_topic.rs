@@ -19,6 +19,7 @@ pub fn assistant_value() -> Value {
         pending: None,
         waiting_sessions: Default::default(),
         history_revision: None,
+        ui_actions: Default::default(),
         voice_active: false,
         pending_voice: Vec::new(),
         turn_in_flight: false,

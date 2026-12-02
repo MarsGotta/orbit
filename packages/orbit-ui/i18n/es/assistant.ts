@@ -1,3 +1,4 @@
+import { uiActionRefusal } from "./ui-actions";
 import { pluralRules } from "../locale";
 import { numberFormat } from "../locale";
 import { assistantBase } from "./assistantBase";
@@ -72,6 +73,10 @@ const base = {
     loadingOlder: "Cargando mensajes anteriores…",
     historyFailed: "No se pudieron cargar los mensajes.",
     generatedSurface: "Interfaz del asistente",
+    uiActionLabel: "Acción de interfaz",
+    uiActionSummary: (action: string) => `Elegiste «${action}»`,
+    uiActionNotSent: "Orbit no pudo poner en cola la acción de la interfaz.",
+    uiActionRefusal,
     // Before the hub's own words about the turn, never translated.
     hubWarning: "Aviso del hub",
   },

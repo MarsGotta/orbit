@@ -55,6 +55,7 @@ import io
 import json
 import math
 import os
+import re
 import secrets
 import shlex
 import shutil
@@ -596,8 +597,15 @@ def streamed_answer(text: str) -> bytes:
 GENUI_PROMPT = "Show the invented freight bay in a card for the contract kit."
 GENUI_SPEC = {
     "version": 1,
-    "root": {"component": "ki-note", "slots": {"": ["Use bay four."]}},
+    "actions": ["reserve"],
+    "root": {
+        "component": "ki-button",
+        "id": "reserve",
+        "action": "reserve",
+        "slots": {"": ["Use bay four."]},
+    },
 }
+GENUI_ACTION_ANSWER = "The invented agent received the bay reservation."
 
 
 def streamed_ui_tool() -> bytes:
@@ -637,7 +645,14 @@ class _AgentHandler(BaseHTTPRequestHandler):
             self.send_error(400)
             return
         messages = request.get("messages", [])
-        if any(GENUI_PROMPT in str(message.get("content")) for message in messages):
+        user_messages = [
+            str(message.get("content")) for message in messages if message["role"] == "user"
+        ]
+        if user_messages and re.search(
+            r'UI action "reserve" on surface [0-9a-f-]{36}: \{\}', user_messages[-1]
+        ):
+            body = streamed_answer(GENUI_ACTION_ANSWER)
+        elif any(GENUI_PROMPT in str(message.get("content")) for message in messages):
             tool_messages = [message for message in messages if message["role"] == "tool"]
             listed = any(tool["function"]["name"] == "emit_ui" for tool in request.get("tools", []))
             if tool_messages:

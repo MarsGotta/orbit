@@ -45,6 +45,7 @@ impl Runtime {
         // protects retirement from a hub that never finishes local delivery.
         // Twenty loopback stops wrote the frame (load 4.38–4.67). This is not
         // a receipt from Hermes or permission to resume the stopped turn.
+        self.assistant.lose_ui_action_receipts();
         let had_hub = self.link.outbound.retire(reason);
         if let Some(mut task) = self.link.task.take() {
             if had_hub {

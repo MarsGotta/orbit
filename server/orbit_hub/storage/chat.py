@@ -148,6 +148,7 @@ class ChatRepository:
         client_id: str | None = None,
         attachments: list[str] | tuple[str, ...] = (),
         work: dict | None = None,
+        ui_action: dict | None = None,
     ) -> int:
         """Append one message; `attachments`, the ids its turn named, are bound
         to it in the same transaction (`AttachmentRepository.bind`). `work` is
@@ -155,11 +156,14 @@ class ChatRepository:
         what a tool used can name the user's things."""
         encoded = text.encode()
         summary = None if work is None else json.dumps(work, ensure_ascii=False).encode()
+        action = None if ui_action is None else canonical(ui_action)
         with self.store.transaction() as db:
-            self.store.ensure_capacity(len(encoded) + len(summary or b"") + 256)
+            self.store.ensure_capacity(
+                len(encoded) + len(summary or b"") + len(action or b"") + 256
+            )
             cursor = db.execute(
                 "INSERT INTO messages(session_id,role,body,created_at_ms,kind,duration_ms,"
-                "client_id,work) VALUES (?,?,?,?,?,?,?,?)",
+                "client_id,work,ui_action) VALUES (?,?,?,?,?,?,?,?,?)",
                 (
                     session_id,
                     role,
@@ -171,6 +175,9 @@ class ChatRepository:
                     None
                     if summary is None
                     else self.store.encrypt(summary, f"message-work:{session_id}"),
+                    None
+                    if action is None
+                    else self.store.encrypt(action, f"message-ui-action:{session_id}:{client_id}"),
                 ),
             )
             if attachments:
@@ -215,6 +222,29 @@ class ChatRepository:
                 ),
             )
             return cursor.lastrowid, surface, True
+
+    def action_surface(self, session_id: str, message_id: str) -> dict | None:
+        with self.store.reading() as db:
+            row = db.execute(
+                "SELECT ui_turn, ui FROM messages WHERE session_id=? AND id=? AND role='assistant'",
+                (session_id, message_id),
+            ).fetchone()
+        if row is None or row["ui"] is None:
+            return None
+        return json.loads(
+            self.store.decrypt(row["ui"], f"message-ui:{session_id}:{row['ui_turn']}")
+        )
+
+    def action_receipt(self, device: str, session_id: str, submission: str) -> dict | None:
+        """Recover the same receipt even if the hub stopped after saving the row."""
+        with self.store.reading() as db:
+            row = db.execute(
+                "SELECT messages.id FROM messages JOIN sessions ON sessions.id=messages.session_id"
+                " WHERE sessions.device_id=? AND messages.session_id=? AND client_id=?"
+                " AND messages.ui_action IS NOT NULL",
+                (device, session_id, submission),
+            ).fetchone()
+        return None if row is None else {"session_id": session_id, "message_id": str(row["id"])}
 
     def finish_ui_answer(self, session_id: str, user_message_id: int, text: str, work: dict | None):
         """Finish the durable UI message with the text and work of the same turn."""
@@ -326,11 +356,15 @@ class ChatRepository:
         if work is not None:
             message["work"] = json.loads(self.store.decrypt(work, f"message-work:{session_id}"))
         if include_ui:
-            turn, ui = db.execute(
-                "SELECT ui_turn, ui FROM messages WHERE id=?", (row["id"],)
+            turn, ui, action = db.execute(
+                "SELECT ui_turn, ui, ui_action FROM messages WHERE id=?", (row["id"],)
             ).fetchone()
             if ui is not None:
                 message["ui"] = json.loads(
                     self.store.decrypt(ui, f"message-ui:{session_id}:{turn}")
+                )
+            if action is not None:
+                message["ui_action"] = json.loads(
+                    self.store.decrypt(action, f"message-ui-action:{session_id}:{row['client_id']}")
                 )
         return message

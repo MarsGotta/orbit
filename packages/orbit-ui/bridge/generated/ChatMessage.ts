@@ -2,6 +2,7 @@
 import type { Attachment } from "./Attachment";
 import type { ChatRole } from "./ChatRole";
 import type { GeneratedUi } from "./GeneratedUi";
+import type { GeneratedUiAction } from "./GeneratedUiAction";
 import type { ToolReceipt } from "./ToolReceipt";
 import type { VoiceNote } from "./VoiceNote";
 import type { WorkSummary } from "./WorkSummary";
@@ -20,4 +21,4 @@ work?: WorkSummary,
 /**
  * A generated surface, when returned with an answer from history.
  */
-ui?: GeneratedUi, };
+ui?: GeneratedUi, ui_action?: GeneratedUiAction, };

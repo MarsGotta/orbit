@@ -51,7 +51,7 @@ def observe(runtime, session_id: str) -> dict:
             user = {
                 "id": turn_id,
                 "role": "user",
-                "text": message["text"],
+                "text": "" if message.get("kind") == "ui_action" else message["text"],
                 "at_ms": message["at_ms"] or 0,
                 "complete": True,
                 "attachments": message.get("attachments", []),

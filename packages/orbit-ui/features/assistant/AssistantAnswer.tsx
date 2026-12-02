@@ -1,6 +1,7 @@
 import { useCopy } from "../../i18n/CopyProvider";
 import { Suspense, lazy, useEffect, useRef, useState, type RefObject } from "react";
 import type { AppCommand } from "../../bridge/generated";
+import type { UiActionStatus } from "../../bridge/generated/UiActionStatus";
 import type { ChatMessage } from "../../bridge/generated/ChatMessage";
 import type { DaemonPort } from "../../bridge/port";
 import { Button } from "../../design/Button";
@@ -20,6 +21,8 @@ const AnswerEditor = lazy(() => import("./AnswerEditor"));
 interface AnswerProps {
   message: ChatMessage;
   report?: DaemonPort["report"];
+  sessionId?: string | null;
+  uiActionStatus?: UiActionStatus;
   send: (command: AppCommand) => unknown;
   /** The user's message «Reintentar» sends again; null when there is none. */
   retry: string | null;
@@ -109,20 +112,17 @@ function ReplyToThis({ fragment, onDone }: { fragment: string; onDone: () => voi
  * None of these sends anything by itself.
  */
 export function AssistantAnswer(props: AnswerProps) {
-  const { busy, listenable, message, report, retry, send, speaking } = props;
+  const { busy, listenable, message, retry, send, speaking } = props;
   const es = useCopy();
   const content = useRef<HTMLDivElement>(null);
   const { fragment, observe, setFragment } = useFragment(content);
   const [editing, setEditing] = useState(false);
-  const { ui } = message;
   return (
     <>
       <div onKeyUp={observe} onMouseUp={observe} ref={content}>
         <ChatMarkdown source={answerText(message)} streaming={message.streaming} />
       </div>
-      {ui !== undefined && (
-        <GeneratedSurface key={`${ui.id}:${ui.revision}`} report={report} ui={ui} />
-      )}
+      <AnswerSurface {...props} />
       {!message.streaming && (
         <div className={styles.actions}>
           <CopyButton label={es.chatActions.copyAnswer} text={() => message.text} />
@@ -163,6 +163,22 @@ export function AssistantAnswer(props: AnswerProps) {
         </Suspense>
       )}
     </>
+  );
+}
+
+function AnswerSurface({ message, report, send, sessionId, uiActionStatus }: AnswerProps) {
+  const { ui } = message;
+  if (ui === undefined) return null;
+  return (
+    <GeneratedSurface
+      key={`${ui.id}:${ui.revision}`}
+      messageId={message.id}
+      report={report}
+      send={send}
+      sessionId={sessionId}
+      status={uiActionStatus}
+      ui={ui}
+    />
   );
 }
 

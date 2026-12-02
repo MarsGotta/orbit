@@ -2578,6 +2578,26 @@
   {
     "copies": [
       {
+        "file": "server/orbit_hub/genui/action.py",
+        "name": "MAX_UI_ACTION_BYTES",
+        "unit": "bytes"
+      },
+      {
+        "file": "contracts/hub-v1.md",
+        "name": "MAX_UI_ACTION_BYTES",
+        "pattern": "compact UTF-8 JSON has a maximum of ([0-9]+) bytes",
+        "unit": "bytes"
+      }
+    ],
+    "name": "MAX_UI_ACTION_BYTES",
+    "resource": "compact UTF-8 JSON of the parameters in one generated interface action",
+    "source": "python",
+    "unit": "bytes",
+    "value": 4096
+  },
+  {
+    "copies": [
+      {
         "file": "server/orbit_hub/genui/validation.py",
         "name": "MAX_UI_BYTES",
         "unit": "bytes"

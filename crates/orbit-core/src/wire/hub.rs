@@ -23,6 +23,12 @@ pub enum HubRequest {
         id: String,
         params: ChatSendParams,
     },
+    #[serde(rename = "chat.ui.action")]
+    ChatUiAction {
+        v: u8,
+        id: String,
+        params: UiActionParams,
+    },
     #[serde(rename = "chat.observe")]
     ChatObserve {
         v: u8,
@@ -93,6 +99,28 @@ pub struct ChatSendParams {
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub handover_from: Option<String>,
 }
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(
+    feature = "ts",
+    derive(ts_rs::TS),
+    ts(export_to = "../../packages/orbit-ui/bridge/generated/")
+)]
+pub struct UiActionParams {
+    pub session_id: String,
+    #[serde(flatten)]
+    pub action: crate::GeneratedUiAction,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(
+    feature = "ts",
+    derive(ts_rs::TS),
+    ts(export_to = "../../packages/orbit-ui/bridge/generated/")
+)]
+pub struct UiActionCommand {
+    pub submission_id: String,
+    pub params: UiActionParams,
+}
 /// The turn is a voice note of this length; its audio stays on the Mac.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ChatVoice {
@@ -140,6 +168,11 @@ impl HubRequest {
         let v = HUB_PROTOCOL;
         Ok(match method {
             "chat.send" => Self::ChatSend {
+                v,
+                id,
+                params: typed(params, method)?,
+            },
+            "chat.ui.action" => Self::ChatUiAction {
                 v,
                 id,
                 params: typed(params, method)?,
@@ -195,6 +228,7 @@ impl HubRequest {
             .to_owned();
         const NAMES: &[&str] = &[
             "chat.send",
+            "chat.ui.action",
             "chat.observe",
             "chat.interrupt",
             "approval.respond",
@@ -212,6 +246,35 @@ impl HubRequest {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn generated_action_and_receipt_round_trip() -> Result<(), String> {
+        let params = serde_json::json!({
+            "session_id": "session-freight",
+            "message_id": "41",
+            "surface_id": "10000000-0000-4000-8000-000000000003",
+            "revision": 1,
+            "action": "confirm",
+            "path": "root",
+            "values": {"bay": "Four", "count": 4, "notify": true}
+        });
+        let id = "10000000-0000-4000-8000-000000000001";
+        let request = HubRequest::new(id.into(), "chat.ui.action", params.clone())?;
+        let frame = serde_json::to_value(&request).map_err(|error| error.to_string())?;
+        assert_eq!(frame["params"], params);
+        assert_eq!(HubRequest::decode(frame)?, request);
+        let receipt = serde_json::json!({
+            "v": 1, "id": id, "event": "chat.ui.action.accepted",
+            "data": {"session_id": "session-freight", "message_id": "42"}
+        });
+        let decoded = HubEvent::decode(receipt.clone())?;
+        assert!(!matches!(decoded.kind, HubEventKind::Unrecognized { .. }));
+        assert_eq!(
+            serde_json::to_value(decoded).map_err(|error| error.to_string())?,
+            receipt
+        );
+        Ok(())
+    }
 
     #[test]
     fn screenshot_filter_with_wrong_type_is_rejected_at_wire_boundary() {

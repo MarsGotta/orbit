@@ -2,6 +2,17 @@ use orbit_core::features::FeatureId;
 use serde_json::{Value, json};
 pub fn cases() -> Vec<(Value, FeatureId)> {
     vec![
+        (
+            json!({"command":"chat_ui_action",
+                "submission_id":"10000000-0000-4000-8000-000000000001",
+                "params":{
+                    "session_id":"10000000-0000-4000-8000-000000000002",
+                    "message_id":"41", "surface_id":"10000000-0000-4000-8000-000000000003",
+                    "revision":1, "action":"confirm", "path":"root", "values":{"bay":"Four"}
+                }
+            }),
+            FeatureId::Assistant,
+        ),
         (json!({"command":"language_set","language":"en"}), FeatureId::Status),
         (json!({"command":"call_keep"}), FeatureId::Assistant),
         (json!({"command":"meeting_keep"}), FeatureId::Recording),

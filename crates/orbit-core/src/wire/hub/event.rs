@@ -26,6 +26,8 @@ pub enum HubEventKind {
     ChatItem(ItemData),
     #[serde(rename = "chat.ui")]
     ChatUi(ChatUiData),
+    #[serde(rename = "chat.ui.action.accepted")]
+    ChatUiActionAccepted(UiActionReceipt),
     #[serde(rename = "approval.required")]
     ApprovalRequired(RequiredData),
     #[serde(rename = "clarify.required")]
@@ -156,6 +158,7 @@ impl HubEvent {
             "chat.status" => decode!(StatusData, ChatStatus),
             "chat.item" => decode!(ItemData, ChatItem),
             "chat.ui" => decode!(ChatUiData, ChatUi),
+            "chat.ui.action.accepted" => decode!(UiActionReceipt, ChatUiActionAccepted),
             "approval.required" => decode!(RequiredData, ApprovalRequired),
             "clarify.required" => decode!(RequiredData, ClarifyRequired),
             "interaction.resolved" => decode!(InteractionData, InteractionResolved),

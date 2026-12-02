@@ -36,6 +36,13 @@ fn main() -> Result<(), Box<dyn Error>> {
                 "attachments":["00000000-0000-4000-8000-000000000905"]
             }),
         ),
+        (
+            "chat.ui.action",
+            json!({"session_id":session,"message_id":"41",
+                "surface_id":"00000000-0000-4000-8000-000000000910",
+                "revision":1,"action":"confirm","path":"root","values":{"bay":"Four"}
+            }),
+        ),
         ("chat.observe", json!({"session_id":session})),
         ("chat.interrupt", json!({"session_id":session,"turn_id":id})),
         (
@@ -89,6 +96,13 @@ fn main() -> Result<(), Box<dyn Error>> {
         nearly_full: false,
     };
     let frames = [
+        (
+            "chat.ui.action.accepted",
+            event(HubEventKind::ChatUiActionAccepted(UiActionReceipt {
+                session_id: session.into(),
+                message_id: "42".into(),
+            })),
+        ),
         (
             "ready",
             event(HubEventKind::Ready(ReadyData {

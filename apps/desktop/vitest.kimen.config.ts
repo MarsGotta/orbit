@@ -14,6 +14,7 @@ export default defineConfig({
     include: [
       "../../packages/orbit-ui/design/test-kimen.browser.tsx",
       "src/features/assistant/test-generated-surface.browser.tsx",
+      "src/features/assistant/test-generated-action.browser.tsx",
     ],
     browser: {
       enabled: true,

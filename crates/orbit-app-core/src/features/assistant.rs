@@ -59,6 +59,7 @@ pub fn project(input: &FeatureInput<'_>) -> View {
     });
     view.waiting_sessions.clone_from(&value.waiting_sessions);
     view.history_revision = value.history_revision;
+    view.ui_actions.clone_from(&value.ui_actions);
     view.pending_contract = value.pending.as_ref().map(pending_contract);
     view.work = value.work.as_deref().cloned();
     view.warnings.clone_from(&value.warnings);
@@ -98,6 +99,7 @@ fn unobserved(input: &FeatureInput<'_>) -> View {
         turn: Vec::new(),
         waiting_sessions: Default::default(),
         history_revision: None,
+        ui_actions: Default::default(),
         pending_voice: None,
         voice_audio: input.local.voice_audio.clone(),
         pending_contract: None,
@@ -189,5 +191,6 @@ fn chat_message(message: &orbit_core::Message, streaming: bool) -> ChatMessage {
         // The turn's work rides the topic beside it (`ChatSnapshot.work`).
         work: None,
         ui: None,
+        ui_action: None,
     }
 }

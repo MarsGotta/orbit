@@ -144,6 +144,11 @@ pub struct ChatUiData {
 /// Something of one of this device's recordings changed on the hub
 /// (a group transcribed or failed, its note, its speakers' names, its private
 /// notes). The Mac reads that recording again; the event carries no content.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UiActionReceipt {
+    pub session_id: String,
+    pub message_id: String,
+}
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RecordingChangedData {
     pub recording_id: String,
@@ -307,6 +312,23 @@ pub struct RefusalData {
     pub bytes: Option<u64>,
     #[serde(default)]
     pub max_bytes: Option<u64>,
+    /// Revision and field counts for a generated action, or the shared turn queue's counts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revision: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current_revision: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub missing: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extra: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub invalid: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub matches: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub count: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max: Option<u64>,
     #[serde(default)]
     pub retry_after_ms: Option<u64>,
     #[serde(default)]

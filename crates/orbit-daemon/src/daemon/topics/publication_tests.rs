@@ -472,3 +472,84 @@ fn a_question_deadline_keeps_refreshing_until_the_panel_is_held() -> anyhow::Res
     assert_eq!(board.next_due_ms(), None);
     Ok(())
 }
+
+#[tokio::test]
+async fn chat_ui_action_sends_one_frame_and_projects_the_hubs_receipt() -> anyhow::Result<()> {
+    use orbit_core::topics::assistant::UiActionOutcome;
+    use serde_json::json;
+
+    let root = tempfile::tempdir()?;
+    let (mut runtime, _helper) = crate::daemon::audio::tests::fixture(root.path())?;
+    let session = "10000000-0000-4000-8000-000000000001";
+    let surface = "10000000-0000-4000-8000-000000000002";
+    let submission = "10000000-0000-4000-8000-000000000003";
+    crate::daemon::authority_fixture::set(&mut runtime.state, "session_id", json!(session));
+    crate::daemon::authority_fixture::set(&mut runtime.state, "connection", json!("online"));
+    let mut outbound = runtime.link.outbound.open(4);
+    let params = json!({
+        "session_id": session, "message_id": "41", "surface_id": surface, "revision": 1,
+        "action": "confirm", "path": "root", "values": {"bay": "Four"}
+    });
+    let order: orbit_core::protocol::Command = serde_json::from_value(json!({
+        "command": "chat_ui_action", "submission_id": submission, "params": params
+    }))?;
+    runtime.command(order.clone()).await?;
+    assert!(runtime.command(order.clone()).await.is_err());
+    let sent = outbound.try_recv()?;
+    assert_eq!(sent["id"], submission);
+    assert_eq!(sent["method"], "chat.ui.action");
+    assert_eq!(sent["params"], params);
+    assert!(outbound.try_recv().is_err());
+
+    let projected = |runtime: &Runtime| {
+        super::assistant::Projector.project(&TopicSource {
+            state: &runtime.state,
+            runtime: Some(runtime),
+            now_ms: 0,
+        })
+    };
+    let TopicData::Assistant(Knowledge::Present { value, .. }) = projected(&runtime) else {
+        anyhow::bail!("assistant topic absent");
+    };
+    assert!(
+        value
+            .ui_actions
+            .get(surface)
+            .is_some_and(|status| status.outcome == UiActionOutcome::Pending)
+    );
+    runtime
+        .hub_event(HubEvent::Frame(json!({
+            "v":1, "id":submission, "event":"error", "data":{
+                "code":"ui_action_revision", "message":"The interface changed",
+                "refusal":{"code":"ui_action_revision","retry":{"kind":"never"},
+                    "revision":1,"current_revision":2}
+            }
+        })))
+        .await?;
+    let TopicData::Assistant(Knowledge::Present { value, .. }) = projected(&runtime) else {
+        anyhow::bail!("assistant topic absent after the refusal");
+    };
+    let Some(UiActionOutcome::Refused { refusal }) =
+        value.ui_actions.get(surface).map(|status| &status.outcome)
+    else {
+        anyhow::bail!("action refusal absent");
+    };
+    assert_eq!(refusal.code, "ui_action_revision");
+    assert_eq!(refusal.numbers.get("current_revision"), Some(&2));
+
+    runtime.command(order).await?;
+    runtime
+        .hub_event(HubEvent::Frame(json!({
+            "v":1, "id":submission, "event":"chat.ui.action.accepted",
+            "data":{"session_id":session,"message_id":"42"}
+        })))
+        .await?;
+    let TopicData::Assistant(Knowledge::Present { value, .. }) = projected(&runtime) else {
+        anyhow::bail!("assistant topic absent after the receipt");
+    };
+    assert!(value.ui_actions.get(surface).is_some_and(|status| {
+        status.submission_id == submission && status.outcome == UiActionOutcome::Accepted
+    }));
+    assert_eq!(value.history_revision, Some(1));
+    Ok(())
+}
