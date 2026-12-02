@@ -127,6 +127,33 @@ class PublishedReleaseTests(unittest.TestCase):
         for relative, content in expected.items():
             self.assertEqual(found[relative], content, f"{relative} differs from the commit")
 
+    def test_the_published_translator_can_load_its_generated_ui_contract(self):
+        result = self.python(
+            "-c",
+            """
+from importlib.resources import files
+from jsonschema import Draft202012Validator
+from orbit_hub.genui import SCHEMA
+from orbit_mcp.tools.generated_ui import definitions, lookup
+
+Draft202012Validator.check_schema(SCHEMA)
+tool, catalog = definitions()
+assert tool.name == "emit_ui"
+assert set(tool.input_schema["$defs"]) == {"node"}
+assert catalog.name == "ui_components"
+prompt = files("orbit_hub.genui").joinpath("artifacts", "catalog-prompt.txt").read_text()
+assert "ki-card" in prompt
+import json
+result = lookup({"names": ["ki-card"]})
+assert not result.is_error
+contract = json.loads(result.content[0].text)["components"]["ki-card"]
+assert contract["schema"] == SCHEMA["$defs"]["ki-card"]
+assert "Slots:" in contract["guide"]
+Draft202012Validator(SCHEMA).validate(contract["example"])
+""",
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_the_environment_is_the_lock_without_development_tools(self):
         lock = locked_packages((self.release / "uv.lock").read_text(encoding="utf-8"))
         listing = self.python(

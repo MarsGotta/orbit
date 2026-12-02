@@ -3,6 +3,8 @@
 import json
 from uuid import uuid4
 
+from ..genui.validation import MAX_UI_SURFACES
+from ..private_auth import canonical
 from ..protocol import HubError
 
 # The conversations `/v1/sessions` lists for a Mac, the most recent
@@ -146,7 +148,7 @@ class ChatRepository:
         client_id: str | None = None,
         attachments: list[str] | tuple[str, ...] = (),
         work: dict | None = None,
-    ) -> None:
+    ) -> int:
         """Append one message; `attachments`, the ids its turn named, are bound
         to it in the same transaction (`AttachmentRepository.bind`). `work` is
         an answer's summary of its turn (`runtime.work`), encrypted beside it:
@@ -161,7 +163,7 @@ class ChatRepository:
                 (
                     session_id,
                     role,
-                    self.store.encrypt(encoded, f"message:{session_id}:{role}"),
+                    self._seal_text(session_id, role, encoded),
                     now_ms,
                     kind,
                     duration_ms,
@@ -173,9 +175,82 @@ class ChatRepository:
             )
             if attachments:
                 self.store.attachments.bind(db, session_id, cursor.lastrowid, list(attachments))
+            return cursor.lastrowid
+
+    def _seal_text(self, session_id: str, role: str, body: bytes) -> bytes:
+        return self.store.encrypt(body, f"message:{session_id}:{role}")
+
+    def emit_ui(self, session_id: str, user_message_id: int, surface: dict, now_ms: int):
+        """Keep the surface before publishing. The admitted user row names one answer."""
+        fallback = surface["fallback"].encode()
+        with self.store.transaction() as db:
+            prior = db.execute(
+                "SELECT id, ui FROM messages WHERE session_id=? AND ui_turn=?",
+                (session_id, user_message_id),
+            ).fetchone()
+            context = f"message-ui:{session_id}:{user_message_id}"
+            if prior is not None:
+                saved = json.loads(self.store.decrypt(prior["ui"], context))
+                if (
+                    canonical(saved["spec"]) != canonical(surface["spec"])
+                    or saved["fallback"] != surface["fallback"]
+                ):
+                    raise HubError(
+                        "ui_surfaces",
+                        f"The response would have {MAX_UI_SURFACES + 1} surfaces, maximum {MAX_UI_SURFACES}; keep the accepted surface and answer in text",
+                        numbers={"surfaces": MAX_UI_SURFACES + 1, "max_surfaces": MAX_UI_SURFACES},
+                    )
+                return prior["id"], saved, False
+            ui = json.dumps(surface, ensure_ascii=False, separators=(",", ":")).encode()
+            self.store.ensure_capacity(len(fallback) + len(ui) + 256)
+            cursor = db.execute(
+                "INSERT INTO messages(session_id,role,body,created_at_ms,ui_turn,ui)"
+                " VALUES (?,'assistant',?,?,?,?)",
+                (
+                    session_id,
+                    self._seal_text(session_id, "assistant", fallback),
+                    now_ms,
+                    user_message_id,
+                    self.store.encrypt(ui, context),
+                ),
+            )
+            return cursor.lastrowid, surface, True
+
+    def finish_ui_answer(self, session_id: str, user_message_id: int, text: str, work: dict | None):
+        """Finish the durable UI message with the text and work of the same turn."""
+        with self.store.transaction() as db:
+            row = db.execute(
+                "SELECT id, ui FROM messages WHERE session_id=? AND ui_turn=?",
+                (session_id, user_message_id),
+            ).fetchone()
+            if row is None:
+                return None
+            context = f"message-ui:{session_id}:{user_message_id}"
+            fallback = json.loads(self.store.decrypt(row["ui"], context))["fallback"]
+            visible = f"{text}\n\n{fallback}" if text.strip() and text != fallback else fallback
+            body = visible.encode()
+            summary = None if work is None else json.dumps(work, ensure_ascii=False).encode()
+            if text.strip() or summary:
+                self.store.ensure_capacity(len(body) + len(summary or b"") + 256)
+                db.execute(
+                    "UPDATE messages SET body=?,work=? WHERE id=?",
+                    (
+                        self._seal_text(session_id, "assistant", body),
+                        None
+                        if summary is None
+                        else self.store.encrypt(summary, f"message-work:{session_id}"),
+                        row["id"],
+                    ),
+                )
+            return visible
 
     def session_messages(
-        self, device: str | None, session_id: str, before: int | None, limit: int
+        self,
+        device: str | None,
+        session_id: str,
+        before: int | None,
+        limit: int,
+        include_ui: bool = False,
     ) -> dict:
         """One page of a conversation, oldest first, ending before `before`.
 
@@ -203,7 +278,7 @@ class ChatRepository:
             # Each message's attachments, listed (not their content).
             attached = self.store.attachments.of_messages(db, [row["id"] for row in rows[:limit]])
             for row in rows[:limit]:
-                message = self._message(db, session_id, row, attached)
+                message = self._message(db, session_id, row, attached, include_ui)
                 # As the route writes it (FastAPI: compact, UTF-8), plus its comma.
                 size = (
                     len(json.dumps(message, ensure_ascii=False, separators=(",", ":")).encode()) + 1
@@ -230,7 +305,7 @@ class ChatRepository:
             "agent_id": session["agent_id"],
         }
 
-    def _message(self, db, session_id: str, row, attached: dict) -> dict:
+    def _message(self, db, session_id: str, row, attached: dict, include_ui: bool) -> dict:
         """One stored message as the page carries it, decrypted."""
         body, work = db.execute(
             "SELECT body, work FROM messages WHERE id=?", (row["id"],)
@@ -250,4 +325,12 @@ class ChatRepository:
             message["attachments"] = attached[row["id"]]
         if work is not None:
             message["work"] = json.loads(self.store.decrypt(work, f"message-work:{session_id}"))
+        if include_ui:
+            turn, ui = db.execute(
+                "SELECT ui_turn, ui FROM messages WHERE id=?", (row["id"],)
+            ).fetchone()
+            if ui is not None:
+                message["ui"] = json.loads(
+                    self.store.decrypt(ui, f"message-ui:{session_id}:{turn}")
+                )
         return message

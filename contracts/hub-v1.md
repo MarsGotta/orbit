@@ -87,6 +87,28 @@ session yields `404 session_not_found`.
 `POST /v1/recordings/{uuid}/transcript/retry` uses the same authentication and
 returns `{"requeued":nonnegative-integer}`. The recording ID is a canonical UUID.
 
+### Generated chat UI
+
+`ready.chat_ui: true` announces that the hub can validate and persist generated
+surfaces. A client opts in with `X-Orbit-Chat-UI: 1` on its WebSocket upgrade
+and on each `GET /v1/sessions/{id}/messages` that wants surfaces. The opt-in is
+per connection and per read, including when two clients share a device token.
+
+An opted-in read may include a `ui` object on an assistant message with
+`{id, catalog_version, spec, revision, fallback}`. `id` is a UUID,
+`catalog_version` is the Kimen catalog schema version, `spec` is the neutral
+document, and `revision` is initially 1. `fallback` is plain text supplied by
+the agent or derived by the hub. Every client sees the fallback in `text`,
+following any separate final text from the assistant. An answer with only a
+surface still has a durable message and a textual completion.
+
+Once the surface is stored, opted-in sockets for that device receive
+`chat.ui` with `{session_id,message_id,surface_id,revision}` and the
+original `chat.send` UUID as the event id. Read the history to obtain the
+spec or to recover after disconnect. A legacy client receives the usual
+`chat.completed` and text history, with no `chat.ui` event or `ui` field.
+The version of the device is independent of this negotiation.
+
 ## Dependency health
 
 For a monitor that cannot reach the hub's own services, such as one in a
@@ -628,8 +650,9 @@ unauthorized`; a time more than 30 seconds from the hub's clock, `401
 consumer_clock`; a nonce already used, `401 consumer_replay`; a request while
 4096 nonces are still held, `429 consumer_busy`.
 
-Each route checks its own signatures: one for a route cannot open another. A
-valid HMAC key is the sole requirement.
+Each route checks its own signatures: one for a route cannot open another.
+Some routes require additional context, such as a chat turn capability for
+`emit_ui`.
 
 Meeting reads cover the personal hub's whole history, including recordings
 from revoked devices. The request's device identifies the assistant context,
@@ -1716,9 +1739,9 @@ Each write answers `200` with the agent's whole configuration, exactly as
 - `PUT /v1/agents/{agent_id}/personality` `{"text":"…"}`. An empty text
   clears it.
 - `PUT /v1/agents/{agent_id}/access`
-  `{"groups":{"screen":true,"control":false,"calendar":true,"meetings":true,"files":true,"notes":true}}`:
-  the six groups, each a boolean; a missing `notes` is on (a Mac before that
-  group sends five), any other missing key or an extra one is refused.
+  `{"groups":{"screen":true,"control":false,"calendar":true,"meetings":true,"files":true,"notes":true,"generated_ui":true}}`:
+  each group is a boolean. Omitting `notes` or `generated_ui` preserves its
+  stored setting. Extra keys and omissions of other groups are refused.
 - `PUT /v1/agents/{agent_id}/skills/{name}` `{"content":"---\nname: resumen-semanal\ndescription: Resume la semana en cinco puntos.\n---\n1. Lee la agenda…"}`
   creates the skill, enabled, or replaces its file keeping whether it is
   enabled. A `name` with an encoded slash (`mis%2Fskill`) is `422
@@ -1830,13 +1853,14 @@ which the hub sets for `openai` and Claude Code or Codex agents and a Hermes pro
 configuration sets for a `hermes` agent; without it, the default agent. It
 asks `POST /internal/v1/agent/access`, signed with the device-bridge key over
 `{"protocol":"orbit_device_bridge_v1","agent_id"?:"lyra"}`, which answers
-`{"protocol":"orbit_device_bridge_result_v1","state":"answered","agent_id":"lyra","groups":{…},"skills_in_hub":true}`
+`{"protocol":"orbit_device_bridge_result_v1","state":"answered","agent_id":"lyra","kind":"openai","groups":{…},"skills_in_hub":true}`
 (no `agent_id`: the default agent, named in the answer). `orbit-mcp` then
 lists no tool of a group that is off, and refuses one called anyway with
 `agent_access_disabled`; it lists `orbit_skill` only when `skills_in_hub`
 is true (`openai` and Claude Code or Codex agents; a `hermes` agent's skills are its
-profile's). When the hub cannot say, it offers every tool and the hub
-decides. It reads the answer again after 10 s.
+profile's). The generated UI tools require a known supported agent kind.
+When the hub cannot say, other tools remain offered and the hub decides.
+The translator reads the answer again after 10 s.
 
 The hub checks each request: the device-bridge request, the action-result
 read and the meeting reads take an optional `agent_id`, which `orbit-mcp`
@@ -1844,6 +1868,43 @@ sends when it has one (a request without it is the default agent's, as
 before). A request of a group that is off is `403 agent_access_disabled` with
 `agent_id` and `group`; an `agent_id` the hub does not have is `404
 agent_not_found` with `agent_id` and `agent_ids`. Neither reaches the Mac.
+
+#### Publishing an assistant surface
+
+`POST /internal/v1/agent/emit-ui`, signed with the device-bridge key, accepts
+`{protocol, agent_id?, scope, spec, fallback?}`. The `generated_ui` access
+group gates this request. The scope carries an opaque capability issued at
+`chat.send` admission and bound to the agent, device, conversation and turn.
+The API backend sends it as MCP request metadata. Claude Code starts a fresh
+SDK client for each turn and gives it to that turn's translator in its MCP
+environment. The capability expires after 600 seconds or when the turn stops
+accepting UI. It is never part of the model's tool arguments.
+
+Codex configures its translator when opening the thread; Hermes starts MCP
+for a profile independently of `prompt.submit`. Neither supplies trusted
+turn context in Orbit's current integration. Their translators omit the
+tool and refuse direct calls as `ui_turn_binding_codex` and
+`ui_turn_binding_hermes`.
+
+The advertised `emit_ui` schema describes the document and its generic
+nodes. The read-only `ui_components` tool in the same access group accepts
+one to four component names and returns their specialized schema fragments,
+catalog guidance, an example for each requested component, and the surface
+limits. It checks access with the hub before each lookup. Chart variants
+reference shared property profiles to keep the complete chart contract
+within the lookup's 32 KiB UTF-8 reply limit. An oversized lookup returns
+`ui_components_bytes` with `bytes` and `max_bytes` so it can be split.
+
+The hub validates the generated draft-2020-12 schema and counts canonical
+UTF-8 bytes (16,384 including a supplied fallback), literal nodes (64), root
+depth starting at one (12), and distinct surfaces per response (one). Blocks,
+remote destinations, and dialog commands are outside the subset. The
+private HTTP envelope has a separate 33,792-byte ceiling. A rejection
+carries a specific code and the available path, component, count and limit.
+A receipt is `{surface_id,revision}`. An identical retry in the live turn
+receives the saved receipt without a second event or message; a distinct
+second surface is refused. The admitted user message id is the persistence
+and publication key.
 
 Jailed Claude and Codex translators use separate per-agent device and meetings
 keys. After verifying the signature the hub derives the agent id from the key;

@@ -48,6 +48,9 @@ from .device_bridge import (
 from .device_groups import DEVICE_GROUP
 from .errors import PrivateError as BridgeError
 from .errors import render
+from .genui import PATH as UI_PATH
+from .genui.route import UI_REQUEST_BYTES, request_failure
+from .genui.route import receive as receive_ui
 from .log import report
 from .private_auth import Authenticator, BridgeConfiguration, PrivateModel, read_key
 from .private_route import json_response, private_route
@@ -154,6 +157,7 @@ class BridgeService:
         self.devices_auth = None
         self.access_auth = None
         self.skill_auth = None
+        self.ui_auth = None
         self._action_tasks: set[asyncio.Task] = set()
         self._active_action_operations: set[str] = set()
         self._closed = False
@@ -186,6 +190,7 @@ class BridgeService:
         self.devices_auth = authenticator(DEVICES_PATH)
         self.access_auth = authenticator(ACCESS_PATH)
         self.skill_auth = authenticator(SKILL_PATH)
+        self.ui_auth = authenticator(UI_PATH)
 
     def close(self):
         self._closed = True
@@ -194,6 +199,7 @@ class BridgeService:
         self.devices_auth = None
         self.access_auth = None
         self.skill_auth = None
+        self.ui_auth = None
         for task in self._action_tasks:
             task.cancel()
         self._action_tasks.clear()
@@ -479,6 +485,7 @@ class BridgeService:
             "protocol": RESULT_PROTOCOL,
             "state": "answered",
             "agent_id": agent.id,
+            "kind": agent.kind,
             "groups": groups,
             # False for a Hermes agent: orbit-mcp then offers no `orbit_skill`.
             "skills_in_hub": agent.skills_in_hub,
@@ -540,6 +547,13 @@ def mount(app, service, transport_allowed):
     route(ACTION_RESULT_PATH, action_result, NON_ACTION_REQUEST_BYTES, methods=["POST"])
     route(ACCESS_PATH, service.agent_access, NON_ACTION_REQUEST_BYTES, methods=["POST"])
     route(SKILL_PATH, service.agent_skill, NON_ACTION_REQUEST_BYTES, methods=["POST"])
+    route(
+        UI_PATH,
+        partial(receive_ui, service),
+        UI_REQUEST_BYTES,
+        failure=request_failure,
+        methods=["POST"],
+    )
 
 
 __all__ = ["BridgeConfiguration", "BridgeError", "BridgeService", "mount"]

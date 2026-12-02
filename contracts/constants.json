@@ -1793,6 +1793,10 @@
         "orbit_files_search",
         "orbit_files_read"
       ],
+      "generated_ui": [
+        "emit_ui",
+        "ui_components"
+      ],
       "meetings": [
         "orbit_meetings",
         "orbit_transcript",
@@ -2570,5 +2574,117 @@
     "source": "rust",
     "unit": "bytes",
     "value": 4194304
+  },
+  {
+    "copies": [
+      {
+        "file": "server/orbit_hub/genui/validation.py",
+        "name": "MAX_UI_BYTES",
+        "unit": "bytes"
+      }
+    ],
+    "name": "MAX_UI_BYTES",
+    "resource": "canonical UTF-8 bytes of one emitted tool document including its optional fallback",
+    "source": "python",
+    "unit": "bytes",
+    "value": 16384
+  },
+  {
+    "copies": [
+      {
+        "file": "server/orbit_hub/genui/validation.py",
+        "name": "MAX_UI_NODES",
+        "unit": "nodes"
+      }
+    ],
+    "name": "MAX_UI_NODES",
+    "resource": "literal component and primitive nodes in one surface; text counts toward bytes",
+    "source": "python",
+    "unit": "nodes",
+    "value": 64
+  },
+  {
+    "copies": [
+      {
+        "file": "server/orbit_hub/genui/validation.py",
+        "name": "MAX_UI_DEPTH",
+        "unit": "levels"
+      }
+    ],
+    "name": "MAX_UI_DEPTH",
+    "resource": "depth of one literal surface with its root at level one",
+    "source": "python",
+    "unit": "levels",
+    "value": 12
+  },
+  {
+    "copies": [
+      {
+        "file": "server/orbit_hub/genui/validation.py",
+        "name": "MAX_UI_SURFACES",
+        "unit": "surfaces"
+      }
+    ],
+    "name": "MAX_UI_SURFACES",
+    "resource": "distinct surfaces in one admitted assistant response",
+    "source": "python",
+    "unit": "surfaces",
+    "value": 1
+  },
+  {
+    "copies": [
+      {
+        "file": "server/orbit_hub/genui/turn.py",
+        "name": "UI_TURN_TTL_SECONDS",
+        "unit": "seconds"
+      }
+    ],
+    "name": "UI_TURN_TTL_SECONDS",
+    "resource": "lifetime of a capability for emitting a surface in its active turn",
+    "source": "python",
+    "unit": "seconds",
+    "value": 600
+  },
+  {
+    "copies": [
+      {
+        "file": "server/orbit_hub/genui/route.py",
+        "name": "UI_REQUEST_BYTES",
+        "unit": "bytes"
+      }
+    ],
+    "name": "UI_REQUEST_BYTES",
+    "resource": "streamed HTTP allocation for one signed emit_ui envelope",
+    "source": "python",
+    "unit": "bytes",
+    "value": 33792
+  },
+  {
+    "copies": [
+      {
+        "file": "server/orbit_mcp/tools/generated_ui.py",
+        "name": "MAX_UI_COMPONENT_NAMES",
+        "unit": "components"
+      }
+    ],
+    "name": "MAX_UI_COMPONENT_NAMES",
+    "resource": "requested names in one generated UI catalog lookup",
+    "source": "python",
+    "unit": "components",
+    "value": 4
+  },
+  {
+    "copies": [
+      {
+        "file": "server/orbit_mcp/tools/generated_ui.py",
+        "name": "MAX_UI_COMPONENT_REPLY_BYTES",
+        "unit": "bytes"
+      }
+    ],
+    "name": "MAX_UI_COMPONENT_REPLY_BYTES",
+    "resource": "UTF-8 text returned to the model for one generated UI catalog lookup",
+    "source": "python",
+    "unit": "bytes",
+    "value": 32768
   }
 ]

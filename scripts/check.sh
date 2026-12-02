@@ -332,6 +332,8 @@ run_hub_zone() {
 
 run_ui_zone() {
   local desktop="$ROOT/apps/desktop"
+  check_run ui-generated "interface · generated Kimen contract up to date" --needs env-ui --cwd "$ROOT" -- \
+    node packages/orbit-ui/scripts/generate-chat-ui.mjs --check
   check_run ui-lint "interface · lint" --needs env-ui --cwd "$desktop" -- pnpm run lint
   check_run ui-typecheck "interface · typecheck" --needs env-ui --cwd "$desktop" -- pnpm run typecheck
   check_run ui-test "interface · vitest" --needs env-ui --cwd "$desktop" \

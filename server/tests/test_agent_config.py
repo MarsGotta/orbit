@@ -28,6 +28,7 @@ EVERY_GROUP = {
     "meetings": True,
     "files": True,
     "notes": True,
+    "generated_ui": True,
 }
 
 

@@ -7,6 +7,7 @@ from pydantic import ValidationError
 
 from ..assistant import handover
 from ..errors import HubError
+from ..genui import CAPABILITY_HEADER
 from ..identifiers import canonical_uuid
 from ..log import in_store
 from ..protocol import HUB_PROTOCOL, PairRequest
@@ -88,6 +89,7 @@ def mount(app, store, agents, identity, bounded_body, now, pair_attempts, store_
             session_id,
             before,
             bounded_limit(limit, SESSION_MESSAGES_PAGE_LIMIT, "messages"),
+            request.headers.get(CAPABILITY_HEADER) == "1",
         )
         handed = await in_store(store_executor, handover.origin, store, session_id)
         return {

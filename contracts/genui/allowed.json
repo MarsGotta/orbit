@@ -1,0 +1,50 @@
+{
+  "components": [
+    "caption",
+    "ki-alert",
+    "ki-badge",
+    "ki-button",
+    "ki-card",
+    "ki-chart",
+    "ki-checkbox",
+    "ki-description",
+    "ki-description-list",
+    "ki-input",
+    "ki-list",
+    "ki-list-item",
+    "ki-note",
+    "ki-number-input",
+    "ki-option",
+    "ki-segment",
+    "ki-segmented-control",
+    "ki-select",
+    "ki-stat",
+    "ki-switch",
+    "ki-table",
+    "ki-textarea",
+    "table",
+    "tbody",
+    "td",
+    "th",
+    "thead",
+    "tr"
+  ],
+  "excluded_properties": {
+    "command": "A generated button cannot control a native dialog.",
+    "commandfor": "A generated button cannot target an element outside its surface.",
+    "current": "Navigation belongs to Orbit.",
+    "download": "Downloads belong to Orbit attachments.",
+    "href-field": "A chart cannot turn a data column into navigation.",
+    "rel": "Generated content has no link relationships.",
+    "target": "Generated content cannot open a browsing context."
+  },
+  "exclusions": {
+    "ki-voice-input": "Microphone capture belongs to the Orbit composer.",
+    "ki-file-upload": "Orbit owns attachment selection and transfer.",
+    "animation scenes": "Chat accepts declarative nodes and has no agent-defined animation runtime.",
+    "ki-app-shell": "Orbit owns the application frame.",
+    "page navigation and blocks": "A message is a self-contained surface. Page presets and navigation would change the host's scope.",
+    "external destinations and media": "A generated surface has no authorized URL origins. Links, embeds and fetching assets are excluded.",
+    "all unlisted components": "Only the components above are supported inside an Orbit chat response."
+  }
+}

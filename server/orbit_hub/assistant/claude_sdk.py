@@ -32,6 +32,8 @@ from claude_agent_sdk import (
 )
 from claude_agent_sdk import TextBlock as SdkTextBlock
 
+from ..genui import TURN_ENV
+from ..genui.turn import current_grant
 from .agent_config import instructions_text
 from .backend import (
     ActivityItem,
@@ -120,6 +122,9 @@ class ClaudeProcess(VendorProcess):
                 or name == "CLAUDE_CODE_DESKTOP_SKILLS_PLUGIN_DIR"
             ):
                 variables[name] = ""
+        orbit_mcp = self.backend.mcp_server()
+        if (grant := current_grant.get()) is not None:
+            orbit_mcp["env"][TURN_ENV] = json.dumps(grant.scope, separators=(",", ":"))
         return ClaudeAgentOptions(
             cli_path=self.backend.settings.command[0],
             cwd=self.workspace,
@@ -136,7 +141,7 @@ class ClaudeProcess(VendorProcess):
             # sources, which are empty. No plugin directories are supplied.
             plugins=[],
             settings=json.dumps({"disableClaudeAiConnectors": True}),
-            mcp_servers={"orbit": self.backend.mcp_server()},
+            mcp_servers={"orbit": orbit_mcp},
             system_prompt={
                 "type": "preset",
                 "preset": "claude_code",

@@ -15,6 +15,7 @@ from fastapi import WebSocket
 
 from .attachments import limits as attachment_limits
 from .errors import HubError
+from .genui import CAPABILITY_HEADER
 from .log import report
 from .protocol import HUB_PROTOCOL, emit
 from .ws_frames import DISCONNECTED, MAX_DEVICE_VERSION_LENGTH, Socket
@@ -149,6 +150,7 @@ def ready(services: Services, socket: Socket) -> dict:
             # then deletes nothing and says so (contracts/hub-v1.md).
             "recording_delete": True,
             "chat_observe": True,
+            "chat_ui": True,
             # The latest meeting change (`runtime.recording_changes`), read
             # once this socket already listens: a later change reaches it as
             # a notice. Absent from a 0.17 hub: the Mac reads the list.
@@ -207,11 +209,14 @@ def device_version(ws: WebSocket, device: str) -> str | None:
 
 async def outgoing(socket: Socket, ready: dict) -> None:
     await send_or_evict(socket, ready)
+    chat_ui = socket.ws.headers.get(CAPABILITY_HEADER) == "1"
     while True:
         frame = await socket.queue.get()
         if frame is None:
             await socket.ws.close(code=4408)
             return
+        if frame["event"] == "chat.ui" and not chat_ui:
+            continue
         await send_or_evict(socket, frame)
         if frame["event"] == "revoked":
             await socket.ws.close(code=4403)
