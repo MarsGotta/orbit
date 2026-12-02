@@ -1,11 +1,12 @@
-import type { DistillationList } from "./use-distillations";
+import type { DistillationList } from "../../shared/vault/use-distillations";
 import { PendingLinks } from "./PendingDistillations";
 import { useCopy } from "../../i18n/CopyProvider";
 import type { VaultCatalog } from "../../bridge/generated/VaultCatalog";
 import type { VaultSettings } from "../../bridge/generated/VaultSettings";
 import { ListColumn, useShellSlots } from "../../shell/shell-slots";
 
-import { noteRoute, type VaultRoute } from "./route";
+import { type VaultRoute } from "./route";
+import { noteRoute } from "../../shared/vault/vault-links";
 import styles from "./VaultColumn.module.css";
 import { VaultFolder as Folder } from "./VaultFolder";
 

@@ -7,7 +7,7 @@ import { Button } from "orbit-ui/design/Button";
 import { Switch } from "orbit-ui/design/Switch";
 
 import { NotificationPermission } from "./NativeSettings";
-import { Group, List, Row } from "orbit-ui/features/settings/layout";
+import { Group, List, Row } from "orbit-ui/shared/SettingsLayout";
 import { useRereadOnReturn } from "./permission-reread";
 import styles from "orbit-ui/features/settings/SettingsView.module.css";
 

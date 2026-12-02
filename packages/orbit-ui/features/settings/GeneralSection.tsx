@@ -8,7 +8,7 @@ import { Segmented } from "../../design/Segmented";
 import { Skeleton } from "../../design/Skeleton";
 import { chooseTheme, useThemeChoice, type ThemeChoice } from "../../design/theme";
 
-import { Group, List, SectionHeading } from "./layout";
+import { Group, List, SectionHeading } from "../../shared/SettingsLayout";
 import { LanguageSetting } from "./LanguageSetting";
 import type { SettingsFrameSections } from "./frame-sections";
 import styles from "./SettingsView.module.css";

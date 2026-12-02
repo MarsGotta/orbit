@@ -4,10 +4,10 @@ import type { AiProvider } from "../../bridge/generated/AiProvider";
 import type { AiModel } from "../../bridge/generated/AiModel";
 import { Button } from "../../design/Button";
 
-import { Group, List, Row } from "./layout";
-import { AIProviderEditor } from "./AIProviderEditor";
-import { CapabilityChecks } from "./ApiModels";
-import type { useAISettings } from "./use-ai-settings";
+import { Group, List, Row } from "../../shared/SettingsLayout";
+import { AIProviderEditor } from "../../shared/ai-settings/AIProviderEditor";
+import { CapabilityChecks } from "../../shared/ai-settings/ApiModels";
+import type { useAISettings } from "../../shared/ai-settings/use-ai-settings";
 
 type View = ReturnType<typeof useAISettings>;
 function ModelCorrection({ provider, view }: { provider: AiProvider; view: View }) {

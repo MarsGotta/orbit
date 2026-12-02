@@ -7,7 +7,7 @@ import type { FolderAccess } from "../../bridge/generated/FolderAccess";
 import type { FolderView } from "../../bridge/generated/FolderView";
 import { Button } from "../../design/Button";
 
-import { Group, List, SkeletonRows } from "./layout";
+import { Group, List, SkeletonRows } from "../../shared/SettingsLayout";
 import styles from "./SettingsView.module.css";
 
 type Send = (command: AppCommand) => unknown;

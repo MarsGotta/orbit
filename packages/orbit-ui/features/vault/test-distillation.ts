@@ -1,6 +1,6 @@
 import { vi } from "vitest";
 import type { Distillation } from "../../bridge/generated/Distillation";
-import type { VaultPort } from "./api";
+import type { VaultPort } from "../../shared/vault/vault-request";
 import { fixturePort } from "./test-port";
 export function proposal(): Distillation {
   return {

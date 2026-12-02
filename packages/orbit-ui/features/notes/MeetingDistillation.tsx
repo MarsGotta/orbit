@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { useCopy } from "../../i18n/CopyProvider";
 import { Button } from "../../design/Button";
-import { useDistillations } from "../vault/use-distillations";
-import { useVaultConfiguration } from "../vault/use-vault-read";
-import { countChanges, countNotes, proposalRoute } from "../vault/distillation-format";
-import { noteRoute } from "../vault/route";
-import { message, request, type VaultPort } from "../vault/api";
+import { useDistillations } from "../../shared/vault/use-distillations";
+import { useVaultConfiguration } from "../../shared/vault/use-vault-configuration";
+import { proposalRoute } from "../../shared/vault/vault-links";
+import { countChanges, countNotes } from "../../shared/vault/distillation-counts";
+import { noteRoute } from "../../shared/vault/vault-links";
+import { message, request, type VaultPort } from "../../shared/vault/vault-request";
 import styles from "./MeetingDistillation.module.css";
 export function MeetingDistillation({ port, meetingId }: { port?: VaultPort; meetingId: string }) {
   const copy = useCopy().distillation;

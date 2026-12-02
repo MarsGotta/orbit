@@ -1,5 +1,5 @@
 import { PendingDistillations } from "./PendingDistillations";
-import type { useDistillations } from "./use-distillations";
+import type { useDistillations } from "../../shared/vault/use-distillations";
 import { useCopy } from "../../i18n/CopyProvider";
 import { useState } from "react";
 import type { VaultCatalog } from "../../bridge/generated/VaultCatalog";
@@ -7,8 +7,9 @@ import type { VaultSettings } from "../../bridge/generated/VaultSettings";
 import { Button } from "../../design/Button";
 import { Field } from "../../design/Field";
 
-import { readFilter, type VaultPort } from "./api";
-import { noteRoute } from "./route";
+import { readFilter } from "./api";
+import { type VaultPort } from "../../shared/vault/vault-request";
+import { noteRoute } from "../../shared/vault/vault-links";
 import { ProjectCards, RecentActivity } from "./HomeCards";
 import { localToday, TaskRows, taskTitle } from "./TaskRows";
 import { useVaultRead } from "./use-vault-read";

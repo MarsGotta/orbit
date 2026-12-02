@@ -25,30 +25,6 @@
 .connection summary {
   cursor: pointer;
 }
-.settings {
-  display: grid;
-  gap: 14px;
-  max-width: 560px;
-}
-.selectLabel {
-  display: grid;
-  gap: 6px;
-  font-size: var(--o-font-13);
-}
-.selectLabel select {
-  background: var(--o-raised);
-  color: var(--o-ink);
-  border: 1px solid var(--o-line2);
-  border-radius: 6px;
-  height: 36px;
-  padding: 0 10px;
-  font: inherit;
-}
-.actions {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
 .workspace {
   display: grid;
   grid-template-columns: minmax(190px, 260px) minmax(0, 1fr);

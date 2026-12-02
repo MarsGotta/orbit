@@ -7,10 +7,12 @@ import { currentHubConnection, hasSavedPairing } from "../../bridge/hub-state";
 import { AssistantAvatar } from "../../design/AssistantAvatar";
 
 import type { AppView as AppSnapshot } from "../../state/app-view";
-import type { AgentPort } from "../settings/agents/use-agent-config";
+import type { AgentPort } from "../../shared/agent/agent-port";
 import { AssistantComposer } from "./AssistantComposer";
-import { goTo, parseAssistantRoute, type AssistantRoute } from "./assistant-route";
-import { colorOf, composerBlock } from "./assistants";
+import { goTo, parseAssistantRoute } from "./assistant-route";
+import { type AssistantRoute } from "../../shared/agent/assistant-hash";
+import { composerBlock } from "./assistants";
+import { colorOf } from "../../shared/agent/assistant-profile";
 import { agentFor, agentsOf } from "../../state/agents";
 import { useHandedOverFrom } from "./handover";
 import type { With } from "./thread-extras";

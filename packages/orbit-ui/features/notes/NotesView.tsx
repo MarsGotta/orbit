@@ -1,4 +1,4 @@
-import type { VaultPort } from "../vault/api";
+import type { VaultPort } from "../../shared/vault/vault-request";
 import { useCopy } from "../../i18n/CopyProvider";
 import { useEffect } from "react";
 import type { AppCommand } from "../../bridge/generated";

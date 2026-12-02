@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import type { AgentPort } from "orbit-ui/features/settings/agents/use-agent-config";
+import type { AgentPort } from "orbit-ui/shared/agent/agent-port";
 import { AISettings } from "orbit-ui/features/settings/AISettings";
 import { AIStep } from "../onboarding/OnboardingAIStep";
 

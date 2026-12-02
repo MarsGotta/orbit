@@ -6,11 +6,11 @@ import type { AgentConfig } from "../../../bridge/generated/AgentConfig";
 import type { AgentOutcome } from "../../../bridge/generated/AgentOutcome";
 import type { AppView } from "../../../state/app-view";
 import SettingsView from "../SettingsView";
-import { AgentCards } from "./AgentCards";
+import { AgentCards } from "../../assistant/agents/AgentCards";
 
 // The Markdown editor is tested on its own (PersonalityEditor, MarkdownEditor);
 // here a text box stands in for it so the orders can be typed.
-vi.mock("./PersonalityEditor", () => ({
+vi.mock("../../assistant/agents/PersonalityEditor", () => ({
   default: ({
     label,
     markdown,

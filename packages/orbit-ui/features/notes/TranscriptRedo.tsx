@@ -1,7 +1,7 @@
 import { getCopy, lookupCopy } from "../../i18n";
 import { useCopy } from "../../i18n/CopyProvider";
 import type { TranscriptionModel } from "../../bridge/generated/TranscriptionModel";
-import { TranscriptionModelChoice } from "../settings/TranscriptionModelChoice";
+import { TranscriptionModelChoice } from "./TranscriptionModelChoice";
 import { useEffect, useState } from "react";
 import type { NoteLibrarySnapshot } from "../../bridge/generated/NoteLibrarySnapshot";
 import type { OpenNoteSnapshot } from "../../bridge/generated/OpenNoteSnapshot";

@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { AppCommand } from "../bridge/generated";
 import type { ChatPending } from "../bridge/generated/ChatPending";
 import type { OpenNoteSnapshot } from "../bridge/generated/OpenNoteSnapshot";
-import { PendingCard } from "./assistant/PendingCard";
+import { PendingCard } from "../shared/conversation/PendingCard";
 import { ActionsTab } from "./notes/ActionsTab";
 import { CallPreferenceList } from "./settings/RecordingSection";
 

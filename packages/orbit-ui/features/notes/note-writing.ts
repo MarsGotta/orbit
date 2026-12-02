@@ -3,8 +3,8 @@ import type { OpenNoteSnapshot } from "../../bridge/generated/OpenNoteSnapshot";
 
 import type { AppView } from "../../state/app-view";
 import { agentFor } from "../../state/agents";
-import { insertIntoComposer } from "../assistant/composer-insert";
-import { quoteFragment } from "../assistant/conversation-markdown";
+import { insertIntoComposer } from "../../shared/conversation/composer-insert";
+import { quoteFragment } from "../../shared/markdown/quote-fragment";
 import type { EditorAssistant } from "../editor/MarkdownEditor";
 import { folded, type LinkTarget, type Person } from "../editor/menus";
 import { formatClock, formatDayMonth, groupFor, isUnnamedSpeaker } from "./notes-format";

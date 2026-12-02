@@ -1,11 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ChatMessage } from "../../bridge/generated/ChatMessage";
-import {
-  conversationMarkdown,
-  lastCodeBlock,
-  quoteFragment,
-  retryText,
-} from "./conversation-markdown";
+import { conversationMarkdown, lastCodeBlock, retryText } from "./conversation-markdown";
+import { quoteFragment } from "../../shared/markdown/quote-fragment";
 
 function message(id: string, role: ChatMessage["role"], text: string): ChatMessage {
   return { id, role, text, at_ms: 1, streaming: false, voice: null, receipts: [] };

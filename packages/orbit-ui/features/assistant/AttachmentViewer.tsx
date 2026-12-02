@@ -7,7 +7,7 @@ import { Icon } from "../../design/Icon";
 import { Loading } from "../../design/Spinner";
 import { useModalFocus } from "../../design/use-modal-focus";
 
-import { useAttachmentUrl } from "./AttachmentGallery";
+import { useAttachmentUrl } from "./use-attachment-url";
 import { CopyImage, OpenButtons } from "./ViewerActions";
 import { fileFacts } from "./attachment-format";
 import styles from "./Viewer.module.css";

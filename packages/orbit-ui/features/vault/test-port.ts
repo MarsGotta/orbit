@@ -2,7 +2,7 @@ import { vi } from "vitest";
 import type { VaultNote } from "../../bridge/generated/VaultNote";
 import type { VaultCatalog } from "../../bridge/generated/VaultCatalog";
 import type { VaultTaskPage } from "../../bridge/generated/VaultTaskPage";
-import type { VaultPort } from "./api";
+import type { VaultPort } from "../../shared/vault/vault-request";
 import fixture from "./__fixtures__/reading.json";
 export function fixturePort() {
   return vi.fn<VaultPort>(async (call) => {

@@ -7,11 +7,12 @@ import type { Agent } from "../../bridge/generated/Agent";
 import type { AssistantColor } from "../../design/AssistantAvatar";
 
 import type { AppView as AppSnapshot } from "../../state/app-view";
-import type { AgentPort } from "../settings/agents/use-agent-config";
-import { callAgent } from "./agent-calls";
-import { colorOf, profileProblem } from "./assistants";
+import type { AgentPort } from "../../shared/agent/agent-port";
+import { callAgent } from "../../shared/agent/agent-calls";
+import { profileProblem } from "./assistants";
+import { colorOf } from "../../shared/agent/assistant-profile";
 import { agentsOf } from "../../state/agents";
-import { useSignIn } from "./use-sign-in";
+import { useSignIn } from "../../shared/agent/use-sign-in";
 
 export type Kind = "claude-code" | "codex" | "hermes";
 export const KINDS: readonly Kind[] = ["claude-code", "codex", "hermes"];

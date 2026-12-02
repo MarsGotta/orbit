@@ -1,0 +1,156 @@
+/* A section: its title and what it holds. */
+.heading h2 {
+  margin: 0;
+  font: 600 22px/1.25 var(--o-font-sans);
+  letter-spacing: var(--o-tracking-title);
+}
+
+.heading p {
+  margin: var(--o-space-4) 0 0;
+  color: var(--o-ink2);
+}
+
+.group {
+  margin-top: var(--o-space-24);
+}
+
+.groupLabel {
+  display: flex;
+  align-items: baseline;
+  gap: var(--o-space-8);
+  margin-bottom: var(--o-space-8);
+}
+
+.groupLabel h3 {
+  margin: 0;
+  color: var(--o-ink2);
+  font: 600 13px/1.4 var(--o-font-sans);
+}
+
+.count {
+  color: var(--o-ink3);
+  font: var(--o-text-meta);
+  font-variant-numeric: tabular-nums;
+}
+
+.groupHelp {
+  margin: calc(-1 * var(--o-space-6)) 0 var(--o-space-8);
+  color: var(--o-ink3);
+  font: var(--o-text-meta);
+}
+
+/* A card of rows: no shadow, never one inside another. */
+.card {
+  overflow: hidden;
+  border: 1px solid var(--o-line);
+  border-radius: var(--o-radius-xl);
+  background: var(--o-surface);
+}
+
+.list {
+  composes: card;
+}
+
+.list > * + * {
+  border-top: 1px solid var(--o-line);
+}
+
+.row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--o-space-14);
+  padding: var(--o-space-14) 18px;
+}
+
+.row[data-warn],
+.folder[data-warn] {
+  background: var(--o-warnSoft);
+}
+
+.rowText {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+.rowTitle {
+  font-weight: 500;
+}
+
+.rowHelp {
+  color: var(--o-ink2);
+  font: 400 13px/1.5 var(--o-font-sans);
+}
+
+.rowHelp [data-tone="ok"] {
+  color: var(--o-ok);
+}
+
+.rowHelp [data-tone="warn"] {
+  color: var(--o-warn);
+}
+
+.empty {
+  margin: 0;
+  padding: var(--o-space-12) 18px;
+  color: var(--o-ink2);
+  font: 400 13px/1.5 var(--o-font-sans);
+}
+
+.meta {
+  color: var(--o-ink3);
+  font: var(--o-text-meta);
+}
+
+.folder {
+  display: flex;
+  align-items: center;
+  gap: var(--o-space-14);
+  padding: var(--o-space-12) 18px;
+}
+
+.select {
+  position: relative;
+  display: flex;
+  width: 220px;
+  flex: none;
+  align-items: center;
+  height: var(--o-control-lg);
+  border: 1px solid var(--o-line2);
+  border-radius: var(--o-radius-md);
+  color: var(--o-ink3);
+  transition: border-color var(--o-dur-fast);
+}
+
+.select:focus-within {
+  border-color: var(--o-accText);
+}
+
+.select select {
+  min-width: 0;
+  height: 100%;
+  flex: 1;
+  padding: 0 32px 0 12px;
+  border: 0;
+  appearance: none;
+  background: transparent;
+  color: var(--o-ink);
+  font: var(--o-text-body);
+  cursor: pointer;
+}
+
+.select select:focus-visible {
+  outline: none;
+}
+
+.select select:disabled {
+  color: var(--o-ink3);
+  cursor: not-allowed;
+}
+
+.select > svg {
+  position: absolute;
+  right: 10px;
+  pointer-events: none;
+}

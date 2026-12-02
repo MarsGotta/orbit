@@ -4,7 +4,7 @@ import Markdown, { type Components, type ExtraProps, type Options } from "react-
 import remarkGfm from "remark-gfm";
 import { TextLink } from "../../design/TextLink";
 
-import { safeHref } from "../notes/markdown";
+import { safeHref } from "../../shared/markdown/markdown";
 import { CodeBlock } from "./CodeBlock";
 import { CopyButton } from "./CopyButton";
 import styles from "./ChatMarkdown.module.css";

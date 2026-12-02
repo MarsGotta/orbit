@@ -2,7 +2,8 @@ import { sourceHeading } from "./distillation-presentation";
 import { useCopy } from "../../i18n/CopyProvider";
 import type { Distillation } from "../../bridge/generated/Distillation";
 import type { DistillationReview } from "../../bridge/generated/DistillationReview";
-import { countChanges, countNotes, valueText } from "./distillation-format";
+import { valueText } from "./distillation-format";
+import { countChanges, countNotes } from "../../shared/vault/distillation-counts";
 import styles from "./Distillation.module.css";
 export function DistillationColumn({
   proposal,

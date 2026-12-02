@@ -7,8 +7,8 @@ import { Button } from "../../design/Button";
 import { Icon } from "../../design/Icon";
 
 import type { AppView as AppSnapshot } from "../../state/app-view";
-import type { AgentPort } from "../settings/agents/use-agent-config";
-import { healthOf } from "./assistants";
+import type { AgentPort } from "../../shared/agent/agent-port";
+import { healthOf } from "../../shared/agent/assistant-profile";
 import { turnInFlight } from "./conversation";
 import { AssistantIdentity } from "./AssistantIdentity";
 import { sessionWhen } from "./session-title";

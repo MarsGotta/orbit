@@ -5,7 +5,7 @@ import { useCopy } from "../../i18n/CopyProvider";
 import { Breadcrumbs, TopBarLeading } from "../../shell/shell-slots";
 import { Button } from "../../design/Button";
 import type { Distillation } from "../../bridge/generated/Distillation";
-import { type VaultPort } from "./api";
+import { type VaultPort } from "../../shared/vault/vault-request";
 import { useDistillation } from "./use-distillation";
 import { DistillationColumn } from "./DistillationColumn";
 import { DistillationConflict } from "./DistillationConflict";

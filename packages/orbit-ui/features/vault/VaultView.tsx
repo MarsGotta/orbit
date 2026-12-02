@@ -1,7 +1,7 @@
 import { VaultPageBar } from "./VaultPageBar";
 import { VaultOwner, normalizeOwner } from "./provenance";
 import { DistillationView } from "./DistillationView";
-import { useDistillations } from "./use-distillations";
+import { useDistillations } from "../../shared/vault/use-distillations";
 import { VaultWarnings } from "./VaultWarnings";
 import { useCopy } from "../../i18n/CopyProvider";
 import type { VaultCatalog } from "../../bridge/generated/VaultCatalog";
@@ -11,9 +11,11 @@ import { useState } from "react";
 import { TopBarLeading } from "../../shell/shell-slots";
 import { Button } from "../../design/Button";
 
-import { readFilter, type VaultPort } from "./api";
-import { ConnectionCard } from "./ConnectionCard";
-import { useVaultConfiguration, useVaultRead } from "./use-vault-read";
+import { readFilter } from "./api";
+import { type VaultPort } from "../../shared/vault/vault-request";
+import { ConnectionCard } from "../../shared/vault/ConnectionCard";
+import { useVaultRead } from "./use-vault-read";
+import { useVaultConfiguration } from "../../shared/vault/use-vault-configuration";
 import { useVaultRoute } from "./route";
 import { VaultColumn } from "./VaultColumn";
 import { VaultHome } from "./VaultHome";

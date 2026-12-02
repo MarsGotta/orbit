@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { AppCommand } from "../../bridge/generated";
 import type { ChatPending } from "../../bridge/generated/ChatPending";
-import { PendingCard } from "./PendingCard";
+import { PendingCard } from "../../shared/conversation/PendingCard";
 
 // A command that deletes is approved one at a time: the hub offers only
 // «Permitir una vez» and «No» for it, and the card says why and what it
