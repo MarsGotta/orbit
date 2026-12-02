@@ -1,3 +1,4 @@
+import { Select } from "../../design/Select";
 import { useId } from "react";
 import type { AppCommand } from "../../bridge/generated";
 import { useCopy, useLanguage } from "../../i18n/CopyProvider";
@@ -23,17 +24,19 @@ export function LanguageSetting({ send }: { send: (command: AppCommand) => unkno
         <Row
           title={<label htmlFor={id}>{copy.settings.language}</label>}
           aside={
-            <div className={styles.select}>
-              <select
-                id={id}
-                value={choice}
-                onChange={(event) => choose(event.target.value as LanguageChoice)}
-              >
-                <option value="system">{copy.settings.systemLanguage}</option>
-                <option value="es">{copy.settings.spanish}</option>
-                <option value="en">{copy.settings.english}</option>
-              </select>
-            </div>
+            <Select
+              className={styles.select}
+              id={id}
+              label={copy.settings.language}
+              labelHidden
+              onChange={(value) => choose(value as LanguageChoice)}
+              options={[
+                { value: "system", label: copy.settings.systemLanguage },
+                { value: "es", label: copy.settings.spanish },
+                { value: "en", label: copy.settings.english },
+              ]}
+              value={choice}
+            />
           }
         />
       </List>

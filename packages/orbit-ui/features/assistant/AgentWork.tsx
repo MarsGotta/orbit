@@ -1,14 +1,16 @@
-import { getCopy } from "../../i18n";
-import { useState, type ReactNode } from "react";
+import { KiToolCall } from "@kimen/react/ki-tool-call";
+import "@kimen/tokens/css/ki-tool-call";
+import { useLayoutEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import type { AgentWork } from "../../bridge/generated/AgentWork";
-import type { WorkItem } from "../../bridge/generated/WorkItem";
-import type { WorkStepStatus } from "../../bridge/generated/WorkStepStatus";
-import { Icon } from "../../design/Icon";
-import { Spinner } from "../../design/Spinner";
+import { getCopy } from "../../i18n";
 import { useCopy } from "../../i18n/CopyProvider";
+import "../../design/kimen-theme.css";
 
 import { useNow } from "../../use-now";
+import { AgentWorkDetails, type StepWait } from "./AgentWorkDetails";
 import styles from "./AssistantView.module.css";
+
+export type { StepWait } from "./AgentWorkDetails";
 
 /** «40 s», «1 min 12 s», «2 min»: as the macOS notification writes it. */
 export function durationText(ms: number): string {
@@ -55,90 +57,6 @@ export function workSummary(work: Worked): string {
   return parts.join(" · ");
 }
 
-const isStep = (item: WorkItem) => item.kind === "tool" || item.kind === "subagent";
-const isRunning = (item: WorkItem) => item.phase === "started" || item.phase === "progress";
-
-/** How the turn's wait for the user shows on its running step. */
-export type StepWait = "approval" | "denied" | null;
-
-function StepMark({ item, wait }: { item: WorkItem; wait: StepWait }) {
-  if (item.phase === "completed")
-    return (
-      <span className={styles.stepDone}>
-        <Icon name="check" size={14} />
-      </span>
-    );
-  if (item.phase === "failed" || wait === "denied") return <span className={styles.stepNo}>×</span>;
-  if (wait === "approval") return <span className={styles.stepWaiting} />;
-  return <Spinner size={12} />;
-}
-
-/** Each step with its mark: ✓ done, the running one turning, × failed or refused. */
-function Steps({ items, wait }: { items: WorkItem[]; wait: StepWait }) {
-  const es = useCopy();
-  const steps = items.filter(isStep);
-  if (steps.length === 0) return null;
-  return (
-    <ol aria-label={es.assistant.work.label} className={styles.steps}>
-      {steps.map((item) => {
-        const waits = isRunning(item) ? wait : null;
-        return (
-          <li
-            data-current={waits === "approval" || undefined}
-            data-phase={item.phase}
-            key={item.id}
-          >
-            <span aria-hidden="true" className={styles.stepMark}>
-              <StepMark item={item} wait={waits} />
-            </span>
-            <span>
-              {es.agentActivity.label(item.label_copy, item.label)}
-              {waits === "approval" && ` · ${es.assistant.stepWaits}`}
-              {waits === "denied" && ` · ${es.assistant.stepDenied}`}
-              {item.phase === "failed" && item.cause != null && (
-                <span className={styles.workCause}> · {es.extras.toolFailureText(item.cause)}</span>
-              )}
-            </span>
-          </li>
-        );
-      })}
-    </ol>
-  );
-}
-
-function Plan({ plan }: { plan: WorkItem }) {
-  const catalogue = useCopy();
-  const copy = catalogue.assistant.work;
-  const status: Record<WorkStepStatus, string> = copy.stepStatus;
-  return (
-    <ol
-      aria-label={catalogue.agentActivity.label(plan.label_copy, plan.label)}
-      className={styles.plan}
-    >
-      {plan.steps.map((step, index) => (
-        <li data-status={step.status} key={index}>
-          <span>{step.text}</span>
-          <span className={styles.stepStatus}>{status[step.status]}</span>
-        </li>
-      ))}
-    </ol>
-  );
-}
-
-function Reasoning({ items }: { items: WorkItem[] }) {
-  const copy = useCopy().assistant.work;
-  const said = items.filter((item) => item.kind === "reasoning" && item.label !== "");
-  if (said.length === 0) return null;
-  return (
-    <details className={styles.reasoning}>
-      <summary>{copy.reasoning}</summary>
-      {said.map((item) => (
-        <p key={item.id}>{item.label}</p>
-      ))}
-    </details>
-  );
-}
-
 /** The line above an answer: the agent's name and, after it, its work. */
 export function AnswerHead({ children }: { children?: ReactNode }) {
   const es = useCopy();
@@ -152,6 +70,39 @@ export function AnswerHead({ children }: { children?: ReactNode }) {
         </>
       )}
     </div>
+  );
+}
+
+function WorkDisclosure({ summary, children }: { summary: string; children: ReactNode }) {
+  const host = useRef<ComponentRef<typeof KiToolCall>>(null);
+  const [open, setOpen] = useState(false);
+  useLayoutEffect(() => {
+    const shadow = host.current?.shadowRoot;
+    if (!shadow) return;
+    // Kimen exposes the native details as a part. Its toggle stays in the
+    // shadow root. Mount the turn details only while that disclosure is open.
+    const toggle = (event: Event) => {
+      if (
+        event.target instanceof HTMLDetailsElement &&
+        event.target.matches('[part="disclosure"]')
+      ) {
+        setOpen(event.target.open);
+      }
+    };
+    shadow.addEventListener("toggle", toggle, true);
+    return () => shadow.removeEventListener("toggle", toggle, true);
+  }, []);
+  return (
+    <KiToolCall
+      className={styles.workSummary}
+      doneLabel=""
+      name={summary}
+      outputLabel=""
+      ref={host}
+      status="done"
+    >
+      <div slot="output">{open && children}</div>
+    </KiToolCall>
   );
 }
 
@@ -172,17 +123,14 @@ export function AgentWorkView({
 }) {
   const copy = useCopy().assistant.work;
   const now = useNow(inFlight ? 1_000 : null);
-  const [open, setOpen] = useState(false);
-  const plan = [...work.items].reverse().find((item) => item.kind === "plan");
+  const detail = <AgentWorkDetails items={work.items} wait={wait} />;
   if (inFlight) {
     return (
       <>
         <AnswerHead>
           <span role="status">{copy.working(durationText(now - work.started_at_ms))}</span>
         </AnswerHead>
-        <Steps items={work.items} wait={wait} />
-        {plan && <Plan plan={plan} />}
-        <Reasoning items={work.items} />
+        {detail}
       </>
     );
   }
@@ -191,24 +139,10 @@ export function AgentWorkView({
     return <AnswerHead>{summary === "" ? null : <span>{summary}</span>}</AnswerHead>;
   return (
     <>
-      <AnswerHead>
-        <button
-          aria-expanded={open}
-          className={styles.workToggle}
-          onClick={() => setOpen(!open)}
-          type="button"
-        >
-          {summary === "" ? copy.label : summary}
-          <Icon name="chevron" size={14} />
-        </button>
-      </AnswerHead>
-      {open && (
-        <div className={styles.workDetail}>
-          <Steps items={work.items} wait={wait} />
-          {plan && <Plan plan={plan} />}
-          <Reasoning items={work.items} />
-        </div>
-      )}
+      <AnswerHead />
+      <WorkDisclosure key={work.turn_id} summary={summary === "" ? copy.label : summary}>
+        {detail}
+      </WorkDisclosure>
     </>
   );
 }

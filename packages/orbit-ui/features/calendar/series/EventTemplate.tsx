@@ -1,3 +1,4 @@
+import { Select } from "../../../design/Select";
 import { useCopy } from "../../../i18n/CopyProvider";
 import type { AppCommand } from "../../../bridge/generated";
 import type { NoteLibrarySnapshot } from "../../../bridge/generated/NoteLibrarySnapshot";
@@ -84,29 +85,22 @@ function TemplateSelect({
   const template = useHeldChoice(assigned, send);
   return (
     <>
-      <label className={styles.template}>
-        <span className={styles.label}>{es.library.noteTemplate}</span>
-        <select
-          className={styles.select}
-          onChange={(change) =>
-            template.choose(change.target.value, {
-              command: "note_library",
-              request: {
-                action: "assign",
-                calendar_item_id: calendarItemId,
-                template_id: change.target.value === GENERAL ? null : change.target.value,
-              },
-            })
-          }
-          value={template.shown}
-        >
-          {library.items.map((template) => (
-            <option key={template.id} value={template.id}>
-              {template.name}
-            </option>
-          ))}
-        </select>
-      </label>
+      <Select
+        className={styles.select}
+        label={es.library.noteTemplate}
+        onChange={(value) =>
+          template.choose(value, {
+            command: "note_library",
+            request: {
+              action: "assign",
+              calendar_item_id: calendarItemId,
+              template_id: value === GENERAL ? null : value,
+            },
+          })
+        }
+        options={library.items.map((item) => ({ value: item.id, label: item.name }))}
+        value={template.shown}
+      />
       <p className={styles.help}>{es.library.noteTemplateHint}</p>
     </>
   );

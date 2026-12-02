@@ -1,3 +1,4 @@
+import { Select } from "../../../design/Select";
 import { getCopy } from "../../../i18n";
 import { useCopy } from "../../../i18n/CopyProvider";
 import type { AppView as AppSnapshot } from "../../../state/app-view";
@@ -67,26 +68,24 @@ function CalendarField({ calendars, form, onChange }: Omit<FieldsProps, "draft">
   if (writable.length === 0) return null;
   const current = calendars.find((calendar) => calendar.id === form.calendarId);
   return (
-    <label className={styles.selectField}>
+    <div className={styles.selectField}>
       <span
         aria-hidden="true"
         className={styles.swatch}
         style={toneStyle(calendarTone(current?.color))}
       />
-      <select
-        aria-label={es.calendar.edit.calendar}
+      <Select
         className={styles.select}
-        onChange={(event) => onChange({ ...form, calendarId: event.target.value })}
+        label={es.calendar.edit.calendar}
+        labelHidden
+        onChange={(calendarId) => onChange({ ...form, calendarId })}
+        options={[
+          ...(form.calendarId === null ? [{ value: "", label: es.calendar.edit.calendar }] : []),
+          ...writable.map((calendar) => ({ value: calendar.id, label: calendar.title })),
+        ]}
         value={form.calendarId ?? ""}
-      >
-        {form.calendarId === null && <option value="">{es.calendar.edit.calendar}</option>}
-        {writable.map((calendar) => (
-          <option key={calendar.id} value={calendar.id}>
-            {calendar.title}
-          </option>
-        ))}
-      </select>
-    </label>
+      />
+    </div>
   );
 }
 

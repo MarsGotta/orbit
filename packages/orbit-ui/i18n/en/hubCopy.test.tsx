@@ -6,6 +6,7 @@ import { AIFunctions } from "../../features/settings/AIFunctions";
 import type { ActivityCopy } from "../../bridge/generated/ActivityCopy";
 import type { AgentWork } from "../../bridge/generated/AgentWork";
 import type { PrivacyCopy } from "../../bridge/generated/PrivacyCopy";
+import { shadowWithin } from "../../test-shadow-screen";
 import { CopyProvider } from "../CopyProvider";
 
 afterEach(cleanup);
@@ -29,28 +30,28 @@ const work: AgentWork = {
 it.each([
   ["es", "Mirando Sample"],
   ["en", "Looking at Sample"],
-] as const)("renders coded progress in %s", (language, expected) => {
+] as const)("renders coded progress in %s", async (language, expected) => {
   const view = render(
     <CopyProvider choice={language}>
       <AgentWorkView work={work} inFlight />
     </CopyProvider>,
   );
-  expect(view.getByText(expected)).toBeTruthy();
+  expect(await shadowWithin(view.container).findByText(expected)).toBeTruthy();
 });
-it("rewrites the same live work and saved summary when the language changes", () => {
+it("rewrites the same live work and saved summary when the language changes", async () => {
   const view = render(
     <CopyProvider choice="es">
       <AgentWorkView work={work} inFlight />
     </CopyProvider>,
   );
-  expect(view.getByText("Mirando Sample")).toBeTruthy();
+  expect(await shadowWithin(view.container).findByText("Mirando Sample")).toBeTruthy();
   expect(workSummary(work)).toBe("Usó la pantalla · 1 paso");
   view.rerender(
     <CopyProvider choice="en">
       <AgentWorkView work={work} inFlight />
     </CopyProvider>,
   );
-  expect(view.getByText("Looking at Sample")).toBeTruthy();
+  expect(await shadowWithin(view.container).findByText("Looking at Sample")).toBeTruthy();
   expect(workSummary(work)).toBe("Used the screen · 1 step");
 });
 

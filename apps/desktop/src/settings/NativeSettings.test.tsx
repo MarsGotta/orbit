@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { shadowScreen } from "orbit-ui/test-shadow-screen";
 import { afterEach, expect, it, vi } from "vitest";
 import type { AppView } from "orbit-ui/state/app-view";
 import { LoginItem, NotificationPermission } from "./NativeSettings";
@@ -9,7 +10,7 @@ it("shows approval required without claiming login is enabled, and refreshes on 
   render(
     <LoginItem send={send} settings={{ login_item: "requires_approval" } as AppView["settings"]} />,
   );
-  expect(screen.getByRole("switch").getAttribute("aria-checked")).toBe("false");
+  expect((await shadowScreen.findByRole<HTMLInputElement>("switch")).checked).toBe(false);
   expect(screen.getByText("Requiere aprobación en Ajustes del Sistema.")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Abrir Ajustes del Sistema" }));
   expect(send).toHaveBeenCalledWith({ command: "open_system_privacy", pane: "LoginItems" });
@@ -19,7 +20,7 @@ it("shows approval required without claiming login is enabled, and refreshes on 
 });
 it("shows notification refusal and its native settings remedy, with no Orbit switch", () => {
   const send = vi.fn(async () => true);
-  render(
+  const { container } = render(
     <NotificationPermission
       send={send}
       settings={
@@ -29,7 +30,8 @@ it("shows notification refusal and its native settings remedy, with no Orbit swi
   );
   expect(screen.getByText("Sin permiso")).toBeTruthy();
   expect(screen.getByText(/UNErrorDomain 17/)).toBeTruthy();
-  expect(screen.queryByRole("switch")).toBeNull();
+  expect(container.querySelector("ki-switch")).toBeNull();
+  expect(shadowScreen.queryByRole("switch")).toBeNull();
   fireEvent.click(
     screen.getByRole("button", { name: "Abrir Ajustes del Sistema: Notificaciones" }),
   );

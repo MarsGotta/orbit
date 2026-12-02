@@ -1,3 +1,4 @@
+import { noticeContent } from "../../design/test-overlay-dom";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { AppView } from "../../state/app-view";
@@ -13,7 +14,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-it("the recording failure is shown and closing it discards its message", () => {
+it("the recording failure is shown and closing it discards its message", async () => {
   const dismiss = vi.fn();
   render(
     <MeetingOverlays
@@ -26,7 +27,7 @@ it("the recording failure is shown and closing it discards its message", () => {
       snapshot={snapshot("idle")}
     />,
   );
-  expect(screen.getByRole("alert").textContent).toContain("No hay permiso de micrófono.");
+  expect((await noticeContent("alert")).textContent).toContain("No hay permiso de micrófono.");
   expect(dismiss).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Cerrar aviso" }));
   expect(dismiss).toHaveBeenCalledOnce();

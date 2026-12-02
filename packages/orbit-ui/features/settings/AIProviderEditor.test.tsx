@@ -1,4 +1,6 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { shadowScreen } from "../../test-shadow-screen";
+import { chooseOption, selectOptions, selectValue } from "../../design/Select.test-utils";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import type { AgentCall } from "../../bridge/generated/AgentCall";
 import type { AgentRefusal } from "../../bridge/generated/AgentRefusal";
@@ -90,10 +92,12 @@ async function openNewProvider(agent: AgentPort) {
   fireEvent.click(screen.getByRole("button", { name: "Añadir un proveedor" }));
 }
 
-function chooseType(value: string) {
-  const kind = screen.getByRole<HTMLSelectElement>("combobox", { name: "Tipo de proveedor" });
-  fireEvent.change(kind, { target: { value } });
-  expect(kind.value).toBe(value);
+async function chooseType(value: string, label: string) {
+  const kind = await shadowScreen.findByRole<HTMLButtonElement>("combobox", {
+    name: "Tipo de proveedor",
+  });
+  await chooseOption(kind, label);
+  expect(selectValue(kind)).toBe(value);
 }
 
 function type(label: string, value: string) {
@@ -142,15 +146,13 @@ it.each([
     );
     await screen.findByText(PRIVACY);
     fireEvent.click(screen.getByRole("button", { name: c.add }));
-    const kind = screen.getByRole<HTMLSelectElement>("combobox", { name: c.providerType });
-    expect(
-      within(kind)
-        .getAllByRole("option")
-        .map((option) => option.textContent),
-    ).toEqual(c.options);
-    expect(kind.value).toBe("local");
+    const kind = await shadowScreen.findByRole<HTMLButtonElement>("combobox", {
+      name: c.providerType,
+    });
+    expect((await selectOptions(kind)).map((option) => option.textContent)).toEqual(c.options);
+    expect(selectValue(kind)).toBe("local");
     expect(screen.queryByLabelText(c.model)).toBeNull();
-    fireEvent.change(kind, { target: { value: "api" } });
+    await chooseOption(kind, c.options[2]);
     expect(screen.getAllByLabelText(c.model)).toHaveLength(1);
     expect(screen.getAllByRole("checkbox")).toHaveLength(5);
     for (const name of c.capabilities)
@@ -165,7 +167,7 @@ it.each([
 it("saves an API with its URL, its key and the models the person names, each with what it does", async () => {
   const agent = port();
   await openNewProvider(agent);
-  chooseType("api");
+  await chooseType("api", "API compatible con OpenAI");
   type("Nombre del proveedor", "Pinar");
   type("URL base", "https://api.example.test/v1");
   type("Clave (opcional)", "invented-api-key");
@@ -193,7 +195,7 @@ it("saves an API with its URL, its key and the models the person names, each wit
 it("saves an API only with a name, a URL and a named model, and sends no blank model", async () => {
   const agent = port();
   await openNewProvider(agent);
-  chooseType("api");
+  await chooseType("api", "API compatible con OpenAI");
   expect(saveButton().disabled).toBe(true);
   type("Nombre del proveedor", "Pinar");
   type("URL base", "https://api.example.test/v1");
@@ -216,8 +218,10 @@ it("edits an API with its models and what each does, and saves them again keepin
   const agent = port([pinar]);
   render(<AISettings agent={agent} />);
   fireEvent.click(await screen.findByRole("button", { name: "Editar Pinar" }));
-  const kind = screen.getByRole<HTMLSelectElement>("combobox", { name: "Tipo de proveedor" });
-  expect(kind.value).toBe("api");
+  const kind = await shadowScreen.findByRole<HTMLButtonElement>("combobox", {
+    name: "Tipo de proveedor",
+  });
+  expect(selectValue(kind)).toBe("api");
   expect(kind.disabled).toBe(true);
   expect(screen.getByLabelText<HTMLInputElement>("Nombre del proveedor").value).toBe("Pinar");
   expect(screen.getByLabelText<HTMLInputElement>("URL base").value).toBe(
@@ -262,7 +266,7 @@ it("says at the form how many named models the API does not list", async () => {
     numbers: { count: 1, named: 2, catalogue: 34 },
   });
   await openNewProvider(agent);
-  chooseType("api");
+  await chooseType("api", "API compatible con OpenAI");
   type("Nombre del proveedor", "Pinar");
   type("URL base", "https://api.example.test/v1");
   type("Clave (opcional)", "synthetic-api-key");
@@ -334,7 +338,7 @@ it("local AI still sends its name, URL and key, and no models", async () => {
 it("OpenRouter still sends its own name and URL with the key, and no models", async () => {
   const agent = port();
   await openNewProvider(agent);
-  chooseType("openrouter");
+  await chooseType("openrouter", "OpenRouter");
   expect(screen.queryByLabelText("Nombre del proveedor")).toBeNull();
   expect(screen.queryByLabelText("URL base")).toBeNull();
   expect(screen.queryByLabelText("Modelo")).toBeNull();
@@ -354,9 +358,9 @@ it("OpenRouter still sends its own name and URL with the key, and no models", as
 it("sends no models for local AI after the person tried the API type first", async () => {
   const agent = port();
   await openNewProvider(agent);
-  chooseType("api");
+  await chooseType("api", "API compatible con OpenAI");
   nameModel(0, "pinar-pluma", ["Texto"]);
-  chooseType("local");
+  await chooseType("local", "IA en local");
   expect(screen.queryByLabelText("Modelo")).toBeNull();
   type("Nombre del proveedor", "Cedro");
   type("URL base", "http://127.0.0.1:8080/v1");

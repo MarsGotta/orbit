@@ -1,4 +1,8 @@
-import { moveWithArrows } from "./roving";
+import { KiSegment } from "@kimen/react/ki-segment";
+import { KiSegmentedControl } from "@kimen/react/ki-segmented-control";
+import "@kimen/tokens/css/ki-segment";
+import "@kimen/tokens/css/ki-segmented-control";
+import "./kimen-theme.css";
 import styles from "./Segmented.module.css";
 
 export interface SegmentedProps<T extends string> {
@@ -15,23 +19,32 @@ export function Segmented<T extends string>({
   value,
   onChange,
 }: SegmentedProps<T>) {
-  const values = options.map((option) => option.value);
   return (
-    <div aria-label={label} className={styles.segmented} role="radiogroup">
+    <KiSegmentedControl
+      className={styles.segmented}
+      label={label}
+      onKiChange={(event) => {
+        const option = options.find((item) => item.value === event.detail.value);
+        // Keep the controlled choice if the caller declines the change.
+        event.target.value = value;
+        if (option) onChange(option.value);
+      }}
+      value={value}
+    >
       {options.map((option) => (
-        <button
-          aria-checked={option.value === value}
-          className={styles.option}
+        <KiSegment
           key={option.value}
-          onClick={() => onChange(option.value)}
-          onKeyDown={(event) => moveWithArrows(event, values, value, onChange)}
-          role="radio"
-          tabIndex={option.value === value ? 0 : -1}
-          type="button"
+          onClickCapture={(event) => {
+            if (option.value !== value) return;
+            // Clicking the current view also saves it as the calendar preference.
+            event.preventDefault();
+            onChange(option.value);
+          }}
+          value={option.value}
         >
           {option.label}
-        </button>
+        </KiSegment>
       ))}
-    </div>
+    </KiSegmentedControl>
   );
 }

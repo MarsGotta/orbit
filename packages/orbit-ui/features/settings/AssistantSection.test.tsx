@@ -1,3 +1,5 @@
+import { shadowScreen, shadowWithin } from "../../test-shadow-screen";
+import { chooseOption, selectOptions, selectValue } from "../../design/Select.test-utils";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Agent } from "../../bridge/generated/Agent";
@@ -131,14 +133,14 @@ describe("Ajustes › Asistentes", () => {
         "Responde en el panel flotante, en «Preguntar» de las notas y cuando dices «Oye…» sin nombre. A los demás les llamas por su nombre.",
       ),
     ).toBeTruthy();
-    const select = within(primary).getByRole<HTMLSelectElement>("combobox", { name: "Principal" });
-    expect(select.value).toBe("deimos");
-    expect(Array.from(select.options).map((option) => option.textContent)).toEqual([
+    const select = await shadowWithin(primary).findByRole("combobox", { name: "Principal" });
+    expect(selectValue(select)).toBe("deimos");
+    expect((await selectOptions(select)).map((option) => option.textContent)).toEqual([
       "Deimos",
       "Phobos",
       "Ares",
     ]);
-    fireEvent.change(select, { target: { value: "codex-1" } });
+    await chooseOption(select, "Phobos");
     await act(async () => undefined);
     expect(calls).toEqual([
       {
@@ -155,13 +157,13 @@ describe("Ajustes › Asistentes", () => {
   it("a primary the hub refuses says why and the selector stays as it was", async () => {
     const { port } = hub({ outcome: "failed", refusal: { code: "not_paired" } });
     show(snapshot(), port);
-    const select = screen.getByRole<HTMLSelectElement>("combobox", { name: "Principal" });
-    fireEvent.change(select, { target: { value: "codex-1" } });
+    const select = await shadowScreen.findByRole("combobox", { name: "Principal" });
+    await chooseOption(select, "Phobos");
     await act(async () => undefined);
     expect(screen.getByRole("alert").textContent).toBe(
       "Este Mac no está emparejado con el hub. Emparéjalo en Ajustes.",
     );
-    expect(select.value).toBe("deimos");
+    expect(selectValue(select)).toBe("deimos");
   });
 
   it("the folders and action history are shared by all assistants", () => {
@@ -185,7 +187,7 @@ describe("Ajustes › Asistentes", () => {
     expect(
       screen.getByText("Todavía no se conocen los agentes del hub: aparecen al conectar con él."),
     ).toBeTruthy();
-    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(shadowScreen.queryByRole("combobox")).toBeNull();
   });
 });
 

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { AttentionRow } from "orbit-ui/design/AttentionRow";
 import { Button } from "orbit-ui/design/Button";
 import { CalendarEvent, type CalendarEventProps } from "orbit-ui/design/CalendarEvent";
@@ -149,25 +150,32 @@ function SheetToasts() {
 }
 
 function SheetDialog() {
+  const [open, setOpen] = useState(false);
+  const closeDialog = () => setOpen(false);
   return (
-    <div className={styles.frame} style={{ height: 380, minWidth: 0, flex: 1 }}>
-      <Dialog
-        footer={
-          <>
-            <Button size={36} variant="ghost">
-              Cancelar
-            </Button>
-            <Button size={36} variant="accent">
-              Guardar
-            </Button>
-          </>
-        }
-        onClose={close}
-        subtitle="Solo cambia esta nota."
-        title="Cambiar el título"
-      >
-        <Field defaultValue="Revisión del diseño de reservas" label="Título" />
-      </Dialog>
+    <div className={styles.frame} style={{ height: 380, minWidth: 0, flex: 1, padding: 16 }}>
+      <Button onClick={() => setOpen(true)} size={36}>
+        Abrir diálogo
+      </Button>
+      {open && (
+        <Dialog
+          footer={
+            <>
+              <Button onClick={closeDialog} size={36} variant="ghost">
+                Cancelar
+              </Button>
+              <Button onClick={closeDialog} size={36} variant="accent">
+                Guardar
+              </Button>
+            </>
+          }
+          onClose={closeDialog}
+          subtitle="Solo cambia esta nota."
+          title="Cambiar el título"
+        >
+          <Field defaultValue="Revisión del diseño de reservas" label="Título" />
+        </Dialog>
+      )}
     </div>
   );
 }

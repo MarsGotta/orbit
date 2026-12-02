@@ -37,11 +37,13 @@ interface AnswerProps {
 /** The selected text inside `root`, if the selection lies wholly in it. */
 function fragmentIn(root: HTMLElement | null): string | null {
   const selection = window.getSelection();
-  if (root === null || selection === null || selection.isCollapsed) return null;
-  const range = selection.getRangeAt(0);
-  if (!root.contains(range.commonAncestorContainer)) return null;
+  if (root === null || selection === null) return null;
+  // WebKit can report a collapsed, retargeted range for a selection inside
+  // a code block's shadow root even while it exposes the selected text.
   const text = selection.toString().trim();
-  return text === "" ? null : text;
+  if (text === "" || selection.rangeCount === 0) return null;
+  const range = selection.getRangeAt(0);
+  return root.contains(range.commonAncestorContainer) ? text : null;
 }
 
 /** «Responder a esto» shows while part of the answer is selected. */

@@ -1,4 +1,5 @@
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
+import { shadowWithin } from "../../test-shadow-screen";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Agent } from "../../bridge/generated/Agent";
@@ -97,7 +98,7 @@ describe("«Añadir un asistente»", () => {
     expect(
       within(dialog()).getByText("Así le llamarás en Orbit y en las reuniones («Oye Eris, …»)."),
     ).toBeTruthy();
-    await userEvent.click(within(dialog()).getByRole("switch", { name: "Pantalla" }));
+    await userEvent.click(await shadowWithin(dialog()).findByRole("switch", { name: "Pantalla" }));
     await userEvent.click(within(dialog()).getByRole("button", { name: "Crear asistente" }));
     expect(calls).toContainEqual({
       call: "profile",

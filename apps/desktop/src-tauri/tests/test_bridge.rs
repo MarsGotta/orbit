@@ -285,3 +285,53 @@ async fn guarded_targets_and_read_queries_cross_the_socket() -> anyhow::Result<(
     );
     Ok(())
 }
+
+fn shadow_control_round_trip(kind: &str) -> anyhow::Result<()> {
+    let output = std::process::Command::new("node")
+        .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/.."))
+        .args([
+            "--input-type=module",
+            "--eval",
+            include_str!("../src/test_bridge/control-fixture.mjs"),
+            "--",
+            include_str!("../src/test_bridge/dom.js"),
+            kind,
+        ])
+        .output()?;
+    assert!(
+        output.status.success(),
+        "{kind}: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    Ok(())
+}
+
+#[test]
+fn dom_bridge_reads_and_presses_a_slotted_button() -> anyhow::Result<()> {
+    shadow_control_round_trip("button")
+}
+
+#[test]
+fn dom_bridge_reads_and_presses_a_named_icon_button() -> anyhow::Result<()> {
+    shadow_control_round_trip("icon_button")
+}
+
+#[test]
+fn dom_bridge_reads_and_presses_a_slotted_checkbox() -> anyhow::Result<()> {
+    shadow_control_round_trip("checkbox")
+}
+
+#[test]
+fn dom_bridge_reads_and_presses_a_named_switch() -> anyhow::Result<()> {
+    shadow_control_round_trip("switch")
+}
+
+#[test]
+fn dom_bridge_reads_and_presses_a_slotted_radio() -> anyhow::Result<()> {
+    shadow_control_round_trip("radio")
+}
+
+#[test]
+fn dom_bridge_reads_and_changes_a_shadow_select() -> anyhow::Result<()> {
+    shadow_control_round_trip("select")
+}

@@ -1,8 +1,7 @@
+import { Select } from "../../design/Select";
 import { useCopy } from "../../i18n/CopyProvider";
-import type { ReactNode } from "react";
 import type { NoteLibrarySnapshot } from "../../bridge/generated/NoteLibrarySnapshot";
 import type { OpenNoteSnapshot } from "../../bridge/generated/OpenNoteSnapshot";
-import { Icon } from "../../design/Icon";
 import { MultiSelect } from "../../design/MultiSelect";
 import { Switch } from "../../design/Switch";
 
@@ -15,42 +14,16 @@ import styles from "./Note.module.css";
 // The fields of «Cómo escribe Orbit esta nota»: template, meeting
 // language, word dictionaries and «Usar lo mismo en toda la serie».
 
-function Select({
-  label,
-  value,
-  onChange,
-  disabled,
-  children,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  disabled?: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <label className={styles.menuField}>
-      <span>{label}</span>
-      <span className={styles.select}>
-        <select
-          disabled={disabled}
-          onChange={(event) => onChange(event.target.value)}
-          value={value}
-        >
-          {children}
-        </select>
-        <Icon name="chevron" size={14} />
-      </span>
-    </label>
-  );
-}
-
 type FieldProps = {
   draft: Choice;
   library?: NoteLibrarySnapshot | null;
   note: OpenNoteSnapshot;
   set: (change: Partial<Choice>) => void;
 };
+
+function focusTemplate(trigger: HTMLElement | null) {
+  trigger?.focus();
+}
 
 function TemplateField({ draft, library, note, set }: FieldProps) {
   const es = useCopy();
@@ -62,17 +35,15 @@ function TemplateField({ draft, library, note, set }: FieldProps) {
         disabled={templates.length === 0}
         label={es.noteScreen.template}
         onChange={(template) => set({ template })}
+        options={[
+          ...(known
+            ? []
+            : [{ value: draft.template, label: templateName(library, draft.template, note) }]),
+          ...templates.map((item) => ({ value: item.id, label: item.name })),
+        ]}
+        ref={focusTemplate}
         value={draft.template}
-      >
-        {!known && (
-          <option value={draft.template}>{templateName(library, draft.template, note)}</option>
-        )}
-        {templates.map((item) => (
-          <option key={item.id} value={item.id}>
-            {item.name}
-          </option>
-        ))}
-      </Select>
+      />
       {templates.length === 0 && (
         <p className={styles.menuHelp} role="status">
           {library?.templates.state === "failed" || library?.read === "failed"
@@ -93,14 +64,9 @@ function LanguageField({ draft, set }: FieldProps) {
     <Select
       label={es.noteScreen.language}
       onChange={(value) => set({ language: value })}
+      options={languages.map((code) => ({ value: code, label: languageName(code) }))}
       value={language}
-    >
-      {languages.map((code) => (
-        <option key={code} value={code}>
-          {languageName(code)}
-        </option>
-      ))}
-    </Select>
+    />
   );
 }
 

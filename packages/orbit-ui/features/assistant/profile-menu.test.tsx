@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { shadowWithin } from "../../test-shadow-screen";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { assistantSnapshot, DEIMOS, NOW, PHOBOS, renderAssistant } from "./test-assistants";
@@ -90,7 +91,9 @@ describe("the pencil", () => {
     await userEvent.clear(name);
     await userEvent.type(name, "Eris");
     await userEvent.click(within(menu).getByRole("radio", { name: "Ámbar" }));
-    await userEvent.click(within(menu).getByRole("switch", { name: /Asistente principal/ }));
+    await userEvent.click(
+      await shadowWithin(menu).findByRole("switch", { name: /Asistente principal/ }),
+    );
     expect(
       within(menu).getByText(
         "Responderá a «Oye…» sin nombre y en el panel flotante, en lugar de Deimos.",
@@ -139,9 +142,11 @@ describe("the pencil", () => {
         "Esto solo cambia cómo lo ves en Orbit. Su personalidad y lo que puede usar los gestiona tu hub.",
       ),
     ).toBeTruthy();
-    const primary = within(menu).getByRole("switch", { name: /Asistente principal/ });
-    expect(primary.getAttribute("aria-checked")).toBe("true");
-    expect((primary as HTMLButtonElement).disabled).toBe(true);
+    const primary = await shadowWithin(menu).findByRole<HTMLInputElement>("switch", {
+      name: /Asistente principal/,
+    });
+    expect(primary.checked).toBe(true);
+    expect(primary.disabled).toBe(true);
   });
 
   it("leads to the gear from «Más ajustes»", async () => {

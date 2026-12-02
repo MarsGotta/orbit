@@ -1,3 +1,5 @@
+import { noticeContent } from "../../../design/test-overlay-dom";
+import { shadowScreen } from "../../../test-shadow-screen";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { WriteOutcome } from "../../../bridge/generated/WriteOutcome";
@@ -36,36 +38,38 @@ function shown(writes: WriteOutcome[], calendarOpen: boolean, onOpen = vi.fn()) 
 }
 
 describe("a calendar write's outcome with its view closed", () => {
-  it("a refused write is said, and the calendar is one click away", () => {
+  it("a refused write is said, and the calendar is one click away", async () => {
     const { rerender, onOpen } = shown([], false);
     rerender([refused], false);
-    const alert = screen.getByRole("alert");
+    const alert = await noticeContent("alert");
     expect(alert.textContent).toContain("El calendario no aplicó el cambio");
     fireEvent.click(screen.getByRole("button", { name: "Abrir el calendario" }));
     expect(onOpen).toHaveBeenCalledTimes(1);
   });
 
-  it("an outcome nobody knows is said as unknown", () => {
+  it("an outcome nobody knows is said as unknown", async () => {
     const { rerender } = shown([], false);
     rerender([{ request_id: "escritura-2", operation: "create", stage: "outcome_unknown" }], false);
-    expect(screen.getByRole("alert").textContent).toContain("No se sabe si el cambio se guardó");
+    expect((await noticeContent("alert")).textContent).toContain(
+      "No se sabe si el cambio se guardó",
+    );
   });
 
   it("the open calendar says it itself: nothing is repeated here, then or later", () => {
     const { rerender } = shown([], true);
     rerender([refused], true);
-    expect(screen.queryByRole("alert")).toBeNull();
+    expect(shadowScreen.queryByRole("alert")).toBeNull();
     rerender([refused], false);
-    expect(screen.queryByRole("alert")).toBeNull();
+    expect(shadowScreen.queryByRole("alert")).toBeNull();
   });
 
   it("a saved write says nothing, and a refusal is said once", () => {
     const { rerender } = shown([], false);
     rerender([{ request_id: "escritura-3", operation: "update", stage: "saved" }], false);
-    expect(screen.queryByRole("alert")).toBeNull();
+    expect(shadowScreen.queryByRole("alert")).toBeNull();
     rerender([refused], false);
     fireEvent.click(screen.getByRole("button", { name: "Cerrar aviso" }));
     rerender([refused], false);
-    expect(screen.queryByRole("alert")).toBeNull();
+    expect(shadowScreen.queryByRole("alert")).toBeNull();
   });
 });

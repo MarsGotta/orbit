@@ -298,33 +298,22 @@
   font-weight: 600;
 }
 
-.workToggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 0;
-  border: 0;
+.workSummary {
+  margin-bottom: 10px;
+}
+
+.workSummary::part(status) {
+  display: none;
+}
+
+.workSummary::part(payload) {
   background: transparent;
-  color: var(--o-ink3);
-  font: var(--o-text-meta);
-  cursor: pointer;
+  color: inherit;
 }
 
-.workToggle svg {
-  transform: rotate(-90deg);
-  transition: transform var(--o-dur-fast);
-}
-
-.workToggle[aria-expanded="true"] svg {
-  transform: none;
-}
-
-.workToggle:hover {
-  color: var(--o-ink2);
-}
-
-.workDetail {
-  margin: 0 0 10px;
+.workSummary::part(name),
+.steps ki-tool-call::part(name) {
+  font: inherit;
 }
 
 .steps {
@@ -334,75 +323,22 @@
   margin: 8px 0 0;
   padding: 0;
   list-style: none;
-  font-size: 13px;
 }
 
-.steps li {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--o-ink2);
-}
-
-.steps li[data-current] {
-  color: var(--o-ink);
-  font-weight: 500;
-}
-
-.stepMark {
-  width: 14px;
-  flex: none;
-  display: grid;
-  place-items: center;
-}
-
-.stepDone {
-  display: flex;
-  color: var(--o-ok);
-}
-
-.stepNo {
-  color: var(--o-ink3);
-}
-
-.stepWaiting {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--o-accText);
-}
-
-.workCause {
-  color: var(--o-recText);
-}
-
-.plan {
-  margin: 8px 0 0;
-  padding-left: 20px;
-  color: var(--o-ink2);
-  font-size: 13px;
-}
-
-.plan li[data-status="completed"] > span:first-child,
-.plan li[data-status="cancelled"] > span:first-child {
-  color: var(--o-ink3);
-  text-decoration: line-through;
-}
-
-.stepStatus {
-  margin-left: 8px;
-  color: var(--o-ink3);
-  font: var(--o-text-meta);
-}
-
+.plan,
 .reasoning {
   margin-top: 8px;
-  color: var(--o-ink3);
-  font: var(--o-text-meta);
 }
 
-.reasoning summary {
-  cursor: pointer;
+.plan ki-plan-step::part(status) {
+  position: static;
+  inline-size: auto;
+  block-size: auto;
+  overflow: visible;
+  clip-path: none;
+  margin-inline-end: 8px;
+  color: var(--o-ink3);
+  font: var(--o-text-meta);
 }
 
 .reasoning p {

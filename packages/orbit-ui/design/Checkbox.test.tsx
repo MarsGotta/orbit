@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { shadowScreen } from "../test-shadow-screen";
 import { afterEach, expect, it, vi } from "vitest";
 import { Checkbox } from "./Checkbox";
 
@@ -7,37 +8,39 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-it("shows the new state at once with «Guardando…» and never turns back by itself", () => {
-  vi.useFakeTimers();
+it("shows the new state at once with «Guardando…» and never turns back by itself", async () => {
   const onCheckedChange = vi.fn();
   render(
     <Checkbox checked={false} onCheckedChange={onCheckedChange}>
       Enviar el resumen a Sara
     </Checkbox>,
   );
-  const box = screen.getByRole("checkbox", { name: "Enviar el resumen a Sara" });
+  const box = await shadowScreen.findByRole<HTMLInputElement>("checkbox", {
+    name: "Enviar el resumen a Sara",
+  });
+  vi.useFakeTimers();
   fireEvent.click(box);
   expect(onCheckedChange).toHaveBeenCalledWith(true);
-  expect(box.getAttribute("aria-checked")).toBe("true");
+  expect(box.checked).toBe(true);
   expect(screen.getByText("Guardando…")).toBeTruthy();
   act(() => vi.advanceTimersByTime(60_000));
-  expect(box.getAttribute("aria-checked")).toBe("true");
+  expect(box.checked).toBe(true);
   expect(screen.getByText("Guardando…")).toBeTruthy();
 });
 
-it("stops saying «Guardando…» when the hub confirms", () => {
+it("stops saying «Guardando…» when the hub confirms", async () => {
   const view = render(
     <Checkbox checked={false} onCheckedChange={() => undefined}>
       Enviar el resumen a Sara
     </Checkbox>,
   );
-  fireEvent.click(screen.getByRole("checkbox"));
+  fireEvent.click(await shadowScreen.findByRole("checkbox"));
   view.rerender(
     <Checkbox checked onCheckedChange={() => undefined}>
       Enviar el resumen a Sara
     </Checkbox>,
   );
-  expect(screen.getByRole("checkbox").getAttribute("aria-checked")).toBe("true");
+  expect(shadowScreen.getByRole<HTMLInputElement>("checkbox").checked).toBe(true);
   expect(screen.queryByText("Guardando…")).toBeNull();
 });
 
@@ -49,8 +52,8 @@ it("goes back to what the hub has when the change is refused", async () => {
       Enviar el resumen a Sara
     </Checkbox>,
   );
-  fireEvent.click(screen.getByRole("checkbox"));
+  fireEvent.click(await shadowScreen.findByRole("checkbox"));
   await act(async () => refuse(new Error("rechazado")));
-  expect(screen.getByRole("checkbox").getAttribute("aria-checked")).toBe("false");
+  expect(shadowScreen.getByRole<HTMLInputElement>("checkbox").checked).toBe(false);
   expect(screen.queryByText("Guardando…")).toBeNull();
 });

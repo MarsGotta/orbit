@@ -1,4 +1,7 @@
+import { overlayContent } from "../../design/test-overlay-dom";
+import { chooseOption, selectOptions, selectValue } from "../../design/Select.test-utils";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { shadowScreen, shadowWithin } from "../../test-shadow-screen";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { NoteLibrarySnapshot } from "../../bridge/generated/NoteLibrarySnapshot";
 import type { OpenNoteSnapshot } from "../../bridge/generated/OpenNoteSnapshot";
@@ -147,7 +150,7 @@ describe("renaming the meeting", () => {
 
 function menu() {
   fireEvent.click(screen.getByRole("button", { name: /^Plantilla: Revisión · Español/ }));
-  return screen.getByRole("dialog", { name: "Cómo escribe Orbit esta nota" });
+  return overlayContent("Cómo escribe Orbit esta nota");
 }
 
 /** Ticks a dictionary in the menu's multi-select. */
@@ -157,10 +160,8 @@ function tick(dialog: HTMLElement, name: string) {
   fireEvent.click(within(dialog).getByRole("checkbox", { name: new RegExp(`^${name}`) }));
 }
 
-function choose(dialog: HTMLElement, label: string, value: string) {
-  fireEvent.change(within(dialog).getByRole("combobox", { name: label }), {
-    target: { value },
-  });
+async function choose(dialog: HTMLElement, label: string, option: string) {
+  await chooseOption(await shadowWithin(dialog).findByRole("combobox", { name: label }), option);
 }
 
 describe("how Orbit writes the note", () => {
@@ -183,17 +184,17 @@ describe("how Orbit writes the note", () => {
     expect(screen.getByRole("button", { name: "Plantilla: Revisión · Español" })).toBeTruthy();
   });
 
-  it("offers the template, the meeting's language, its dictionaries and one switch for the series", () => {
+  it("offers the template, the meeting's language, its dictionaries and one switch for the series", async () => {
     header(written());
-    const dialog = menu();
-    expect(
-      (within(dialog).getByRole("combobox", { name: "Plantilla" }) as HTMLSelectElement).value,
-    ).toBe("review");
-    const language = within(dialog).getByRole("combobox", {
+    const dialog = await menu();
+    const template = await shadowWithin(dialog).findByRole("combobox", { name: "Plantilla" });
+    expect(selectValue(template)).toBe("review");
+    expect((template.getRootNode() as ShadowRoot).activeElement).toBe(template);
+    const language = await shadowWithin(dialog).findByRole("combobox", {
       name: "Idioma de la reunión",
-    }) as HTMLSelectElement;
-    expect(language.value).toBe("es");
-    expect(Array.from(language.options).map((option) => option.textContent)).toEqual([
+    });
+    expect(selectValue(language)).toBe("es");
+    expect((await selectOptions(language)).map((option) => option.textContent)).toEqual([
       "Español",
       "English",
       "Català",
@@ -214,15 +215,17 @@ describe("how Orbit writes the note", () => {
       ["Bibliotecaesta reuniónComité y Obras · 0 palabras", "true"],
       ["OtroNinguna serie · 0 palabras", "false"],
     ]);
-    const series = within(dialog).getByRole("switch", { name: "Usar lo mismo en toda la serie" });
-    expect(series.getAttribute("aria-checked")).toBe("true");
+    const series = await shadowWithin(dialog).findByRole<HTMLInputElement>("switch", {
+      name: "Usar lo mismo en toda la serie",
+    });
+    expect(series.checked).toBe(true);
     expect(within(dialog).queryByRole("button", { name: "Reescribir la nota" })).toBeNull();
   });
 
-  it("does not write the note again on a mere change of template", () => {
+  it("does not write the note again on a mere change of template", async () => {
     const { send } = header(written());
-    const dialog = menu();
-    choose(dialog, "Plantilla", "interview");
+    const dialog = await menu();
+    await choose(dialog, "Plantilla", "Entrevista");
     expect(send).not.toHaveBeenCalled();
     expect(
       within(dialog).getByText(
@@ -243,16 +246,16 @@ describe("how Orbit writes the note", () => {
       },
       { command: "note_regenerate", recording_id: "meeting-title", template_id: "interview" },
     ]);
-    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(shadowScreen.queryByRole("dialog")).toBeNull();
     expect(screen.getByRole("status").textContent).toBe(
       "Reescribiendo la nota con «Entrevista». Tu versión anterior queda guardada.",
     );
   });
 
-  it("transcribes the meeting in another language only when asked to write it again", () => {
+  it("transcribes the meeting in another language only when asked to write it again", async () => {
     const { send } = header(written());
-    const dialog = menu();
-    choose(dialog, "Idioma de la reunión", "en");
+    const dialog = await menu();
+    await choose(dialog, "Idioma de la reunión", "English");
     expect(send).not.toHaveBeenCalled();
     expect(
       within(dialog).getByText(
@@ -267,16 +270,18 @@ describe("how Orbit writes the note", () => {
     });
   });
 
-  it("saves the template and the dictionary for the series in one order, and writes the note again", () => {
+  it("saves the template and the dictionary for the series in one order, and writes the note again", async () => {
     const note = written();
     note.series = {
       calendar_item_id: "serie-comite",
       assigned: { state: "known", template_id: null },
     };
     const { send } = header(note);
-    const dialog = menu();
-    const series = within(dialog).getByRole("switch", { name: "Usar lo mismo en toda la serie" });
-    expect(series.getAttribute("aria-checked")).toBe("false");
+    const dialog = await menu();
+    const series = await shadowWithin(dialog).findByRole<HTMLInputElement>("switch", {
+      name: "Usar lo mismo en toda la serie",
+    });
+    expect(series.checked).toBe(false);
     fireEvent.click(series);
     // A hub up to 0.10.1 takes one dictionary: ticking another replaces it.
     tick(dialog, "Otro");
@@ -296,9 +301,9 @@ describe("how Orbit writes the note", () => {
     ]);
   });
 
-  it("asks to write the note again when its dictionaries change, as for the template", () => {
+  it("asks to write the note again when its dictionaries change, as for the template", async () => {
     const { send } = header(withLists(written(), ["dic-biblio"]));
-    const dialog = menu();
+    const dialog = await menu();
     tick(dialog, "Otro");
     expect(within(dialog).queryByRole("button", { name: "Guardar" })).toBeNull();
     expect(send).not.toHaveBeenCalled();
@@ -329,10 +334,12 @@ describe("how Orbit writes the note", () => {
       { dictionary_id: null, dictionary_ids: ["dic-biblio", "dic-otro"] },
     ],
     ["a hub up to 0.10.1", null, { dictionary_id: "dic-otro" }],
-  ])("chooses dictionaries for this meeting alone with %s", (_, ids, chosenOnes) => {
+  ])("chooses dictionaries for this meeting alone with %s", async (_, ids, chosenOnes) => {
     const { send } = header(ids === null ? written() : withLists(written(), ids));
-    const dialog = menu();
-    fireEvent.click(within(dialog).getByRole("switch", { name: "Usar lo mismo en toda la serie" }));
+    const dialog = await menu();
+    fireEvent.click(
+      await shadowWithin(dialog).findByRole("switch", { name: "Usar lo mismo en toda la serie" }),
+    );
     tick(dialog, "Otro");
     fireEvent.click(within(dialog).getByRole("button", { name: "Reescribir la nota" }));
     expect(send).toHaveBeenCalledWith({
@@ -354,7 +361,7 @@ describe("how Orbit writes the note", () => {
     });
   });
 
-  it("says why the series could not take them, in the menu", () => {
+  it("says why the series could not take them, in the menu", async () => {
     const refused = library();
     refused.refusals = [
       {
@@ -366,18 +373,19 @@ describe("how Orbit writes the note", () => {
       },
     ];
     header(written(), undefined, refused);
-    const dialog = menu();
+    const dialog = await menu();
     expect(within(dialog).getByRole("alert").textContent).toBe(
       "Esta reunión no pertenece a una serie del calendario.",
     );
   });
 
-  it("does not offer a language before the hub has the meeting", () => {
+  it("does not offer a language before the hub has the meeting", async () => {
     const note = written();
     note.transcript.language = null;
     header(note);
     fireEvent.click(screen.getByRole("button", { name: /^Plantilla: Revisión/ }));
-    expect(screen.queryByRole("combobox", { name: "Idioma de la reunión" })).toBeNull();
+    await overlayContent("Cómo escribe Orbit esta nota");
+    expect(shadowScreen.queryByRole("combobox", { name: "Idioma de la reunión" })).toBeNull();
   });
 
   it("says how far transcribing it again got", () => {

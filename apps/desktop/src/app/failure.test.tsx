@@ -1,3 +1,4 @@
+import { noticeContent } from "orbit-ui/design/test-overlay-dom";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AppCommand } from "orbit-ui/bridge/generated";
@@ -100,7 +101,7 @@ describe("«Reintentar» sends the failed order again, when repeating it is safe
 });
 
 describe("the failure notice", () => {
-  it("says what failed, what to do and the code, with «Reintentar» first", () => {
+  it("says what failed, what to do and the code, with «Reintentar» first", async () => {
     const onRetry = vi.fn();
     const message = refused({ code: "timeout", retry: { kind: "after_fix" } });
     render(
@@ -111,7 +112,7 @@ describe("the failure notice", () => {
         onRetry={onRetry}
       />,
     );
-    const notice = screen.getByRole("alert");
+    const notice = await noticeContent("alert");
     expect(within(notice).getByText("No se pudo guardar la nota")).toBeTruthy();
     expect(notice.textContent).toContain(
       "Vuelve a intentarlo. Si se repite, comparte el código 7F3A2C con quien gestiona tu hub.",

@@ -1,3 +1,4 @@
+import { Select } from "../../design/Select";
 import { rowState } from "./assistant-row-state";
 import { useCopy } from "../../i18n/CopyProvider";
 import { useId } from "react";
@@ -106,22 +107,19 @@ function PrimaryChoice({
       <List>
         <Row
           aside={
-            <span className={styles.select}>
-              <select
-                disabled={primary.saving}
-                id={id}
-                onChange={(event) => void primary.choose(event.currentTarget.value)}
-                value={primary.current ?? ""}
-              >
-                {primary.current === null && <option value="" />}
-                {agents.map((agent) => (
-                  <option key={agent.id} value={agent.id}>
-                    {agent.name}
-                  </option>
-                ))}
-              </select>
-              <Icon name="chevron" size={14} />
-            </span>
+            <Select
+              className={styles.select}
+              disabled={primary.saving}
+              id={id}
+              label={copy.primaryLabel}
+              labelHidden
+              onChange={(value) => void primary.choose(value)}
+              options={[
+                ...(primary.current === null ? [{ value: "", label: "" }] : []),
+                ...agents.map((agent) => ({ value: agent.id, label: agent.name })),
+              ]}
+              value={primary.current ?? ""}
+            />
           }
           help={
             primary.saving ? (

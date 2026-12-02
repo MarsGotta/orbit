@@ -1,4 +1,6 @@
+import { overlayContent } from "../../design/test-overlay-dom";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { shadowScreen, shadowWithin } from "../../test-shadow-screen";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppCommand } from "../../bridge/generated";
 import type { CalendarEventSnapshot } from "../../bridge/generated/CalendarEventSnapshot";
@@ -128,33 +130,36 @@ afterEach(() => {
 });
 
 describe("the header", () => {
-  it("names the week «Septiembre 2026 · semana 38» and offers the five views", () => {
+  it("names the week «Septiembre 2026 · semana 38» and offers the five views", async () => {
     setup();
     expect(screen.getByRole("heading", { name: "Septiembre 2026 · semana 38" })).toBeTruthy();
-    const views = screen.getByRole("radiogroup", { name: "Vista del calendario" });
+    const group = await shadowScreen.findByRole("radiogroup", { name: "Vista del calendario" });
+    const choices = shadowWithin((group.getRootNode() as ShadowRoot).host as HTMLElement);
     expect(
-      within(views)
-        .getAllByRole("radio")
-        .map((radio) => radio.textContent),
+      (await choices.findAllByRole("radio")).map(
+        (radio) => (radio.getRootNode() as ShadowRoot).host.textContent,
+      ),
     ).toEqual(["Día", "3 días", "Semana", "Mes", "Agenda"]);
-    expect(within(views).getByRole("radio", { name: "Semana" }).getAttribute("aria-checked")).toBe(
-      "true",
-    );
+    expect(
+      (await choices.findByRole("radio", { name: "Semana", checked: true })).getAttribute(
+        "aria-checked",
+      ),
+    ).toBe("true");
   });
 
-  it("choosing «Mes» asks for the month around the day on screen", () => {
+  it("choosing «Mes» asks for the month around the day on screen", async () => {
     const { send } = setup();
-    fireEvent.click(screen.getByRole("radio", { name: "Mes" }));
+    fireEvent.click(await shadowScreen.findByRole("radio", { name: "Mes" }));
     expect(sent(send)).toContainEqual(
       expect.objectContaining({ command: "calendar_set_range", view: "month" }),
     );
   });
 
-  it("the filter says how many calendars there are, with one dot each", () => {
+  it("the filter says how many calendars there are, with one dot each", async () => {
     setup();
     const filter = screen.getByRole("button", { name: /2 calendarios/ });
     fireEvent.click(filter);
-    const choices = screen.getByRole("dialog", { name: "Calendarios visibles" });
+    const choices = await overlayContent("Calendarios visibles");
     fireEvent.click(within(choices).getByRole("checkbox", { name: "Cliente" }));
     expect(screen.queryByRole("button", { name: /Visita del cliente/ })).toBeNull();
     expect(screen.getByRole("button", { name: /1 de 2 calendarios/ })).toBeTruthy();
@@ -211,7 +216,7 @@ describe("the grid", () => {
 });
 
 describe("the event panel", () => {
-  it("follows the design's order and says «Sin cambios» until something changes", () => {
+  it("follows the design's order and says «Sin cambios» until something changes", async () => {
     setup();
     fireEvent.click(screen.getByRole("button", { name: /Revisión del tablero/ }));
     const details = panel();
@@ -223,7 +228,7 @@ describe("the event panel", () => {
       within(details).getByText("meet.example/tablero · graba hasta 15 min después del final"),
     ).toBeTruthy();
     expect(within(details).getByText("Avisarme")).toBeTruthy();
-    expect(within(details).getByRole("radio", { name: "Ocupada" })).toBeTruthy();
+    expect(await shadowWithin(details).findByRole("radio", { name: "Ocupada" })).toBeTruthy();
     expect(within(details).getByText("Has aceptado")).toBeTruthy();
     expect(within(details).getByText("Invitados · 2")).toBeTruthy();
     expect(within(details).getByText("Va")).toBeTruthy();
@@ -299,11 +304,11 @@ describe("the event panel", () => {
     expect(within(details).queryByRole("button", { name: "Borrar" })).toBeNull();
   });
 
-  it("«Borrar» on a recurring event asks which ones, inside its own menu", () => {
+  it("«Borrar» on a recurring event asks which ones, inside its own menu", async () => {
     const { send } = setup();
     fireEvent.click(screen.getByRole("button", { name: /Revisión del tablero/ }));
     fireEvent.click(within(panel()).getByRole("button", { name: "Borrar" }));
-    const menu = screen.getByRole("dialog", { name: "Borrar" });
+    const menu = await overlayContent("Borrar");
     fireEvent.click(within(menu).getByRole("button", { name: "Este y los siguientes" }));
     expect(sent(send)).toContainEqual(
       expect.objectContaining({
@@ -340,13 +345,14 @@ describe("the month", () => {
     );
   });
 
-  it("a double click on a day drafts an all-day event", () => {
+  it("a double click on a day drafts an all-day event", async () => {
     setup(month);
     fireEvent.doubleClick(screen.getByRole("button", { name: /sábado 19 de septiembre/ }));
     expect(within(panel()).getByRole("textbox", { name: "Título" })).toBeTruthy();
     expect(
-      within(panel()).getByRole("switch", { name: "Todo el día" }).getAttribute("aria-checked"),
-    ).toBe("true");
+      (await shadowWithin(panel()).findByRole<HTMLInputElement>("switch", { name: "Todo el día" }))
+        .checked,
+    ).toBe(true);
   });
 });
 

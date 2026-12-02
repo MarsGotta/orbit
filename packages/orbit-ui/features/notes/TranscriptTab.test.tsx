@@ -1,3 +1,5 @@
+import { overlayContent } from "../../design/test-overlay-dom";
+import { shadowScreen } from "../../test-shadow-screen";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { OpenNoteSnapshot } from "../../bridge/generated/OpenNoteSnapshot";
@@ -102,7 +104,7 @@ describe("the transcript is what the hub computed", () => {
     const first = container.querySelectorAll("article")[0];
     if (!first) throw new Error("no turn");
     fireEvent.click(within(first).getByRole("button", { name: "Alina" }));
-    const menu = screen.getByRole("dialog", { name: "¿Quién es Alina?" });
+    const menu = await overlayContent("¿Quién es Alina?");
     fireEvent.change(within(menu).getByRole("textbox", { name: es.notes.speakerSearch }), {
       target: { value: "Ada" },
     });
@@ -121,7 +123,7 @@ describe("the transcript is what the hub computed", () => {
       name: "Ada",
       scope: { kind: "turn", at_ms: 0 },
     });
-    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(shadowScreen.queryByRole("dialog")).toBeNull();
     // No note written yet: it will be written with the new name.
     expect(screen.getByRole("status").textContent).toBe("✓Cambiado en 1 turno.");
   });
@@ -160,7 +162,7 @@ describe("the transcript is what the hub computed", () => {
   });
 });
 
-it("opens a searchable speaker menu with the meeting's guests, excluding the owner", () => {
+it("opens a searchable speaker menu with the meeting's guests, excluding the owner", async () => {
   const value = note();
   value.event = {
     title: "Comité",
@@ -175,7 +177,7 @@ it("opens a searchable speaker menu with the meeting's guests, excluding the own
   };
   render(<TranscriptTab note={value} send={vi.fn(send0)} />);
   fireEvent.click(screen.getByRole("button", { name: "Otra persona · ponle nombre" }));
-  const picker = screen.getByRole("dialog", { name: "¿Quién es Otra persona?" });
+  const picker = await overlayContent("¿Quién es Otra persona?");
   const search = within(picker).getByRole("textbox", { name: "Buscar o añadir un nombre" });
   expect(search.getAttribute("placeholder")).toBe("¿Quién es Otra persona?");
   expect(document.activeElement).toBe(search);
@@ -213,7 +215,7 @@ it.each([false, true])(
     const send = vi.fn(send0);
     const { rerender, container } = render(<TranscriptTab note={voicesNote()} send={send} />);
     fireEvent.click(screen.getAllByRole("button", { name: unnamed })[1]!);
-    const menu = screen.getByRole("dialog", { name: "¿Quién es Persona 1?" });
+    const menu = await overlayContent("¿Quién es Persona 1?");
     expect(within(menu).getByText("Ya en esta grabación")).toBeTruthy();
     fireEvent.click(within(menu).getByRole("button", { name: "Lucía" }));
     expect(send).not.toHaveBeenCalled();
@@ -258,7 +260,7 @@ it("says «Guardando…» on «Aplicar» until the order is taken", async () => 
   });
   render(<TranscriptTab note={voicesNote()} send={() => taken} />);
   fireEvent.click(screen.getAllByRole("button", { name: unnamed })[0]!);
-  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Lucía" }));
+  fireEvent.click(within(await overlayContent()).getByRole("button", { name: "Lucía" }));
   fireEvent.click(screen.getByRole("radio", { name: "En los 2 turnos de Persona 1" }));
   fireEvent.click(screen.getByRole("button", { name: "Aplicar" }));
   expect(screen.getByRole("button", { name: /Guardando…/ })).toBeTruthy();
@@ -266,11 +268,11 @@ it("says «Guardando…» on «Aplicar» until the order is taken", async () => 
     resolve();
     await taken;
   });
-  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(shadowScreen.queryByRole("dialog")).toBeNull();
   expect(screen.getByRole("status").textContent).toContain("Cambiado en 2 turnos.");
 });
 
-it("filters by name or email and closes without sending a rename", () => {
+it("filters by name or email and closes without sending a rename", async () => {
   const value = voicesNote();
   value.event = {
     title: "Comité",
@@ -284,7 +286,7 @@ it("filters by name or email and closes without sending a rename", () => {
   fireEvent.click(speaker);
   const search = screen.getByRole("textbox", { name: es.notes.speakerSearch });
   fireEvent.change(search, { target: { value: "PEDRO@" } });
-  const menu = screen.getByRole("dialog");
+  const menu = await overlayContent();
   expect(within(menu).getByRole("button", { name: "Pedro" })).toBeTruthy();
   expect(within(menu).queryByRole("button", { name: "Lucía" })).toBeNull();
   fireEvent.click(within(menu).getByRole("button", { name: "Pedro" }));
@@ -294,7 +296,7 @@ it("filters by name or email and closes without sending a rename", () => {
     key: "Escape",
   });
   expect(send).not.toHaveBeenCalled();
-  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(shadowScreen.queryByRole("dialog")).toBeNull();
   expect(document.activeElement).toBe(speaker);
   // Opening the same turn again starts with a fresh search.
   fireEvent.click(screen.getAllByRole("button", { name: unnamed })[0]!);
@@ -303,10 +305,11 @@ it("filters by name or email and closes without sending a rename", () => {
   ).toBe("");
 });
 
-it("supports choosing an existing voice by keyboard after searching", () => {
+it("supports choosing an existing voice by keyboard after searching", async () => {
   const send = vi.fn(send0);
   render(<TranscriptTab note={voicesNote()} send={send} />);
   fireEvent.click(screen.getAllByRole("button", { name: unnamed })[0]!);
+  await overlayContent("¿Quién es Persona 1?");
   const search = screen.getByRole("textbox", { name: es.notes.speakerSearch });
   fireEvent.change(search, { target: { value: "Lucía" } });
   fireEvent.keyDown(search, { key: "Enter" });
@@ -315,21 +318,21 @@ it("supports choosing an existing voice by keyboard after searching", () => {
   fireEvent.keyDown(screen.getByRole("radio", { name: "Solo en este turno (00:01)" }), {
     key: "Escape",
   });
-  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(shadowScreen.queryByRole("dialog")).toBeNull();
 });
 
-it("closes the speaker menu when navigating to another note", () => {
+it("closes the speaker menu when navigating to another note", async () => {
   const send = vi.fn(send0);
   const first = voicesNote();
   const { rerender } = render(<NoteDetail note={first} send={send} error={null} />);
   fireEvent.click(screen.getByRole("tab", { name: "Transcripción" }));
   fireEvent.click(screen.getAllByRole("button", { name: unnamed })[0]!);
-  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Lucía" }));
+  fireEvent.click(within(await overlayContent()).getByRole("button", { name: "Lucía" }));
   expect(screen.getByRole("heading", { name: "¿Dónde pongo «Lucía»?" })).toBeTruthy();
   rerender(
     <NoteDetail note={{ ...first, recording_id: "another-meeting" }} send={send} error={null} />,
   );
-  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(shadowScreen.queryByRole("dialog")).toBeNull();
   expect(send).not.toHaveBeenCalled();
 });
 
@@ -345,14 +348,12 @@ it("adds someone only with a name typed", () => {
   expect(screen.getByRole("heading", { name: "¿Dónde pongo «Ramón»?" })).toBeTruthy();
 });
 
-it("offers a manually assigned name even when it resembles a numbered placeholder", () => {
+it("offers a manually assigned name even when it resembles a numbered placeholder", async () => {
   const value = voicesNote();
   value.speakers[0]!.name = "Persona 12";
   render(<TranscriptTab note={value} send={vi.fn(send0)} />);
   fireEvent.click(screen.getAllByRole("button", { name: "Persona 12" })[0]!);
-  expect(
-    within(screen.getByRole("dialog")).getByRole("button", { name: "Persona 12" }),
-  ).toBeTruthy();
+  expect(within(await overlayContent()).getByRole("button", { name: "Persona 12" })).toBeTruthy();
 });
 
 it("finds words in the transcript, counts them and marks them", () => {

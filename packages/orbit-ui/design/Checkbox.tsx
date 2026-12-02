@@ -1,8 +1,10 @@
+import { KiCheckbox } from "@kimen/react/ki-checkbox";
+import "@kimen/tokens/css/ki-checkbox";
 import { useCopy } from "../i18n/CopyProvider";
-import type { ReactNode } from "react";
+import type { ComponentRef, ReactNode, Ref } from "react";
 
-import { Icon } from "./Icon";
 import { useRequested, type CheckedChange } from "./requested";
+import "./kimen-theme.css";
 import styles from "./Checkbox.module.css";
 
 export interface CheckboxProps {
@@ -11,6 +13,7 @@ export interface CheckboxProps {
   /** The visible label, which names it and presses it too. */
   children: ReactNode;
   onCheckedChange: CheckedChange;
+  ref?: Ref<ComponentRef<typeof KiCheckbox>>;
 }
 
 /**
@@ -18,26 +21,28 @@ export interface CheckboxProps {
  * through, with «Guardando…» beside it until the hub confirms. It never turns
  * back by itself; only a refusal puts back what the hub has.
  */
-export function Checkbox({ checked, children, disabled, onCheckedChange }: CheckboxProps) {
+export function Checkbox({ checked, children, disabled, onCheckedChange, ref }: CheckboxProps) {
   const es = useCopy();
   const { requested, waiting, request } = useRequested(checked, onCheckedChange);
   const shown = requested ?? checked;
   return (
     <span className={styles.row}>
-      <button
+      <KiCheckbox
         aria-busy={waiting || undefined}
-        aria-checked={shown}
+        checked={shown}
         className={styles.checkbox}
         disabled={disabled}
-        onClick={() => request(!shown)}
-        role="checkbox"
-        type="button"
+        onChange={(event) => request(event.currentTarget.checked)}
+        onKeyDown={(event) => {
+          // Orbit's original button activates on Enter as well as Space.
+          if (event.key !== "Enter") return;
+          event.preventDefault();
+          event.currentTarget.click();
+        }}
+        ref={ref}
       >
-        <span aria-hidden="true" className={styles.box}>
-          {shown && <Icon name="check" size={14} />}
-        </span>
-        <span className={styles.label}>{children}</span>
-      </button>
+        {children}
+      </KiCheckbox>
       <span aria-live="polite" className={styles.saving}>
         {waiting ? es.controls.saving : null}
       </span>

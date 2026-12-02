@@ -1,4 +1,6 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { shadowScreen } from "orbit-ui/test-shadow-screen";
+import { chooseOption, selectValue } from "orbit-ui/design/Select.test-utils";
+import { act, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { CopyProvider, useCopy } from "orbit-ui/i18n/CopyProvider";
 import { getCopy } from "orbit-ui/i18n";
@@ -35,13 +37,11 @@ it("keeps Spanish when the daemon refuses a language save", async () => {
       <ReadCopy />
     </CopyProvider>,
   );
-  await act(async () =>
-    fireEvent.change(screen.getByRole("combobox", { name: "Idioma" }), {
-      target: { value: "en" },
-    }),
-  );
+  const language = await shadowScreen.findByRole("combobox", { name: "Idioma" });
+  await chooseOption(language, "English");
+  expect(send).toHaveBeenCalledWith({ command: "language_set", language: "en" });
   expect(screen.getByText("Preguntar a Deimos")).toBeTruthy();
-  expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Idioma" }).value).toBe("es");
+  expect(selectValue(language)).toBe("es");
 });
 
 it("rewords an existing notice and its action without receiving it again", () => {
@@ -81,7 +81,7 @@ it("accepts later daemon language changes after acknowledging a local choice", a
     </CopyProvider>
   );
   const view = render(content("en"));
-  fireEvent.change(screen.getByRole("combobox", { name: "Language" }), { target: { value: "es" } });
+  await chooseOption(await shadowScreen.findByRole("combobox", { name: "Language" }), "Español");
   expect(await screen.findByText("Preguntar a Atlas")).toBeTruthy();
   view.rerender(content("es"));
   view.rerender(content("en"));

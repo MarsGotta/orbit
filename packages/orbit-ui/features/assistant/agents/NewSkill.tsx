@@ -1,6 +1,10 @@
+import { KiMenu } from "@kimen/react/ki-menu";
+import { KiMenuItem } from "@kimen/react/ki-menu-item";
+import "@kimen/tokens/css/ki-menu";
+import "@kimen/tokens/css/ki-menu-item";
 import { useCopy } from "../../../i18n/CopyProvider";
-import { useEffect, useRef, useState } from "react";
-import { Popover } from "../../../design/Popover";
+import { useEffect, useId, useRef } from "react";
+import "../../../design/kimen-theme.css";
 import styles from "./Agents.module.css";
 
 import { folderSkill } from "./skill-file";
@@ -16,30 +20,32 @@ function NewSkillMenu({
   onScratch: () => void;
 }) {
   const copy = useCopy().agents;
-  const [open, setOpen] = useState(false);
-  const choose = (action: () => void) => {
-    setOpen(false);
-    action();
-  };
+  const anchor = useId();
   return (
-    <Popover
-      label={copy.newSkillMenu}
-      onOpenChange={(next) => setOpen(next && !busy)}
-      open={open}
-      trigger={copy.newSkill}
-      triggerClassName={styles.trigger}
-    >
-      <div className={styles.menu}>
-        <button className={styles.option} onClick={() => choose(onScratch)} type="button">
+    <>
+      <button className={styles.trigger} disabled={busy} id={anchor} type="button">
+        {copy.newSkill}
+      </button>
+      <KiMenu
+        anchor={anchor}
+        aria-label={copy.newSkillMenu}
+        className={styles.menu}
+        onKiSelect={({ detail: { value } }) => {
+          if (busy) return;
+          if (value === "scratch") onScratch();
+          if (value === "folder") onImport();
+        }}
+      >
+        <KiMenuItem className={styles.option} value="scratch">
           <span className={styles.optionTitle}>{copy.fromScratch}</span>
           <span className={styles.optionHelp}>{copy.fromScratchHelp}</span>
-        </button>
-        <button className={styles.option} onClick={() => choose(onImport)} type="button">
+        </KiMenuItem>
+        <KiMenuItem className={styles.option} value="folder">
           <span className={styles.optionTitle}>{copy.importFolder}</span>
           <span className={styles.optionHelp}>{copy.importFolderHelp}</span>
-        </button>
-      </div>
-    </Popover>
+        </KiMenuItem>
+      </KiMenu>
+    </>
   );
 }
 

@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { shadowScreen } from "../../test-shadow-screen";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppCommand } from "../../bridge/generated";
@@ -185,9 +186,10 @@ describe("Pendiente de la última vez", () => {
     });
 
   it("while the series is being read it says so, never «nothing pending»", () => {
-    show(withActions({ state: "unknown", cause: "series_not_read" }));
+    const { container } = show(withActions({ state: "unknown", cause: "series_not_read" }));
     expect(screen.getByText("Leyendo lo pendiente de la última vez…")).toBeTruthy();
-    expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
+    expect(container.querySelector("ki-checkbox")).toBeNull();
+    expect(shadowScreen.queryAllByRole("checkbox")).toHaveLength(0);
   });
 
   it("a read that failed says why", () => {
@@ -231,8 +233,10 @@ describe("Pendiente de la última vez", () => {
     const send = vi.fn<(command: AppCommand) => Promise<void>>().mockResolvedValue();
     const value = withActions(known);
     const view = show(value, send);
-    const task = screen.getByRole("checkbox", { name: "Marta: prototipo del paso de pago" });
-    expect(task.getAttribute("aria-checked")).toBe("false");
+    const task = await shadowScreen.findByRole<HTMLInputElement>("checkbox", {
+      name: "Marta: prototipo del paso de pago",
+    });
+    expect(task.checked).toBe(false);
     await userEvent.click(task);
     expect(send).toHaveBeenCalledWith({
       command: "note_action_toggle",
@@ -240,13 +244,13 @@ describe("Pendiente de la última vez", () => {
       action_id: "a1",
       done: true,
     });
-    expect(task.getAttribute("aria-checked")).toBe("true");
+    expect(task.checked).toBe(true);
     expect(screen.getByText("Guardando…")).toBeTruthy();
     // Another frame arrives before the hub confirms: the mark stays.
     view.rerender(
       <BriefingView error={null} onRecord={view.onRecord} send={send} snapshot={{ ...value }} />,
     );
-    expect(task.getAttribute("aria-checked")).toBe("true");
+    expect(task.checked).toBe(true);
     const done = {
       ...known,
       items: known.items.map((item) => (item.id === "a1" ? { ...item, done: true } : item)),
@@ -259,16 +263,18 @@ describe("Pendiente de la última vez", () => {
         snapshot={withActions(done)}
       />,
     );
-    expect(task.getAttribute("aria-checked")).toBe("true");
+    expect(task.checked).toBe(true);
     expect(screen.queryByText("Guardando…")).toBeNull();
   });
 
   it("a refused mark puts back what the hub has", async () => {
     const send = vi.fn<(command: AppCommand) => Promise<void>>().mockRejectedValue(new Error("no"));
     show(withActions(known), send);
-    const task = screen.getByRole("checkbox", { name: "medir la disponibilidad" });
+    const task = await shadowScreen.findByRole<HTMLInputElement>("checkbox", {
+      name: "medir la disponibilidad",
+    });
     await userEvent.click(task);
-    await vi.waitFor(() => expect(task.getAttribute("aria-checked")).toBe("false"));
+    await vi.waitFor(() => expect(task.checked).toBe(false));
   });
 });
 

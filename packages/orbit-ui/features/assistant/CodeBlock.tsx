@@ -1,9 +1,12 @@
+import { KiCodeBlock } from "@kimen/react/ki-code-block";
+import "@kimen/tokens/css/ki-code-block";
+import "../../design/kimen-theme.css";
 import { lookupCopy } from "../../i18n";
 import { useCopy } from "../../i18n/CopyProvider";
 import { Fragment, useEffect, useState, type CSSProperties } from "react";
 
 import { CopyButton } from "./CopyButton";
-import type { CodeToken } from "./highlight";
+import { grammarOf, highlight, type CodeToken } from "./highlight";
 import styles from "./ChatMarkdown.module.css";
 
 /**
@@ -18,8 +21,7 @@ function useHighlight(code: string, language: string | null): CodeToken[][] | nu
   useEffect(() => {
     if (language === null) return;
     let current = true;
-    void import("./highlight")
-      .then(({ highlight }) => highlight(code, language))
+    void highlight(code, language)
       .then((tokens) => {
         if (current) setColoured({ code, lines: tokens });
       })
@@ -43,8 +45,6 @@ function Lines({ lines }: { lines: CodeToken[][] }) {
     </span>
   ));
 }
-
-/** The names a reader knows a language by; any other is shown as the fence wrote it. */
 
 /**
  * What a fence's info string says: its language and the file the code is
@@ -128,7 +128,12 @@ export function CodeBlock({
 }) {
   const es = useCopy();
   const info = fenceInfo(language, meta);
-  const lines = useHighlight(code, colour ? info.language : null);
+  // Kimen has no custom grammar or rendered-code slot. Keep Shiki for the
+  // chat's other grammars, including JSX/TSX, whose markup it highlights.
+  const grammar = info.language === null ? null : grammarOf(info.language);
+  const kimenGrammar = grammar === "javascript" || grammar === "typescript" || grammar === "json";
+  const kimen = grammar === null || kimenGrammar;
+  const lines = useHighlight(code, !kimen && colour ? info.language : null);
   const commands = info.file === null ? shellCommands(info.language, code) : null;
   if (commands !== null) return <CommandBlock commands={commands} />;
   const name =
@@ -148,9 +153,21 @@ export function CodeBlock({
           tip={es.chatActions.copyCode}
         />
       </figcaption>
-      <pre>
-        <code>{lines === null ? code : <Lines lines={lines} />}</code>
-      </pre>
+      {kimen ? (
+        <KiCodeBlock
+          copyable={false}
+          headerHidden
+          label={[name, info.file].filter(Boolean).join(" · ") || es.chatActions.code}
+          filename={colour && kimenGrammar ? (info.file ?? undefined) : undefined}
+          language={colour && kimenGrammar ? (name ?? undefined) : undefined}
+        >
+          {code}
+        </KiCodeBlock>
+      ) : (
+        <pre>
+          <code>{lines === null ? code : <Lines lines={lines} />}</code>
+        </pre>
+      )}
     </figure>
   );
 }

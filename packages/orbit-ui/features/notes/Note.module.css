@@ -540,7 +540,7 @@
   background: var(--o-hover);
 }
 
-.actionRow button {
+.actionRow ki-checkbox::part(label) {
   font: var(--o-text-body);
 }
 

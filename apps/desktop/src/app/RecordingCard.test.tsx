@@ -1,3 +1,5 @@
+import { overlayContent } from "orbit-ui/design/test-overlay-dom";
+import { shadowScreen } from "orbit-ui/test-shadow-screen";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -146,7 +148,7 @@ describe("«Preguntar a Deimos» from the card", () => {
   it("asks with the windows app-core offers and shows Deimos thinking", async () => {
     const { sent } = renderCard();
     await userEvent.click(screen.getByRole("button", { name: "Preguntar a Deimos" }));
-    const menu = screen.getByRole("dialog", { name: "Pregunta sobre esta reunión" });
+    const menu = await overlayContent("Pregunta sobre esta reunión");
     const windows = within(menu).getAllByRole("radio");
     expect(windows.map((window) => window.textContent)).toEqual(["2 min", "5 min", "10 min"]);
     expect(windows[0]?.getAttribute("aria-checked")).toBe("true");
@@ -182,7 +184,7 @@ describe("«Preguntar a Deimos» from the card", () => {
         },
       }),
     );
-    const menu = screen.getByRole("dialog", { name: "Pregunta sobre esta reunión" });
+    const menu = await overlayContent("Pregunta sobre esta reunión");
     expect(menu.textContent).toContain("El viernes 30.");
     expect(menu.textContent).toContain("Queda también en tu conversación con Deimos");
     // The panel lets the answer go after a while; the menu keeps it.
@@ -217,7 +219,7 @@ describe("«Preguntar a Deimos» from the card", () => {
     expect(screen.getByRole("alert").textContent).toBe(
       "La pregunta no se pudo enviar. Comprueba la conexión con el hub antes de intentarlo de nuevo. Detalles: canal cerrado",
     );
-    expect(screen.getByRole("dialog").textContent).not.toContain("send_failed");
+    expect((await overlayContent()).textContent).not.toContain("send_failed");
   });
 
   it("refuses a question too long for Deimos, and Escape closes the menu", async () => {
@@ -230,7 +232,7 @@ describe("«Preguntar a Deimos» from the card", () => {
     await userEvent.keyboard("{Enter}");
     expect(sent).toEqual([]);
     await userEvent.keyboard("{Escape}");
-    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(shadowScreen.queryByRole("dialog")).toBeNull();
   });
 
   it("is not offered while app-core does not offer it", () => {
@@ -270,7 +272,7 @@ describe("«Preguntar a Deimos» keeps the question until the daemon takes it", 
       { command: "meeting_ask", question: "¿Quién lleva el acta?", minutes: 2 },
     ]);
     expect(field().value).toBe("¿Quién lleva el acta?");
-    const menu = screen.getByRole("dialog", { name: "Pregunta sobre esta reunión" });
+    const menu = await overlayContent("Pregunta sobre esta reunión");
     expect(menu.textContent).not.toContain("Deimos está pensando…");
     // Pressed again while it is on its way, nothing more is sent.
     await userEvent.click(within(menu).getByRole("button", { name: "Preguntar" }));
@@ -299,7 +301,7 @@ describe("«Preguntar a Deimos» keeps the question until the daemon takes it", 
     await userEvent.type(field(), "¿Y el presupuesto?{Enter}");
     await act(async () => undefined);
     expect(field().value).toBe("¿Y el presupuesto?");
-    expect(screen.getByRole("dialog").textContent).not.toContain("Deimos está pensando…");
+    expect((await overlayContent()).textContent).not.toContain("Deimos está pensando…");
     // Said where a recording's refusals are said (`MeetingOverlays`).
     expect(messageFor("recording", store.getState().messages)?.text).toBeTruthy();
   });

@@ -1,4 +1,5 @@
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { shadowWithin } from "../../test-shadow-screen";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentCall } from "../../bridge/generated/AgentCall";
@@ -142,8 +143,11 @@ describe("an assistant's settings", () => {
     ).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Quitar a Deimos/ })).toBeNull();
     const access = await screen.findByRole("region", { name: "Qué puede usar" });
-    for (const toggle of within(access).getAllByRole("switch"))
-      expect((toggle as HTMLButtonElement).disabled).toBe(true);
+    await waitFor(() => {
+      const toggles = shadowWithin(access).getAllByRole<HTMLInputElement>("switch");
+      expect(toggles).toHaveLength(access.querySelectorAll("ki-switch").length);
+      for (const toggle of toggles) expect(toggle.disabled).toBe(true);
+    });
   });
 
   it("asks to sign in again in its connection when the session expired", async () => {

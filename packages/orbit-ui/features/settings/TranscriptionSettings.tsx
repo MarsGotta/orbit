@@ -1,3 +1,4 @@
+import { Select } from "../../design/Select";
 import { useCopy } from "../../i18n/CopyProvider";
 import { Button } from "../../design/Button";
 import { Field } from "../../design/Field";
@@ -35,20 +36,21 @@ export function TranscriptionSettings({ agent }: { agent?: AgentPort }) {
       <List busy={view.busy}>
         <Row title={copy.label}>
           {view.settings ? (
-            <div className={styles.select}>
-              <select
-                aria-label={copy.label}
-                disabled={view.busy}
-                value={view.model}
-                onChange={(event) => {
-                  view.setModel(event.target.value as TranscriptionModel);
-                  view.setFeedback("");
-                }}
-              >
-                <option value="whisper">{copy.whisper}</option>
-                <option value="mai">{copy.mai}</option>
-              </select>
-            </div>
+            <Select
+              className={styles.select}
+              disabled={view.busy}
+              label={copy.label}
+              labelHidden
+              onChange={(value) => {
+                view.setModel(value as TranscriptionModel);
+                view.setFeedback("");
+              }}
+              options={[
+                { value: "whisper", label: copy.whisper },
+                { value: "mai", label: copy.mai },
+              ]}
+              value={view.model}
+            />
           ) : (
             <p>{view.error || (agent ? copy.loading : copy.unavailable)}</p>
           )}

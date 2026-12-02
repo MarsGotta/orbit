@@ -1,8 +1,8 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { Toast, ToastStack } from "./Toast";
-import toastCss from "./Toast.module.css?raw";
-import styles from "./Toast.module.css";
+import { shadowScreen } from "../test-shadow-screen";
+import { noticeContent } from "./test-overlay-dom";
 
 afterEach(() => {
   cleanup();
@@ -15,7 +15,11 @@ it("the real undo is offered for ten seconds and runs once", () => {
   const onClose = vi.fn();
   render(<Toast message="Evento borrado" onClose={onClose} onUndo={onUndo} />);
   act(() => vi.advanceTimersByTime(9_000));
-  fireEvent.click(screen.getByRole("button", { name: "Deshacer 1s" }));
+  const undo = screen.getByRole<HTMLButtonElement>("button", { name: "Deshacer 1s" });
+  act(() => {
+    undo.click();
+    undo.click();
+  });
   expect(onUndo).toHaveBeenCalledOnce();
   expect(onClose).toHaveBeenCalledOnce();
   expect(screen.queryByText("Evento borrado")).toBeNull();
@@ -58,7 +62,7 @@ it("on expiry the notice closes without running the undo", () => {
   const onClose = vi.fn();
   render(<Toast message="Plantilla borrada" onClose={onClose} onUndo={onUndo} />);
   act(() => vi.advanceTimersByTime(10_000));
-  expect(screen.queryByRole("status")).toBeNull();
+  expect(shadowScreen.queryByRole("status")).toBeNull();
   expect(onUndo).not.toHaveBeenCalled();
   expect(onClose).toHaveBeenCalledOnce();
 });
@@ -71,28 +75,22 @@ it("a notice without undo can be closed before it expires", () => {
   expect(screen.queryByText("Llamada terminada")).toBeNull();
 });
 
-it("every emitter shares one floating corner with three visible notices", () => {
+it("every emitter shares one floating corner with three visible notices", async () => {
   const onClose = vi.fn();
-  // jsdom does not install CSS modules: apply the real rules with Vite's names.
-  const css = Object.entries(styles).reduce(
-    (sheet, [name, scoped]) => sheet.replaceAll(`.${name}`, `.${scoped}`),
-    toastCss,
-  );
   render(
     <>
-      <style>{css}</style>
       <ToastStack />
       {["uno", "dos", "tres", "cuatro"].map((message) => (
         <Toast key={message} kind="failed" message={message} onClose={onClose} />
       ))}
     </>,
   );
-  expect(screen.getAllByRole("alert")).toHaveLength(3);
-  const first = screen.getByText("uno").closest("[role=alert]");
-  if (!first?.parentElement) throw new Error("The notice must be in the stack");
-  const stack = first.parentElement;
-  expect(getComputedStyle(stack).position).toBe("fixed");
-  fireEvent.click(within(first as HTMLElement).getByRole("button", { name: "Cerrar aviso" }));
+  await shadowScreen.findByText("uno");
+  await vi.waitFor(() => expect(shadowScreen.getAllByRole("alert")).toHaveLength(3));
+  const first = screen.getByText("uno").closest("ki-toast");
+  const stack = first?.closest("ki-toaster");
+  if (!(first instanceof HTMLElement) || !stack) throw new Error("The notice must be in the stack");
+  fireEvent.click(within(first).getByRole("button", { name: "Cerrar aviso" }));
   expect(Array.from(stack.children, (card) => card.textContent)).toEqual([
     "dos×",
     "tres×",
@@ -110,7 +108,7 @@ it("renders with another callback do not postpone the expiry and call the curren
   act(() => vi.advanceTimersByTime(1_000));
   expect(currentClose).toHaveBeenCalledOnce();
   expect(oldClose).not.toHaveBeenCalled();
-  expect(screen.queryByRole("status")).toBeNull();
+  expect(shadowScreen.queryByRole("status")).toBeNull();
 });
 
 it("problems and work in progress do not expire", () => {
@@ -130,8 +128,8 @@ it("problems and work in progress do not expire", () => {
   }
 });
 
-it("a notice waiting for a place in the corner starts its time only once it shows", () => {
-  vi.useFakeTimers();
+it("a notice waiting for a place in the corner starts its time only once it shows", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
   const closed: string[] = [];
   render(
     <>
@@ -141,7 +139,8 @@ it("a notice waiting for a place in the corner starts its time only once it show
       ))}
     </>,
   );
-  expect(screen.getAllByRole("status")).toHaveLength(3);
+  await act(async () => {});
+  expect(shadowScreen.getAllByRole("status")).toHaveLength(3);
   expect(screen.queryByText("cuatro")).toBeNull();
   act(() => vi.advanceTimersByTime(5_000));
   expect(closed).toEqual(["uno", "dos", "tres"]);
@@ -152,7 +151,7 @@ it("a notice waiting for a place in the corner starts its time only once it show
   expect(closed).toEqual(["uno", "dos", "tres", "cuatro"]);
 });
 
-it("each class carries its signal, and a failure is an alert", () => {
+it("each class carries its signal, and a failure is an alert", async () => {
   render(
     <>
       <Toast kind="working" message="Transcribiendo tu nota de voz…" onClose={() => undefined} />
@@ -164,9 +163,9 @@ it("each class carries its signal, and a failure is an alert", () => {
       />
     </>,
   );
-  const working = screen.getByRole("status");
+  const working = await noticeContent("status");
   expect(working.querySelector("[data-signal=working]")).not.toBeNull();
-  const failed = screen.getByRole("alert");
+  const failed = await noticeContent("alert");
   expect(failed.querySelector("[data-signal=failed]")).not.toBeNull();
   expect(within(failed).getByText("El hub no contestó. Tu texto se queda aquí.")).toBeTruthy();
 });
