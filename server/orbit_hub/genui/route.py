@@ -1,0 +1,137 @@
+"""Receive a signed surface, authorize its turn, and publish its stored revision."""
+
+from secrets import compare_digest
+from time import monotonic
+from typing import Literal
+from uuid import uuid4
+
+from pydantic import Field
+
+from ..bridge_outcomes import failure
+from ..errors import HubError, PrivateError, render
+from ..private_auth import PrivateModel
+from ..private_route import json_response
+from ..protocol import emit
+from ..turns import TurnState
+from . import ACCESS_GROUP, CATALOG_VERSION, TURN_BINDING_REFUSALS
+from .turn import UI_TURN_TTL_SECONDS
+from .validation import MAX_UI_BYTES, validate
+
+# The signed envelope is only a few hundred bytes. Room for a second
+# document's worth of bytes lets us diagnose moderately oversized specs.
+# This is a separate protection for streamed HTTP allocation.
+UI_REQUEST_BYTES = 2 * MAX_UI_BYTES + 1024
+
+
+class Scope(PrivateModel):
+    device_id: str = Field(min_length=36, max_length=36)
+    session_id: str = Field(min_length=36, max_length=36)
+    turn_id: str
+    capability: str = Field(pattern=r"^[A-Za-z0-9_-]{43}$", repr=False)
+
+
+class Emission(PrivateModel):
+    protocol: Literal["orbit_device_bridge_v1"]
+    agent_id: str | None = Field(default=None, pattern=r"^[a-z0-9-]{1,32}$")
+    scope: Scope | None = None
+    spec: dict
+    fallback: str | None = None
+
+
+def request_failure(error: PrivateError):
+    if error.code == "invalid_request" and error.numbers and "max_bytes" in error.numbers:
+        size, maximum = error.numbers["bytes"], error.numbers["max_bytes"]
+        response = render(
+            "ui_request_bytes",
+            f"Shorten the signed UI request from {size} received bytes to at most {maximum} bytes",
+            numbers=error.numbers,
+        )
+        response["refusal"]["retry"] = {"kind": "after_fix"}
+        return json_response(response, 413)
+    return failure(error)
+
+
+def _grant(runtime, scope: Scope, agent_id: str):
+    if runtime is None or runtime.revoked or runtime.closed:
+        raise HubError("ui_turn_scope", "This capability does not name a live device turn")
+    grant = runtime.ui_turns.get(scope.session_id)
+    if grant is None:
+        if runtime.turn_ids.get(scope.session_id) == scope.turn_id:
+            raise HubError("ui_turn_closed", "This turn has ended; answer in a new turn")
+        raise HubError("ui_turn_scope", "This capability does not name a turn of this conversation")
+    if (
+        grant.agent_id != agent_id
+        or grant.scope["turn_id"] != scope.turn_id
+        or not compare_digest(grant.scope["capability"], scope.capability)
+    ):
+        raise HubError("ui_turn_scope", "This capability does not belong to this agent and turn")
+    if runtime.turn_state(scope.session_id) not in {TurnState.SUBMITTING, TurnState.STREAMING}:
+        raise HubError("ui_turn_closed", "This turn is no longer accepting a surface")
+    if monotonic() >= grant.deadline:
+        raise HubError(
+            "ui_turn_expired",
+            f"The capability expired after {UI_TURN_TTL_SECONDS} seconds; answer in text",
+            numbers={"ttl_seconds": UI_TURN_TTL_SECONDS},
+        )
+    return grant
+
+
+async def receive(service, headers, body):
+    service.check()
+    identity = service.ui_auth.admit(headers, body, int(service.timestamp()), service.monotonic())
+    request = Emission.model_validate_json(body)
+    if service.access is None:
+        raise PrivateError(503, "ui_agent_access_missing")
+    agent = service.access.agent(identity if identity is not None else request.agent_id)
+    if (unsupported := TURN_BINDING_REFUSALS.get(agent.kind)) is not None:
+        return json_response(render(*unsupported, numbers={"kind": agent.kind}), 409)
+    service.access.require(agent.id, ACCESS_GROUP)
+    try:
+        return await _emit(service, agent.id, request)
+    except HubError as exc:
+        response = render(exc.code, exc.message, numbers=exc.numbers)
+        status = 409
+        if exc.code in {
+            "ui_schema",
+            "ui_bytes",
+            "ui_component",
+            "ui_property",
+            "ui_nodes",
+            "ui_depth",
+        }:
+            response["refusal"]["retry"] = {"kind": "after_fix"}
+            status = 422
+        elif exc.code in {"quota_exceeded", "storage_full"}:
+            status = exc.http_status
+        return json_response(response, status)
+
+
+async def _emit(service, agent_id, request: Emission):
+    scope = request.scope
+    if scope is None:
+        raise HubError("ui_turn_missing", "emit_ui requires an active Orbit chat turn")
+    runtime = service.runtimes.get(scope.device_id)
+    grant = _grant(runtime, scope, agent_id)
+    if not runtime.store.devices.is_active(runtime.device):
+        raise HubError("ui_turn_closed", "The paired device of this turn was revoked")
+    fallback = validate(request.spec, request.fallback)
+    surface = {
+        "id": str(uuid4()),
+        "catalog_version": CATALOG_VERSION,
+        "revision": 1,
+        "spec": request.spec,
+        "fallback": fallback,
+    }
+    message_id, saved, inserted = runtime.store.chat.emit_ui(
+        scope.session_id, grant.user_message_id, surface, round(runtime.now() * 1000)
+    )
+    receipt = {"surface_id": saved["id"], "revision": saved["revision"]}
+    if inserted:
+        await runtime.publish(
+            emit(
+                "chat.ui",
+                {**receipt, "session_id": scope.session_id, "message_id": message_id},
+                scope.turn_id,
+            )
+        )
+    return receipt

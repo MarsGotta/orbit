@@ -253,13 +253,13 @@ its own. It creates the tables and indexes that are missing
 2. `sessions.agent_id`;
 3. `recording_manifests.title`;
 4. `messages.created_at_ms`, `messages.kind`, `messages.duration_ms`,
-   `messages.client_id`, `messages.work`;
+   `messages.client_id`, `messages.work`, `messages.ui_turn`, `messages.ui`;
 5. `transcription_groups.language`;
 6. `recording_final_passes.progress`, `recording_final_passes.kept_draft`,
    `recording_final_passes.refresh_voices`;
 7. `transcription_groups.model`, `recording_final_passes.model`.
 
-Seventeen columns. Some of them are added even to a new database, whose
+Nineteen columns. Some of them are added even to a new database, whose
 `CREATE TABLE` lacks them; an older database may hold some of them in another
 position than a new one (`devices.last_seen` after `revoked`, for one). Read
 and write those tables by column name.
@@ -438,7 +438,14 @@ One row per message, in `id` order. `role` is `user` or `assistant`;
 Mac's id for the message; `work` is an answer's summary of its turn. The
 context of `body` names the conversation and the role, not the message: two
 messages of the same role in the same conversation can be swapped without the
-cipher noticing. `work` names only the conversation.
+cipher noticing. `work` names only the conversation. `ui` is a surface
+object `{id,catalog_version,spec,revision,fallback}`, sealed with its
+conversation and the admitted user message's row id (`ui_turn`). Both
+columns are NULL for plain messages and for all pre-existing rows.
+A surface is stored with its fallback in `body` before the live notice is
+sent. Completion updates the same assistant row with any final text and
+work. The unique `ui_turn` index permits a single assistant surface per
+admitted user row and lets an identical retry recover its saved receipt.
 
 | column | type | null | key | default | sealed |
 |---|---|---|---|---|---|
@@ -451,10 +458,13 @@ cipher noticing. `work` names only the conversation.
 | `duration_ms` | `INTEGER` | yes |  |  |  |
 | `client_id` | `TEXT` | yes |  |  |  |
 | `work` | `BLOB` | yes |  |  | json, `message-work:{session_id}` |
+| `ui_turn` | `INTEGER` | yes |  |  |  |
+| `ui` | `BLOB` | yes |  |  | json, `message-ui:{session_id}:{ui_turn}` |
 
 | kind | columns | detail |
 |---|---|---|
 | index `messages_session` | `session_id, id` |  |
+| unique index `messages_ui_turn` | `ui_turn` | `ui_turn IS NOT NULL` |
 | references | `session_id` | `sessions(id)` |
 
 Written by: `storage/chat.py`.

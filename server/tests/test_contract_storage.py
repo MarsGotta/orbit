@@ -686,10 +686,22 @@ async def write_everything(distillation_client) -> Written:
     configs.set_working_folder("default", "/home/example/project")
     Preferences(store).save("whisper", "invented-transcription-key")
     session = store.chat.create_session(device, "default", "rt", "stored", "epoch", 2000)
-    store.chat.append_message(
+    user_message = store.chat.append_message(
         session, "user", "What starts?", now_ms=2000, attachments=[attachment]
     )
-    store.chat.append_message(session, "assistant", "Cedar.", now_ms=2001, work={"tools": 1})
+    store.chat.emit_ui(
+        session,
+        user_message,
+        {
+            "id": str(uuid4()),
+            "catalog_version": "1.12.0",
+            "revision": 1,
+            "spec": {"version": 1, "root": {"component": "ki-note", "slots": {"": ["Cedar."]}}},
+            "fallback": "Cedar.",
+        },
+        2001,
+    )
+    store.chat.finish_ui_answer(session, user_message, "Cedar.", {"tools": 1})
     operation = (str(uuid4()), {"method": "chat.send", "session_id": session, "text": "Hello"})
     store.operations.reserve(device, *operation)
     store.operations.finish(device, operation[0], {"id": operation[0], "status": "accepted"})

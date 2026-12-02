@@ -14,6 +14,7 @@ from orbit_hub.bridge_route import ACCESS_PATH, ACTION_RESULT_PATH, DEVICES_PATH
 from orbit_hub.bridge_route import IN_FLIGHT as IN_FLIGHT_OUTCOME
 from orbit_hub.bridge_route import PATH as BRIDGE_PATH
 from orbit_hub.bridge_route import PROTOCOL as BRIDGE_PROTOCOL
+from orbit_hub.genui import ACCESS_GROUP
 from orbit_hub.log import current_op, get_logger, new_op
 from orbit_hub.meetings_bridge import ATTACHMENT_PATH, LIST_PATH, NOTE_PATH, TRANSCRIPT_PATH
 from orbit_hub.meetings_bridge import PROTOCOL as MEETINGS_PROTOCOL
@@ -116,7 +117,7 @@ def _failure(payload: dict, status: int) -> HubClientError:
         code = refusal["code"]
     elif not isinstance(code, str):
         code = "hub_response_without_code"
-    detail = {}
+    detail = {"message": payload["message"]} if isinstance(payload.get("message"), str) else {}
     if isinstance(refusal, dict):
         detail["refusal"] = refusal
     version = payload.get("device_version")
@@ -243,12 +244,10 @@ class HubClient:
         agent_id = self.config.agent_id
         return {} if agent_id is None else {"agent_id": agent_id}
 
-    async def agent_access(self) -> tuple[str, dict[str, bool], bool]:
-        """The id of the agent this translator serves, its access groups, and
-        whether the hub keeps its skills (`orbit_skill`)."""
+    async def agent_request(self, path: str, **fields) -> dict:
         response = await self._post(
-            ACCESS_PATH,
-            canonical({"protocol": BRIDGE_PROTOCOL, **self._agent()}),
+            path,
+            canonical({"protocol": BRIDGE_PROTOCOL, **self._agent(), **fields}),
             self.config.device_bridge,
             BRIDGE_PROTOCOL,
             ROUTE_TIMEOUT_SECONDS,
@@ -257,33 +256,30 @@ class HubClient:
         payload = self._json_payload(response)
         if response.status_code >= 400:
             raise _failure(payload, response.status_code)
+        return payload
+
+    async def agent_access(self) -> tuple[str, dict[str, bool], bool, str | None]:
+        """The translator's agent, its access groups, skill storage and kind."""
+        payload = await self.agent_request(ACCESS_PATH)
         agent_id, groups = payload.get("agent_id"), payload.get("groups")
         skills_in_hub = payload.get("skills_in_hub")
+        kind = payload.get("kind")
         if (
             not isinstance(agent_id, str)
             or not isinstance(groups, dict)
-            or any(type(groups.get(group)) is not bool for group in GROUPS)
+            or any(type(groups.get(group)) is not bool for group in GROUPS if group != ACCESS_GROUP)
             or type(skills_in_hub) is not bool
+            or (kind is not None and not isinstance(kind, str))
+            or (ACCESS_GROUP in groups and type(groups[ACCESS_GROUP]) is not bool)
         ):
-            raise HubClientError("invalid_response", response.status_code)
-        return agent_id, {group: groups[group] for group in GROUPS}, skills_in_hub
+            raise HubClientError("invalid_response", 200)
+        return agent_id, {group: groups.get(group, False) for group in GROUPS}, skills_in_hub, kind
 
     async def skill(self, name: str) -> str:
         """The instructions of this translator's agent's enabled skill `name`."""
-        response = await self._post(
-            SKILL_PATH,
-            canonical({"protocol": BRIDGE_PROTOCOL, **self._agent(), "name": name}),
-            self.config.device_bridge,
-            BRIDGE_PROTOCOL,
-            ROUTE_TIMEOUT_SECONDS,
-            None,
-        )
-        payload = self._json_payload(response)
-        if response.status_code >= 400:
-            raise _failure(payload, response.status_code)
-        instructions = payload.get("instructions")
+        instructions = (await self.agent_request(SKILL_PATH, name=name)).get("instructions")
         if not isinstance(instructions, str):
-            raise HubClientError("invalid_response", response.status_code)
+            raise HubClientError("invalid_response", 200)
         return instructions
 
     async def device_request(self, device_id: str, capability: str, parameters: dict) -> dict:

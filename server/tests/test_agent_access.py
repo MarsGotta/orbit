@@ -36,7 +36,9 @@ MEETINGS_KEY_ID = "meetings-bridge-test-key"
 
 def test_every_tool_and_capability_belongs_to_one_group():
     grouped = [tool for tools in access.TOOLS.values() for tool in tools]
-    assert sorted(grouped) == sorted(set(TOOL_NAMES) - access.UNGATED)
+    assert sorted(grouped) == sorted(
+        (set(TOOL_NAMES) | {"emit_ui", "ui_components"}) - access.UNGATED
+    )
     # A capability without a group would pass the hub's check unguarded.
     assert set(access.CAPABILITY_GROUP) == set(PARAMETER_MODELS)
 
@@ -356,6 +358,7 @@ async def test_the_access_route_tells_orbit_mcp_its_agents_groups(bridged_agents
         "protocol": "orbit_device_bridge_result_v1",
         "state": "answered",
         "agent_id": "vega",
+        "kind": "hermes",
         "groups": {**EVERY_GROUP, "files": False},
         # A Hermes agent's skills are its profile's: orbit-mcp offers no `orbit_skill`.
         "skills_in_hub": False,

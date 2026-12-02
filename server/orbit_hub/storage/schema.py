@@ -212,10 +212,17 @@ def _migrate_core(db) -> None:
         # An answer's summary of what its turn did (`runtime.work`), encrypted.
         # Answers stored before it have none, and show none.
         ("work", "BLOB"),
+        # The admitted user row is the surface's idempotency key.
+        ("ui_turn", "INTEGER"),
+        ("ui", "BLOB"),
     ):
         if column not in message_columns:
             db.execute(f"ALTER TABLE messages ADD COLUMN {column} {definition}")
     db.execute("CREATE INDEX IF NOT EXISTS messages_session ON messages(session_id,id)")
+    db.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS messages_ui_turn ON messages(ui_turn)"
+        " WHERE ui_turn IS NOT NULL"
+    )
 
 
 def _columns(db, table: str) -> set[str]:

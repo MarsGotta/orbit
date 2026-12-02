@@ -42,6 +42,7 @@ class Groups(Strict):
     meetings: bool
     files: bool
     notes: bool = True
+    generated_ui: bool = True
 
 
 class ProfileBody(Strict):

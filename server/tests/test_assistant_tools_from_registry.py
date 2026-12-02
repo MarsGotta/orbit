@@ -36,13 +36,14 @@ from orbit_hub.vault import plugin as vault_plugin
 SERVER = Path(__file__).resolve().parents[1]
 EVERY_GROUP = dict.fromkeys(access.GROUPS, True)
 NOTES_TOOLS = ("orbit_notes_search", "orbit_note_read", "orbit_notes_index")
-TODAY_GROUPS = ("screen", "control", "calendar", "meetings", "files", "notes")
+TODAY_GROUPS = ("screen", "control", "calendar", "meetings", "files", "generated_ui", "notes")
 TODAY_TOOLS = {
     "screen": ("orbit_windows", "orbit_screenshot", "orbit_look", "orbit_selected_text"),
     "control": ("orbit_control_tools", "orbit_perform_action", "orbit_action_result"),
     "calendar": ("orbit_calendar",),
     "meetings": ("orbit_meetings", "orbit_transcript", "orbit_note"),
     "files": ("orbit_files_list", "orbit_files_search", "orbit_files_read"),
+    "generated_ui": ("emit_ui", "ui_components"),
     "notes": NOTES_TOOLS,
 }
 

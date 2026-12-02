@@ -1,0 +1,123 @@
+{
+  "name": "emit_ui",
+  "description": "Publish one declarative Kimen surface in this Orbit chat turn. Use ui_components to read the contract for the components you plan to use. Supply optional plain-text fallback.",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "root",
+      "version"
+    ],
+    "properties": {
+      "actions": {
+        "items": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "root": {
+        "$ref": "#/$defs/node"
+      },
+      "version": {
+        "const": 1
+      },
+      "fallback": {
+        "type": "string",
+        "description": "Optional plain-text equivalent for Orbit clients."
+      }
+    },
+    "$defs": {
+      "node": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "component"
+        ],
+        "properties": {
+          "component": {
+            "type": "string",
+            "enum": [
+              "caption",
+              "ki-alert",
+              "ki-badge",
+              "ki-button",
+              "ki-card",
+              "ki-chart",
+              "ki-checkbox",
+              "ki-description",
+              "ki-description-list",
+              "ki-input",
+              "ki-list",
+              "ki-list-item",
+              "ki-note",
+              "ki-number-input",
+              "ki-option",
+              "ki-segment",
+              "ki-segmented-control",
+              "ki-select",
+              "ki-stat",
+              "ki-switch",
+              "ki-table",
+              "ki-textarea",
+              "table",
+              "tbody",
+              "td",
+              "th",
+              "thead",
+              "tr"
+            ]
+          },
+          "id": {
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+            "type": "string"
+          },
+          "props": {
+            "type": "object"
+          },
+          "slots": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/$defs/node"
+                  }
+                ]
+              }
+            }
+          },
+          "action": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "minProperties": 1,
+                "additionalProperties": {
+                  "minLength": 1,
+                  "type": "string"
+                }
+              }
+            ]
+          },
+          "collect": {
+            "additionalProperties": {
+              "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+              "type": "string"
+            },
+            "maxProperties": 32,
+            "type": "object"
+          }
+        }
+      }
+    }
+  }
+}

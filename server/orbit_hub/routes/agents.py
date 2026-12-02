@@ -51,6 +51,7 @@ class Groups(Strict):
     meetings: bool
     files: bool
     notes: bool = True
+    generated_ui: bool = True
 
 
 class Access(Strict):
@@ -120,7 +121,7 @@ def mount(app, settings, agents: Agents, configs: AgentConfigStore, identity, bo
         identity(request)
         agent = agents.get(agent_id)
         groups = body(Access, await bounded_body(request, SMALL_BODY_BYTES), "Access").groups
-        # An older Mac does not know `notes`; preserve its stored choice.
+        # Preserve groups omitted by older Macs.
         configs.set_access(
             agent.id, {**configs.access(agent.id), **groups.model_dump(exclude_unset=True)}
         )

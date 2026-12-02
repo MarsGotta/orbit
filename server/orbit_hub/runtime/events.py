@@ -142,6 +142,7 @@ class TurnEvents:
             await runtime.publish(emit("error", data, runtime.turn_ids.get(session_id)))
         runtime.forget_requests(lost)
         for session_id in lost:
+            runtime.ui_turns.pop(session_id, None)
             self.streams.pop(session_id, None)
             self.previews.pop(session_id, None)
             self.retries.pop(session_id, None)
@@ -179,6 +180,7 @@ class TurnEvents:
         runtime = self.runtime
         if runtime.turn_ids.get(session_id) != turn_id:
             return
+        runtime.ui_turns.pop(session_id, None)
         self.streams.pop(session_id, None)
         self.previews.pop(session_id, None)
         self.retries.pop(session_id, None)
@@ -279,20 +281,26 @@ class TurnEvents:
         persisted = True
         warning_code: str | None = None
         work = runtime.work.pop(session_id, None)
-        if status != "error" and text:
+        grant = runtime.ui_turns.pop(session_id, None)
+        if status != "error" and (text or grant):
             now_ms = round(runtime.now() * 1000)
+            summary = work.summary(now_ms) if work is not None else None
             try:
-                runtime.store.chat.append_message(
-                    session_id,
-                    "assistant",
-                    text,
-                    now_ms=now_ms,
-                    work=work.summary(now_ms) if work is not None else None,
+                visible = (
+                    runtime.store.chat.finish_ui_answer(
+                        session_id, grant.user_message_id, text, summary
+                    )
+                    if grant is not None
+                    else None
                 )
+                if visible is not None:
+                    text = visible
+                elif text:
+                    runtime.store.chat.append_message(
+                        session_id, "assistant", text, now_ms=now_ms, work=summary
+                    )
             except HubError as exc:
-                # Persistence failure: the turn still ends and the session
-                # leaves streaming. Other sessions and the upstream
-                # connection remain untouched.
+                # The turn still ends, even when keeping its final text fails.
                 persisted = False
                 warning_code = exc.code
         # A terminal upstream event is an observed fact, not a decision:

@@ -1,0 +1,499 @@
+Orbit chat accepts declarative components from the list below.
+Emit at most 1 surface per response, up to 16384 UTF-8 bytes with fallback, 64 nodes and depth 12 counting the root as one.
+Use text and inline data. Skip links, downloads, outside media, dialog commands and page blocks.
+Pass an optional plain-text fallback for clients that display text.
+
+# Kimen UI-spec emission guide
+Catalog: catalog schema version 1.12.0; elements 0.9.0.
+
+## Format rules
+- Emit exactly ONE JSON document: {"version": 1, "actions": [...], "root": <node>} — no prose, no markdown fences around your final answer.
+- A <node> is {"id": "<id>", "component": "<tag>", "props": {...}, "action": "<name>" or {"<event>": "<name>"}, "collect": {"<name>": "<id>"}, "slots": {"<slot>": [<node or "text">, ...]}}; "id", "props", "action", "collect" and "slots" are optional.
+- "id" is a stable identity for a node the host may update later (a live surface addresses its operations by id): lowercase letters, digits, "-" and "_", starting with a letter or digit, at most 64 characters, unique within the document.
+- Only the components listed below exist. Only their listed props. Enum props allow only their listed values.
+- Props marked "required" MUST be present with a non-blank value unless marked "may be empty": a spec that omits one is rejected.
+- Props marked "URL" accept only http(s) URLs or relative references; every other scheme is rejected, and the host may accept only absolute URLs of the origins it allows.
+- Props marked "node id" name another node of the same spec: give that node an "id" and use the same value; any other value is rejected.
+- Every "action" you bind MUST appear in the top-level "actions" list; actions are named intents delivered to the host as data.
+- "action" is one action name, which fires on the event its component's "Events" line names (on click when the component lists no events), or an object mapping events listed under that component to action names, so each event reports its own action: {"ki-approve": "tool.approved", "ki-deny": "tool.denied"} on a confirmation. Only listed events may be keys, and the object names at least one.
+- "collect" lets a node with an "action" carry the values of other fields, so a form needs one action on its button and none on its fields: each key names an entry of the action data, each value is the "id" of a node of the same spec whose component has a "checked", "selected" or "value" prop. Each bound event fires only when every collected field is valid. At most 32 entries, and a key may not be one of the node's own props.
+- Slot children are nodes or plain text strings — never HTML, never code, never URLs with schemes other than http(s).
+- Styling is not expressible in a spec; appearance belongs to the host theme.
+- For bound actions, use type "button" on ki-button, omit "href-template" on ki-pagination, and set "removable" to true on input chips.
+
+## Components
+### <caption>
+The native caption of a table (`<caption>`): its title, which names the table for assistive technology.
+- Use when: Title every table, as its first child, so the table has an accessible name.
+- Avoid when: Do not use it outside a table, after its thead or tbody, or twice in one table. Never bind an action.
+- Native HTML element: it never binds an action.
+- Slots:
+  - `"" (default)` — Text, with optional `strong` and `em` children. No other element: headings, paragraphs, layout, images and components are rejected as invalid-child.
+
+### <ki-alert>
+
+- Use when: 
+- Avoid when: 
+- Props:
+  - `dismiss-label` (string) (default: "Dismiss")
+  - `dismissed` (boolean) (default: false)
+  - `dismissible` (boolean) (default: false)
+  - `heading` (string)
+  - `layout` (enum: "inline" | "stacked") (default: "inline")
+  - `tone` (enum: "danger" | "info" | "neutral" | "success" | "warning") (default: "neutral")
+- Slots:
+  - `"" (default)` — 
+  - `actions` — 
+  - `icon` — 
+- Events (an action name fires on `ki-dismiss`; {"<event>": "<action>"} fires each listed event's own action):
+  - `ki-dismiss` — 
+
+### <ki-badge>
+
+- Use when: 
+- Avoid when: 
+- Props:
+  - `size` (enum: "md" | "sm" | "xs") (default: "md")
+  - `tone` (enum: "danger" | "info" | "neutral" | "success" | "warning") (default: "neutral")
+- Slots:
+  - `"" (default)` — 
+
+### <ki-button>
+
+- Use when: 
+- Avoid when: 
+- Props:
+  - `disabled` (boolean) (default: false)
+  - `loading` (boolean) (default: false)
+  - `loading-label` (string) (default: "Loading")
+  - `name` (string)
+  - `selected` (boolean) (default: false)
+  - `size` (enum: "lg" | "md" | "sm" | "xl" | "xs") (default: "md")
+  - `toggle` (boolean) (default: false)
+  - `tone` (enum: "danger" | "neutral" | "success") (default: "neutral")
+  - `type` (enum: "button") (default: "button")
+  - `value` (string)
+  - `variant` (enum: "ghost" | "outline" | "primary" | "quaternary" | "secondary") (default: "secondary")
+- Slots:
+  - `"" (default)` — 
+  - `end` — 
+  - `start` — 
+- Events (an action name fires on `ki-change`; {"<event>": "<action>"} fires each listed event's own action):
+  - `ki-change` — 
+
+### <ki-card>
+
+- Use when: 
+- Avoid when: 
+- Props:
+  - `interactive` (boolean) (default: false)
+  - `variant` (enum: "default" | "elevated" | "filled" | "outlined") (default: "default")
+- Slots:
+  - `"" (default)` — 
+  - `footer` — 
+  - `header` — 
+  - `media` — 
+- Events (an action name fires on `ki-activate`; {"<event>": "<action>"} fires each listed event's own action):
+  - `ki-activate` — 
+
+### <ki-chart>
+
+- Use when: 
+- Avoid when: 
+- Props:
+  - `axes` (chart-axes)
+  - `bin-width` (number)
+  - `bins` (number)
+  - `center-label` (string)
+  - `chart-role-label` (string) (default: "chart")
+  - `color` (chart-color)
+  - `conversion-label` (string) (default: "Continue")
+  - `count-label` (string) (default: "Count")
+  - `data` (chart-data)
+  - `dense-label` (string) (default: "This chart has too many cells to plot. Open View data to read the values.")
+  - `description` (string, required)
+  - `domain` (chart-domain)
+  - `drop-off-label` (string) (default: "Drop-off")
+  - `empty-label` (string) (default: "No data to display")
+  - `heading` (string, required)
+  - `heading-level` (number) (default: 3)
+  - `hide-data-label` (string) (default: "Hide data")
+  - `high-label` (string)
+  - `highlight` (string)
+  - `keyboard-label` (string) (default: "Use the arrow keys to inspect values. Press Enter to select a value.")
+  - `label` (chart-field)
+  - `legend-label` (string) (default: "Legend")
+  - `line` (chart-line)
+  - `links` (chart-links)
+  - `low-label` (string)
+  - `markers` (chart-markers)
+  - `max` (number)
+  - `missing-value-label` (string) (default: "—")
+  - `no-data-label` (string) (default: "No data")
+  - `nodes` (chart-nodes)
+  - `orientation` (enum: "horizontal" | "vertical") (default: "vertical")
+  - `other-label` (string) (default: "Other")
+  - `range-label` (string) (default: "Range")
+  - `reference-label` (string) (default: "Reference value")
+  - `share-label` (string) (default: "Share")
+  - `size` (chart-field)
+  - `source-label` (string) (default: "Source")
+  - `stacked` (boolean) (default: false)
+  - `statuses` (chart-statuses)
+  - `summary` (chart-field)
+  - `target-label` (string) (default: "Target")
+  - `total-label` (string) (default: "Total")
+  - `type` (enum: "area" | "bar" | "bar-list" | "combo" | "donut" | "funnel" | "heatmap" | "histogram" | "line" | "radar" | "sankey" | "scatter" | "tracker", required)
+  - `value-label` (string) (default: "Value")
+  - `view-data-label` (string) (default: "View data")
+  - `x` (chart-channel)
+  - `y` (chart-channel)
+- Events (an action name fires on `ki-select`; {"<event>": "<action>"} fires each listed event's own action):
+  - `ki-select` — 
+
+### <ki-checkbox>
+
+- Use when: 
+- Avoid when: 
+- Props:
+  - `checked` (boolean) (default: false)
+  - `custom-error` (string)
+  - `disabled` (boolean) (default: false)
+  - `error-text` (string)
+  - `help-text` (string)
+  - `indeterminate` (boolean) (default: false)
+  - `label-hint` (string)
+  - `name` (string)
+  - `required` (boolean) (default: false)
+  - `size` (enum: "lg" | "md" | "sm") (default: "md")
+  - `value` (string)
+- Slots:
+  - `"" (default)` — 
+- Events (an action name fires on `change`; {"<event>": "<action>"} fires each listed event's own action):
+  - `change` — 
+
+### <ki-description>
+
+- Use when: 
+- Avoid when: 
+- Props:
+  - `name` (string, required) (default: "")
+- Slots:
+  - `"" (default)` — 
+
+### <ki-description-list>
+
+- Use when: 
+- Avoid when: 
+- Props:
+  - `density` (enum: "compact" | "default") (default: "default")
+  - `label` (string, required) (default: "")
+  - `layout` (enum: "columns" | "rows") (default: "rows")
+- Slots:
+  - `"" (default)` — 
+
+### <ki-input>
+
+- Use when: 
+- Avoid when: 
+- Props:
+  - `ai-suggestion-text` (string) (default: "Suggested by AI")
+  - `appearance` (enum: "default" | "filled" | "outlined") (default: "default")
+  - `autocomplete` (string)
+  - `custom-error` (string)
+  - `disabled` (boolean) (default: false)
+  - `error-text` (string)
+  - `help-text` (string)
+  - `label` (string, required)
+  - `label-hidden` (boolean) (default: false)
+  - `label-hint` (string)
+  - `maxlength` (number, 0 to 2147483647)
+  - `minlength` (number, 0 to 2147483647)
+  - `name` (string)
+  - `placeholder` (string)
+  - `readonly` (boolean) (default: false)
+  - `required` (boolean) (default: false)
+  - `show-count` (boolean) (default: false)
+  - `size` (enum: "lg" | "md" | "sm" | "xl" | "xs") (default: "md")
+  - `type` (enum: "email" | "password" | "search" | "tel" | "text" | "url") (default: "text")
+  - `value` (string) (default: "")
+- Slots:
+  - `action` — 
+  - `end` — 
+  - `start` — 
+- Events (an action name fires on `change`; {"<event>": "<action>"} fires each listed event's own action):
+  - `change` — 
+
+### <ki-list>
+
+- Use when: 
+- Avoid when: 
+- Props:
+  - `label` (string)
+  - `name` (string)
+  - `required` (boolean) (default: false)
+  - `selection` (enum: "multiple" | "none" | "single") (default: "none")
+- Slots:
+  - `"" (default)` — 
+- Events (an action name fires on `ki-change`; {"<event>": "<action>"} fires each listed event's own action):
+  - `ki-change` — 
+
+### <ki-list-item>
+
+- Use when: 
+- Avoid when: 
+- Props:
+  - `disabled` (boolean) (default: false)
+  - `selected` (boolean) (default: false)
+  - `size` (enum: "lg" | "md" | "sm" | "xl") (default: "md")
+  - `value` (string)
+- Slots:
+  - `"" (default)` — 
+  - `end` — 
+  - `secondary` — 
+  - `start` — 
+
+### <ki-note>
+
+- Use when: 
+- Avoid when: 
+- Props:
+  - `icon` (boolean) (default: true)
+  - `size` (enum: "md" | "sm") (default: "md")
+  - `tone` (enum: "danger" | "info" | "neutral" | "primary" | "success" | "warning") (default: "neutral")
+- Slots:
+  - `"" (default)` — 
+  - `icon` — 
+
+### <ki-number-input>
+
+- Use when: 
+- Avoid when: 
+- Props:
+  - `custom-error` (string)
+  - `decrease-label` (string) (default: "Decrease {label}")
+  - `disabled` (boolean) (default: false)
+  - `error-text` (string)
+  - `format` (string)
+  - `help-text` (string)
+  - `increase-label` (string) (default: "Increase {label}")
+  - `invalid-number-message` (string) (default: "Enter a number.")
+  - `label` (string, required)
+  - `max` (number)
+  - `maximum-message` (string) (default: "Value adjusted to the maximum of {value}.")
+  - `min` (number)
+  - `minimum-message` (string) (default: "Value adjusted to the minimum of {value}.")
+  - `name` (string)
+  - `required` (boolean) (default: false)
+  - `step` (number) (default: 1)
+  - `steppers` (boolean) (default: false)
+  - `unit` (string)
+  - `value` (number)
+- Events (an action name fires on `change`; {"<event>": "<action>"} fires each listed event's own action):
+  - `change` — 
+
+### <ki-option>
+
+- Use when: 
+- Avoid when: 
+- Props:
+  - `description` (string)
+  - `disabled` (boolean) (default: false)
+  - `value` (string)
+- Slots:
+  - `"" (default)` — 
+  - `start` — 
+
+### <ki-segment>
+
+- Use when: 
+- Avoid when: 
+- Props:
+  - `aria-label` (string)
+  - `disabled` (boolean) (default: false)
+  - `value` (string, required)
+- Slots:
+  - `"" (default)` — 
+  - `start` — 
+
+### <ki-segmented-control>
+
+- Use when: 
+- Avoid when: 
+- Props:
+  - `full-width` (boolean) (default: false)
+  - `label` (string, required)
+  - `size` (enum: "md" | "sm" | "xs") (default: "md")
+  - `value` (string) (default: "")
+- Slots:
+  - `"" (default)` — 
+- Events (an action name fires on `ki-change`; {"<event>": "<action>"} fires each listed event's own action):
+  - `ki-change` — 
+
+### <ki-select>
+
+- Use when: 
+- Avoid when: 
+- Props:
+  - `custom-error` (string)
+  - `disabled` (boolean) (default: false)
+  - `error-text` (string)
+  - `help-text` (string)
+  - `label` (string, required)
+  - `label-hint` (string)
+  - `name` (string)
+  - `placeholder` (string) (default: "")
+  - `required` (boolean) (default: false)
+  - `size` (enum: "lg" | "md" | "sm" | "xl" | "xs") (default: "md")
+  - `value` (string) (default: "")
+- Slots:
+  - `"" (default)` — 
+- Events (an action name fires on `change`; {"<event>": "<action>"} fires each listed event's own action):
+  - `change` — 
+
+### <ki-stat>
+
+- Use when: 
+- Avoid when: 
+- Props:
+  - `delta` (number)
+  - `delta-label` (string)
+  - `direction` (enum: "higher-is-better" | "lower-is-better" | "neutral") (default: "higher-is-better")
+  - `down-label` (string) (default: "down")
+  - `label` (string, required)
+  - `unit` (string)
+  - `up-label` (string) (default: "up")
+  - `value` (number, required)
+- Slots:
+  - `chart` — 
+
+### <ki-switch>
+
+- Use when: 
+- Avoid when: 
+- Props:
+  - `checked` (boolean) (default: false)
+  - `custom-error` (string)
+  - `disabled` (boolean) (default: false)
+  - `help-text` (string)
+  - `name` (string)
+  - `size` (enum: "lg" | "md" | "sm" | "xl") (default: "md")
+  - `value` (string)
+- Slots:
+  - `"" (default)` — 
+  - `end` — 
+- Events (an action name fires on `change`; {"<event>": "<action>"} fires each listed event's own action):
+  - `change` — 
+
+### <ki-table>
+
+- Use when: 
+- Avoid when: 
+- Props:
+  - `density` (enum: "compact" | "default") (default: "default")
+  - `loading` (boolean) (default: false)
+  - `row-selection-label` (string) (default: "Select {row}")
+  - `select-all-label` (string) (default: "Select all rows")
+  - `selectable` (boolean) (default: false)
+  - `sticky-header` (boolean) (default: false)
+- Slots:
+  - `"" (default)` — 
+- Events (an action name alone is rejected, so map each event that should act; {"<event>": "<action>"} fires each listed event's own action):
+  - `ki-selection-change` — 
+  - `ki-sort` — 
+
+### <ki-textarea>
+
+- Use when: 
+- Avoid when: 
+- Props:
+  - `appearance` (enum: "default" | "filled" | "outlined") (default: "default")
+  - `autocomplete` (string)
+  - `custom-error` (string)
+  - `disabled` (boolean) (default: false)
+  - `error-text` (string)
+  - `help-text` (string)
+  - `label` (string, required)
+  - `label-hint` (string)
+  - `maxlength` (number, 0 to 2147483647)
+  - `maxlength-error-text` (string) (default: "Shorten the text to fit the character limit.")
+  - `minlength` (number, 0 to 2147483647)
+  - `name` (string)
+  - `placeholder` (string)
+  - `readonly` (boolean) (default: false)
+  - `required` (boolean) (default: false)
+  - `rows` (number) (default: 2)
+  - `show-count` (boolean) (default: false)
+  - `size` (enum: "lg" | "md" | "sm" | "xl" | "xs") (default: "md")
+  - `value` (string) (default: "")
+- Events (an action name fires on `change`; {"<event>": "<action>"} fires each listed event's own action):
+  - `change` — 
+
+### <table>
+A native data table (`<table>`) for reading records that share the same fields. It is never sorted or selected from a spec.
+- Use when: Show records with the same fields side by side, such as orders and their status. Put it in the default slot of a ki-table, and leave its `selectable` off: a table from a spec is never sorted or selected.
+- Avoid when: Do not use it for layout (use a div), for a list of single items (use ki-list) or inside a cell: tables never nest. Never bind an action.
+- Native HTML element: it never binds an action.
+- Slots:
+  - `"" (default)` — In this order: at most one `caption`, at most one `thead`, then any number of `tbody`. No text and no other element: anything else is rejected as invalid-child.
+
+### <tbody>
+A native body row group of a table (`<tbody>`) that holds its records as rows.
+- Use when: Hold the body rows of a table, after its thead. A table may hold several to group its rows.
+- Avoid when: Do not use it outside a table or before its caption or thead. A totals row is one more body row. Never bind an action.
+- Native HTML element: it never binds an action.
+- Slots:
+  - `"" (default)` — Only `tr` rows. No text and no other element: anything else is rejected as invalid-child.
+
+### <td>
+A native data cell (`<td>`) of a table row.
+- Use when: Hold one field of a record: text, a ki-badge for a status, or a ki-button that acts on the record.
+- Avoid when: Do not use it outside a tr, and never put a table in it. A cell spans exactly one row and one column. Never bind an action on the cell itself.
+- Native HTML element: it never binds an action.
+- Slots:
+  - `"" (default)` — Text, native elements and catalog components, as in a layout `div`. Never a table or a table part: they are rejected as invalid-child.
+
+### <th>
+A native header cell (`<th>`) that heads a column or a row of a table.
+- Use when: Head each column in the header row (scope `col`) and, when one field identifies the record, head each body row with it (scope `row`).
+- Avoid when: Do not use it outside a tr or only to make text bold. A spec cannot sort a column. Never bind an action.
+- Native HTML element: it never binds an action.
+- Props:
+  - `scope` (enum: "col" | "row") — What the cell heads: `col` for the column below it, `row` for the rest of its row. Optional: without it the browser infers it.
+- Slots:
+  - `"" (default)` — Text, native elements and catalog components, as in a layout `div`. Never a table or a table part: they are rejected as invalid-child.
+
+### <thead>
+The native header row group of a table (`<thead>`) that holds the row of column headers.
+- Use when: Hold the header row of a table, after its caption and before its body.
+- Avoid when: Do not use it outside a table, after a tbody, or twice in one table. Never bind an action.
+- Native HTML element: it never binds an action.
+- Slots:
+  - `"" (default)` — Only `tr` rows. No text and no other element: anything else is rejected as invalid-child.
+
+### <tr>
+A native table row (`<tr>`) of header and data cells.
+- Use when: Hold one record, or the header row, inside a thead or a tbody.
+- Avoid when: Do not use it outside a thead or a tbody, or to lay content out in a row (use a div with direction row). A row is never selected or clicked: never bind an action.
+- Native HTML element: it never binds an action.
+- Slots:
+  - `"" (default)` — Only `th` and `td` cells. No text and no other element: anything else is rejected as invalid-child.
+
+## Example (valid)
+```json
+{
+  "root": {
+    "component": "ki-alert",
+    "props": {
+      "layout": "inline"
+    },
+    "slots": {
+      "": [
+        "Example content"
+      ]
+    }
+  },
+  "version": 1
+}
+```
+The example validates against this catalog; imitate its structure.

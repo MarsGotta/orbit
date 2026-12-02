@@ -33,6 +33,7 @@ ALL_ON = {
     "meetings": True,
     "files": True,
     "notes": True,
+    "generated_ui": True,
 }
 # Waits observe the sign-in's outcome; load delays it instead of failing it.
 WAIT_SECONDS = DAEMON_E2E_TIMEOUT_SECONDS

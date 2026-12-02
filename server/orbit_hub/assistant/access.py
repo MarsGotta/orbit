@@ -18,6 +18,7 @@ from types import MappingProxyType
 
 from .. import plugins
 from ..errors import PrivateError
+from ..genui import ACCESS_GROUP, UI_TOOL_NAMES
 from .skills import Skill
 
 # The orbit-mcp tools no group gates: `orbit_devices` names the Macs, which
@@ -37,6 +38,7 @@ TOOLS = MappingProxyType(
         "calendar": ("orbit_calendar",),
         "meetings": ("orbit_meetings", "orbit_transcript", "orbit_note"),
         "files": ("orbit_files_list", "orbit_files_search", "orbit_files_read"),
+        ACCESS_GROUP: UI_TOOL_NAMES,
     }
     | dict(
         plugin.assistant_tools for plugin in plugins.load() if plugin.assistant_tools is not None

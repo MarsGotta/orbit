@@ -32,6 +32,7 @@ ALL_ON = {
     "meetings": True,
     "files": True,
     "notes": True,
+    "generated_ui": True,
 }
 
 

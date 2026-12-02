@@ -13,6 +13,8 @@ import asyncio
 from ..assistant import handover
 from ..assistant.backend import ImageBlock, TextBlock
 from ..attachments import Stored, turn_parts
+from ..genui import SUPPORTED_AGENTS
+from ..genui.turn import TurnGrant, current_grant
 from ..log import report
 from ..meeting_context import MeetingTurn, meeting_context, read_meeting
 from ..protocol import HubError, emit
@@ -252,7 +254,7 @@ class TurnSender:
         runtime.work[session_id] = TurnWork(now_ms)
         # The conversation keeps what the user sees: a meeting question without
         # the transcript that went with it.
-        runtime.store.chat.append_message(
+        user_message_id = runtime.store.chat.append_message(
             session_id,
             "user",
             meeting.visible if meeting is not None else params.text,
@@ -270,6 +272,10 @@ class TurnSender:
         runtime.store.chat.set_status(
             session_id, advance(TurnState.IDLE, TurnState.SUBMITTING).value
         )
+        if runtime.agents.get(agent_id).kind in SUPPORTED_AGENTS:
+            runtime.ui_turns[session_id] = TurnGrant.issue(
+                agent_id, runtime.device, session_id, request_id, user_message_id
+            )
         # Publish before the prompt: upstream may emit before its acknowledgement.
         await runtime.publish(emit("chat.session", {"session_id": session_id}, request_id))
         if state is TurnState.OUTCOME_UNKNOWN:
@@ -284,11 +290,16 @@ class TurnSender:
     async def _prompt(self, session_id, agent_id, connection, binding, blocks) -> None:
         runtime = self.runtime
         try:
-            await connection.prompt(binding["runtime_id"], blocks)
+            marker = current_grant.set(runtime.ui_turns.get(session_id))
+            try:
+                await connection.prompt(binding["runtime_id"], blocks)
+            finally:
+                current_grant.reset(marker)
         except HubError as exc:
             # The submit may have reached the agent; never resend it. A terminal
             # event observed during the RPC keeps its more authoritative state.
             async with runtime.conversations.committing(session_id):
+                runtime.ui_turns.pop(session_id, None)
                 if exc.code == "session_runtime_not_found":
                     connection.live_sessions.discard(binding["runtime_id"])
                     runtime.resumed_message_counts.pop((agent_id, binding["runtime_id"]), None)

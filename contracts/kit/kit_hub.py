@@ -394,16 +394,23 @@ def _wait_for_health(hub: subprocess.Popen, url: str, output: Path) -> None:
 
 
 @contextmanager
-def serving(configuration: Path) -> Iterator[str]:
+def serving(configuration: Path, *, chat_tools: bool = False) -> Iterator[str]:
     """`serve` on a free loopback port until the block ends; yields its URL.
     Fails, with what the hub said, if it exits or never answers /health."""
     port = free_port()
     output = configuration.parent / "serve.log"
+    url = f"http://127.0.0.1:{port}"
+    if chat_tools:
+        config = configuration.parent / "orbit-mcp.toml"
+        _, rest = config.read_text(encoding="utf-8").split("\n", 1)
+        config.write_text(f"hub_url = {_toml(url)}\n{rest}", encoding="utf-8")
     with output.open("w") as log:
         hub = _start(
-            configuration, ["serve", "--port", str(port)], stdout=log, stderr=subprocess.STDOUT
+            configuration,
+            ["serve", "--port", str(port)],
+            stdout=log,
+            stderr=subprocess.STDOUT,
         )
-    url = f"http://127.0.0.1:{port}"
     try:
         _wait_for_health(hub, url, output)
         yield url
@@ -586,6 +593,35 @@ def streamed_answer(text: str) -> bytes:
     return "".join(events).encode()
 
 
+GENUI_PROMPT = "Show the invented freight bay in a card for the contract kit."
+GENUI_SPEC = {
+    "version": 1,
+    "root": {"component": "ki-note", "slots": {"": ["Use bay four."]}},
+}
+
+
+def streamed_ui_tool() -> bytes:
+    delta = {
+        "role": "assistant",
+        "tool_calls": [
+            {
+                "index": 0,
+                "id": "call_invented_surface",
+                "type": "function",
+                "function": {"name": "emit_ui", "arguments": json.dumps(GENUI_SPEC)},
+            }
+        ],
+    }
+    chunks = (
+        _chunk(delta),
+        _chunk({}, "tool_calls"),
+        _chunk({}, usage={"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}),
+    )
+    return (
+        "".join(f"data: {json.dumps(chunk)}\n\n" for chunk in chunks) + "data: [DONE]\n\n"
+    ).encode()
+
+
 class _AgentHandler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         raw = self.rfile.read(int(self.headers.get("content-length", 0)))
@@ -593,13 +629,25 @@ class _AgentHandler(BaseHTTPRequestHandler):
             self.send_error(404)
             return
         try:
-            streamed = json.loads(raw).get("stream") is True
+            request = json.loads(raw)
+            streamed = request.get("stream") is True
         except (ValueError, AttributeError):
             streamed = False
         if not streamed:
             self.send_error(400)
             return
-        body = streamed_answer(self.server.text)
+        messages = request.get("messages", [])
+        if any(GENUI_PROMPT in str(message.get("content")) for message in messages):
+            tool_messages = [message for message in messages if message["role"] == "tool"]
+            listed = any(tool["function"]["name"] == "emit_ui" for tool in request.get("tools", []))
+            if tool_messages:
+                # A refusal does not mimic a successful UI-only answer.
+                result = tool_messages[-1]["content"]
+                body = streamed_answer(" " if '"surface_id":' in result else result)
+            else:
+                body = streamed_ui_tool() if listed else streamed_answer(self.server.text)
+        else:
+            body = streamed_answer(self.server.text)
         self.send_response(200)
         self.send_header("content-type", "text/event-stream")
         self.send_header("content-length", str(len(body)))
@@ -889,7 +937,7 @@ def sample_hub(sample_configuration) -> Iterator[tuple[httpx.Client, dict]]:
     written into it."""
     manifest = read_manifest()
     code = run(sample_configuration, "pair-code").strip()
-    with serving(sample_configuration) as url:
+    with serving(sample_configuration, chat_tools=True) as url:
         paired = pair_device(url, code, KIT_DEVICE_NAME)
         with device_client(url, paired["token"]) as http:
             yield http, manifest

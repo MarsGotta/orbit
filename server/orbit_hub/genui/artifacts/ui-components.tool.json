@@ -1,0 +1,55 @@
+{
+  "name": "ui_components",
+  "description": "Read props, slots, actions, limits and examples for selected Orbit UI components.",
+  "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": false
+  },
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "names"
+    ],
+    "properties": {
+      "names": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "enum": [
+            "caption",
+            "ki-alert",
+            "ki-badge",
+            "ki-button",
+            "ki-card",
+            "ki-chart",
+            "ki-checkbox",
+            "ki-description",
+            "ki-description-list",
+            "ki-input",
+            "ki-list",
+            "ki-list-item",
+            "ki-note",
+            "ki-number-input",
+            "ki-option",
+            "ki-segment",
+            "ki-segmented-control",
+            "ki-select",
+            "ki-stat",
+            "ki-switch",
+            "ki-table",
+            "ki-textarea",
+            "table",
+            "tbody",
+            "td",
+            "th",
+            "thead",
+            "tr"
+          ]
+        },
+        "minItems": 1,
+        "maxItems": 4
+      }
+    }
+  }
+}

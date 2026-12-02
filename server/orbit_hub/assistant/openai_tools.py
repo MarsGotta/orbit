@@ -14,6 +14,8 @@ from pydantic_ai.toolsets import AbstractToolset
 from pydantic_ai.toolsets.abstract import ToolsetTool
 from pydantic_core import SchemaValidator, core_schema
 
+from ..genui import TOOL_NAME, TURN_METADATA, UI_TOOL_NAMES
+from ..genui.turn import current_grant
 from ..log import clear_op, report
 from ..protocol import HubError
 
@@ -149,6 +151,8 @@ class OrbitTools(AbstractToolset[None]):
             await asyncio.gather(owner, return_exceptions=True)
 
     async def get_tools(self, ctx: RunContext[None]) -> dict[str, ToolsetTool[None]]:
+        if current_grant.get() is None and any(name in self._tools for name in UI_TOOL_NAMES):
+            return {name: tool for name, tool in self._tools.items() if name not in UI_TOOL_NAMES}
         return self._tools
 
     async def call_tool(
@@ -160,8 +164,12 @@ class OrbitTools(AbstractToolset[None]):
                 name, f"Tool {name} could not be used: orbit-mcp is no longer running"
             )
         try:
+            grant = current_grant.get() if name == TOOL_NAME else None
             result = await session.call_tool(
-                name, tool_args, read_timeout_seconds=TOOL_CALL_TIMEOUT_SECONDS
+                name,
+                tool_args,
+                read_timeout_seconds=TOOL_CALL_TIMEOUT_SECONDS,
+                **({"meta": {TURN_METADATA: grant.scope}} if grant is not None else {}),
             )
         except MCPError as exc:
             if exc.code == REQUEST_TIMEOUT:

@@ -24,6 +24,7 @@ from ..assistant.backend import (
     PermissionRequest,
     TurnFailed,
 )
+from ..genui.turn import TurnGrant
 from ..interactions import pending_data
 from ..log import current_op, in_store, logger, report
 from ..protocol import HubError, emit
@@ -65,6 +66,7 @@ class DeviceRuntime:
         self.bindings: dict[LiveKey, str] = {}
         self.resumed_message_counts: dict[LiveKey, int | None] = {}
         self.turn_ids: dict[str, str] = {}
+        self.ui_turns: dict[str, TurnGrant] = {}
         # What each conversation's turn in flight did, for its answer (`work`).
         self.work: dict[str, TurnWork] = {}
         # The `chat.send` ids whose message this hub stored, until the socket

@@ -1,0 +1,791 @@
+{
+  "caption": {
+    "version": 1,
+    "root": {
+      "component": "table",
+      "slots": {
+        "": [
+          {
+            "component": "caption",
+            "slots": {
+              "": [
+                "Bay schedule"
+              ]
+            }
+          },
+          {
+            "component": "thead",
+            "slots": {
+              "": [
+                {
+                  "component": "tr",
+                  "slots": {
+                    "": [
+                      {
+                        "component": "th",
+                        "slots": {
+                          "": [
+                            "Bay"
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "component": "tbody",
+            "slots": {
+              "": [
+                {
+                  "component": "tr",
+                  "slots": {
+                    "": [
+                      {
+                        "component": "td",
+                        "slots": {
+                          "": [
+                            "Four"
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  },
+  "ki-alert": {
+    "root": {
+      "component": "ki-alert",
+      "props": {
+        "layout": "inline"
+      },
+      "slots": {
+        "": [
+          "Example content"
+        ]
+      }
+    },
+    "version": 1
+  },
+  "ki-badge": {
+    "root": {
+      "component": "ki-badge",
+      "props": {
+        "size": "md"
+      },
+      "slots": {
+        "": [
+          "Example content"
+        ]
+      }
+    },
+    "version": 1
+  },
+  "ki-button": {
+    "version": 1,
+    "root": {
+      "component": "ki-button",
+      "slots": {
+        "": [
+          "Show schedule"
+        ]
+      },
+      "props": {
+        "type": "button"
+      }
+    }
+  },
+  "ki-card": {
+    "root": {
+      "component": "ki-card",
+      "props": {
+        "variant": "default"
+      },
+      "slots": {
+        "": [
+          "Example content"
+        ]
+      }
+    },
+    "version": 1
+  },
+  "ki-chart": {
+    "version": 1,
+    "root": {
+      "component": "ki-chart",
+      "props": {
+        "type": "bar",
+        "heading": "Loads by bay",
+        "description": "Bay four received three loads",
+        "data": {
+          "rows": [
+            {
+              "bay": "Four",
+              "loads": 3
+            }
+          ]
+        },
+        "x": {
+          "field": "bay",
+          "type": "nominal"
+        },
+        "y": {
+          "field": "loads",
+          "type": "quantitative"
+        }
+      }
+    }
+  },
+  "ki-checkbox": {
+    "root": {
+      "component": "ki-checkbox",
+      "props": {
+        "size": "lg"
+      },
+      "slots": {
+        "": [
+          "Example content"
+        ]
+      }
+    },
+    "version": 1
+  },
+  "ki-description": {
+    "root": {
+      "component": "ki-description",
+      "props": {
+        "name": "Example"
+      },
+      "slots": {
+        "": [
+          "Example content"
+        ]
+      }
+    },
+    "version": 1
+  },
+  "ki-description-list": {
+    "version": 1,
+    "root": {
+      "component": "ki-description-list",
+      "slots": {
+        "": [
+          {
+            "component": "ki-description",
+            "slots": {
+              "": [
+                "Four"
+              ]
+            },
+            "props": {
+              "name": "Bay"
+            }
+          }
+        ]
+      },
+      "props": {
+        "label": "Schedule"
+      }
+    }
+  },
+  "ki-input": {
+    "root": {
+      "component": "ki-input",
+      "props": {
+        "appearance": "default",
+        "label": "Example"
+      }
+    },
+    "version": 1
+  },
+  "ki-list": {
+    "root": {
+      "component": "ki-list",
+      "props": {
+        "selection": "multiple"
+      },
+      "slots": {
+        "": [
+          "Example content"
+        ]
+      }
+    },
+    "version": 1
+  },
+  "ki-list-item": {
+    "root": {
+      "component": "ki-list-item",
+      "props": {
+        "size": "lg"
+      },
+      "slots": {
+        "": [
+          "Example content"
+        ]
+      }
+    },
+    "version": 1
+  },
+  "ki-note": {
+    "root": {
+      "component": "ki-note",
+      "props": {
+        "size": "md"
+      },
+      "slots": {
+        "": [
+          "Example content"
+        ]
+      }
+    },
+    "version": 1
+  },
+  "ki-number-input": {
+    "root": {
+      "component": "ki-number-input",
+      "props": {
+        "label": "Example"
+      }
+    },
+    "version": 1
+  },
+  "ki-option": {
+    "root": {
+      "component": "ki-option",
+      "slots": {
+        "": [
+          "Example content"
+        ]
+      }
+    },
+    "version": 1
+  },
+  "ki-segment": {
+    "root": {
+      "component": "ki-segment",
+      "props": {
+        "value": "Example"
+      },
+      "slots": {
+        "": [
+          "Example content"
+        ]
+      }
+    },
+    "version": 1
+  },
+  "ki-segmented-control": {
+    "root": {
+      "component": "ki-segmented-control",
+      "props": {
+        "label": "Example",
+        "size": "md"
+      },
+      "slots": {
+        "": [
+          "Example content"
+        ]
+      }
+    },
+    "version": 1
+  },
+  "ki-select": {
+    "root": {
+      "component": "ki-select",
+      "props": {
+        "label": "Example",
+        "size": "lg"
+      },
+      "slots": {
+        "": [
+          "Example content"
+        ]
+      }
+    },
+    "version": 1
+  },
+  "ki-stat": {
+    "root": {
+      "component": "ki-stat",
+      "props": {
+        "direction": "higher-is-better",
+        "label": "Example",
+        "value": 1
+      }
+    },
+    "version": 1
+  },
+  "ki-switch": {
+    "root": {
+      "component": "ki-switch",
+      "props": {
+        "size": "lg"
+      },
+      "slots": {
+        "": [
+          "Example content"
+        ]
+      }
+    },
+    "version": 1
+  },
+  "ki-table": {
+    "version": 1,
+    "root": {
+      "component": "ki-table",
+      "slots": {
+        "": [
+          {
+            "component": "table",
+            "slots": {
+              "": [
+                {
+                  "component": "caption",
+                  "slots": {
+                    "": [
+                      "Bay schedule"
+                    ]
+                  }
+                },
+                {
+                  "component": "thead",
+                  "slots": {
+                    "": [
+                      {
+                        "component": "tr",
+                        "slots": {
+                          "": [
+                            {
+                              "component": "th",
+                              "slots": {
+                                "": [
+                                  "Bay"
+                                ]
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "component": "tbody",
+                  "slots": {
+                    "": [
+                      {
+                        "component": "tr",
+                        "slots": {
+                          "": [
+                            {
+                              "component": "td",
+                              "slots": {
+                                "": [
+                                  "Four"
+                                ]
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  },
+  "ki-textarea": {
+    "root": {
+      "component": "ki-textarea",
+      "props": {
+        "appearance": "default",
+        "label": "Example"
+      }
+    },
+    "version": 1
+  },
+  "table": {
+    "version": 1,
+    "root": {
+      "component": "table",
+      "slots": {
+        "": [
+          {
+            "component": "caption",
+            "slots": {
+              "": [
+                "Bay schedule"
+              ]
+            }
+          },
+          {
+            "component": "thead",
+            "slots": {
+              "": [
+                {
+                  "component": "tr",
+                  "slots": {
+                    "": [
+                      {
+                        "component": "th",
+                        "slots": {
+                          "": [
+                            "Bay"
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "component": "tbody",
+            "slots": {
+              "": [
+                {
+                  "component": "tr",
+                  "slots": {
+                    "": [
+                      {
+                        "component": "td",
+                        "slots": {
+                          "": [
+                            "Four"
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  },
+  "tbody": {
+    "version": 1,
+    "root": {
+      "component": "table",
+      "slots": {
+        "": [
+          {
+            "component": "caption",
+            "slots": {
+              "": [
+                "Bay schedule"
+              ]
+            }
+          },
+          {
+            "component": "thead",
+            "slots": {
+              "": [
+                {
+                  "component": "tr",
+                  "slots": {
+                    "": [
+                      {
+                        "component": "th",
+                        "slots": {
+                          "": [
+                            "Bay"
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "component": "tbody",
+            "slots": {
+              "": [
+                {
+                  "component": "tr",
+                  "slots": {
+                    "": [
+                      {
+                        "component": "td",
+                        "slots": {
+                          "": [
+                            "Four"
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  },
+  "td": {
+    "version": 1,
+    "root": {
+      "component": "table",
+      "slots": {
+        "": [
+          {
+            "component": "caption",
+            "slots": {
+              "": [
+                "Bay schedule"
+              ]
+            }
+          },
+          {
+            "component": "thead",
+            "slots": {
+              "": [
+                {
+                  "component": "tr",
+                  "slots": {
+                    "": [
+                      {
+                        "component": "th",
+                        "slots": {
+                          "": [
+                            "Bay"
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "component": "tbody",
+            "slots": {
+              "": [
+                {
+                  "component": "tr",
+                  "slots": {
+                    "": [
+                      {
+                        "component": "td",
+                        "slots": {
+                          "": [
+                            "Four"
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  },
+  "th": {
+    "version": 1,
+    "root": {
+      "component": "table",
+      "slots": {
+        "": [
+          {
+            "component": "caption",
+            "slots": {
+              "": [
+                "Bay schedule"
+              ]
+            }
+          },
+          {
+            "component": "thead",
+            "slots": {
+              "": [
+                {
+                  "component": "tr",
+                  "slots": {
+                    "": [
+                      {
+                        "component": "th",
+                        "slots": {
+                          "": [
+                            "Bay"
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "component": "tbody",
+            "slots": {
+              "": [
+                {
+                  "component": "tr",
+                  "slots": {
+                    "": [
+                      {
+                        "component": "td",
+                        "slots": {
+                          "": [
+                            "Four"
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  },
+  "thead": {
+    "version": 1,
+    "root": {
+      "component": "table",
+      "slots": {
+        "": [
+          {
+            "component": "caption",
+            "slots": {
+              "": [
+                "Bay schedule"
+              ]
+            }
+          },
+          {
+            "component": "thead",
+            "slots": {
+              "": [
+                {
+                  "component": "tr",
+                  "slots": {
+                    "": [
+                      {
+                        "component": "th",
+                        "slots": {
+                          "": [
+                            "Bay"
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "component": "tbody",
+            "slots": {
+              "": [
+                {
+                  "component": "tr",
+                  "slots": {
+                    "": [
+                      {
+                        "component": "td",
+                        "slots": {
+                          "": [
+                            "Four"
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  },
+  "tr": {
+    "version": 1,
+    "root": {
+      "component": "table",
+      "slots": {
+        "": [
+          {
+            "component": "caption",
+            "slots": {
+              "": [
+                "Bay schedule"
+              ]
+            }
+          },
+          {
+            "component": "thead",
+            "slots": {
+              "": [
+                {
+                  "component": "tr",
+                  "slots": {
+                    "": [
+                      {
+                        "component": "th",
+                        "slots": {
+                          "": [
+                            "Bay"
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "component": "tbody",
+            "slots": {
+              "": [
+                {
+                  "component": "tr",
+                  "slots": {
+                    "": [
+                      {
+                        "component": "td",
+                        "slots": {
+                          "": [
+                            "Four"
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  }
+}
