@@ -1,12 +1,12 @@
 use crate::daemon_thread::EmbeddedDaemon;
 use orbit_app_core::{
     AppBootstrap, AppCommand, AppError, AppSnapshot, CommandError, CommandReceipt, DaemonClient,
-    SettingsUpdateState, UpdateService, UpdateSnapshot,
+    ReadPage, SettingsUpdateState, UpdateService, UpdateSnapshot,
 };
 use orbit_app_core::{ChatMessage, ChatSessionSummary};
 use orbit_core::{
     refusal::{Refusal, UpdateCause},
-    topics::{Cursor, Knowledge, Page},
+    topics::Cursor,
 };
 use tauri::{AppHandle, State};
 use tauri_plugin_opener::OpenerExt;
@@ -20,7 +20,7 @@ pub fn orbit_snapshot(client: State<'_, DaemonClient>) -> AppBootstrap {
 pub async fn orbit_read_sessions_page(
     cursor: Option<Cursor>,
     client: State<'_, DaemonClient>,
-) -> Result<Knowledge<Page<ChatSessionSummary>>, AppError> {
+) -> Result<ReadPage<ChatSessionSummary>, AppError> {
     client.read_sessions_page(cursor).await
 }
 
@@ -30,7 +30,7 @@ pub async fn orbit_read_session_messages(
     session_id: String,
     cursor: Option<Cursor>,
     client: State<'_, DaemonClient>,
-) -> Result<Knowledge<Page<ChatMessage>>, AppError> {
+) -> Result<ReadPage<ChatMessage>, AppError> {
     client.read_session_messages_page(session_id, cursor).await
 }
 

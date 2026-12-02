@@ -19,9 +19,21 @@ vi.mock("@tauri-apps/api/core", () => ({
   },
 }));
 
+vi.mock("orbit-ui/bridge/generated/featureEvents", () => ({
+  featureEvents: { status: "orbit://feature/test-status" },
+}));
+
 afterEach(() => {
   listeners.clear();
   invoked.length = 0;
+});
+
+it("subscribes to the generated feature events", async () => {
+  const { TauriPort } = await import("./tauri-port");
+  const stop = await new TauriPort().subscribeFrames(vi.fn());
+  expect([...listeners.keys()]).toEqual(["orbit://feature/test-status"]);
+  stop();
+  expect(listeners.size).toBe(0);
 });
 
 describe("the quit flush on Orbit.app", () => {

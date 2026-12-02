@@ -13,12 +13,30 @@ pub mod recording;
 pub mod status;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(
+    feature = "ts",
+    ts(
+        rename = "ReadKnowledge",
+        export_to = "../../packages/orbit-ui/bridge/generated/"
+    )
+)]
 #[serde(tag = "state", rename_all = "snake_case")]
 #[must_use]
 pub enum Knowledge<T> {
-    Unknown { why: Pending },
-    Absent { refusal: Refusal },
-    Present { value: T, as_of_ms: Option<i64> },
+    Unknown {
+        #[cfg_attr(feature = "ts", ts(type = "unknown"))]
+        why: Pending,
+    },
+    Absent {
+        #[cfg_attr(feature = "ts", ts(type = "import(\"../refusal\").Refusal"))]
+        refusal: Refusal,
+    },
+    Present {
+        value: T,
+        #[cfg_attr(feature = "ts", ts(type = "number | null"))]
+        as_of_ms: Option<i64>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -115,38 +133,67 @@ impl TopicFrame {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(
+    feature = "ts",
+    ts(export_to = "../../packages/orbit-ui/bridge/generated/")
+)]
 pub struct SessionOrigin {
     pub session_id: String,
     pub agent_id: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(
+    feature = "ts",
+    ts(
+        rename = "ReadPageValue",
+        export_to = "../../packages/orbit-ui/bridge/generated/"
+    )
+)]
 pub struct Page<T> {
     pub items: Vec<T>,
     pub next: Option<Cursor>,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub total: u64,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub revision: u64,
     /// The daemon's confirmed storage version when this page's local content
     /// was read. Other topic pages omit it until they use that read contract.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(skip))]
     pub store_version: Option<u64>,
     /// Only conversation message reads carry this durable origin. Keeping it
     /// here avoids repeating it in the 32 KiB session list. Older peers omit it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub handed_over_from: Option<Box<SessionOrigin>>,
 }
 
+// The TypeScript projection of these IPC cursors covers assistant reads.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(
+    feature = "ts",
+    ts(
+        rename = "AssistantCursor",
+        export_to = "../../packages/orbit-ui/bridge/generated/"
+    )
+)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Cursor {
+    #[cfg_attr(feature = "ts", ts(skip))]
     StartAndId {
         start_ms: i64,
         id: String,
     },
+    #[cfg_attr(feature = "ts", ts(skip))]
     DescendingDateAndId {
         date_ms: i64,
         id: String,
     },
+    #[cfg_attr(feature = "ts", ts(skip))]
     Segment {
         index: u64,
         revision: u64,
@@ -156,11 +203,14 @@ pub enum Cursor {
         id: String,
     },
     Index {
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
         index: u64,
     },
+    #[cfg_attr(feature = "ts", ts(skip))]
     Name {
         name: String,
     },
+    #[cfg_attr(feature = "ts", ts(skip))]
     ByteRange {
         offset: u64,
     },

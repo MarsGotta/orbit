@@ -1,7 +1,5 @@
-use orbit_app_core::{DaemonClient, features::FeatureFrame};
+use orbit_app_core::{DaemonClient, feature_event_name, features::FeatureFrame};
 use tauri::{Emitter, Manager};
-
-pub const FEATURE_EVENT_PREFIX: &str = "orbit://feature/";
 
 fn emit_feature_frames<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
@@ -45,7 +43,7 @@ fn emit_feature_frames<R: tauri::Runtime>(
         if let FeatureFrame::Notes { view, .. } = &frame {
             crate::distillation_notices::follow_notes(app, view.as_ref());
         }
-        let event = format!("{FEATURE_EVENT_PREFIX}{}", frame.feature().as_str());
+        let event = feature_event_name(frame.feature());
         // The recording frame also says whether the floating panel
         // has something to say; it is shown or hidden after the frame went out.
         let panel = crate::panel::panel_visible(&frame);
