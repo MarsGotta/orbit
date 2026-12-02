@@ -52,7 +52,7 @@ pub const HUB_HTTP_TIMEOUT: Duration = Duration::from_secs(HUB_HTTP_TIMEOUT_SECO
 /// In seconds, as the interface reads it: how long it keeps a choice the hub
 /// confirms (`packages/orbit-ui/state/ceilings.ts`, `contracts/constants.json`).
 const HUB_HTTP_TIMEOUT_SECONDS: u64 = 90;
-const HUB_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+pub const HUB_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// The hub's ceiling for one voice request, queue and provider, itself
 /// outside the provider's 180 s call (`INTERACTIVE_TRANSCRIPTION_TIMEOUT_SECONDS`
 /// in `server/orbit_hub/transcription.py`; contracts/constants.json compares

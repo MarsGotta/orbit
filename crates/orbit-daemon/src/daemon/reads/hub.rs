@@ -91,7 +91,7 @@ impl HubReadContext {
             }
             Err(_) => {
                 return Knowledge::Absent {
-                    refusal: timed_out(started, Operation::SessionList),
+                    refusal: timed_out(started, Operation::SessionList, SESSION_READ_DEADLINE),
                 };
             }
         };
@@ -180,7 +180,7 @@ impl HubReadContext {
             }
             Err(_) => {
                 return Knowledge::Absent {
-                    refusal: timed_out(started, Operation::Chat),
+                    refusal: timed_out(started, Operation::Chat, SESSION_READ_DEADLINE),
                 };
             }
         };
@@ -314,11 +314,11 @@ fn bounded_conversation_page<T: Serialize>(
     }
 }
 
-pub(super) fn timed_out(started: Instant, operation: Operation) -> Refusal {
+fn timed_out(started: Instant, operation: Operation, deadline: Duration) -> Refusal {
     Refusal::Timeout {
         operation,
         waited_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
-        deadline_ms: SESSION_READ_DEADLINE.as_millis() as u64,
+        deadline_ms: deadline.as_millis() as u64,
     }
 }
 
@@ -360,9 +360,13 @@ pub(super) fn hub_refusal(
             },
         }
     } else if let Some(failure) = error.downcast_ref::<reqwest::Error>() {
+        // Reqwest classifies timeouts without carrying the configured duration.
         match crate::hub::TransportCause::of(failure) {
-            crate::hub::TransportCause::ConnectionTimeout | crate::hub::TransportCause::Timeout => {
-                timed_out(started, operation)
+            crate::hub::TransportCause::ConnectionTimeout => {
+                timed_out(started, operation, crate::hub::HUB_CONNECT_TIMEOUT)
+            }
+            crate::hub::TransportCause::Timeout => {
+                timed_out(started, operation, crate::hub::HUB_HTTP_TIMEOUT)
             }
             crate::hub::TransportCause::Connection => Refusal::HubUnreachable { since_ms: None },
             crate::hub::TransportCause::Cut => Refusal::UpstreamFailed {
