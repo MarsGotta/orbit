@@ -7,6 +7,7 @@ import { Dialog } from "orbit-ui/design/Dialog";
 import { EditMenu } from "orbit-ui/design/EditMenu";
 import { chooseTheme } from "orbit-ui/design/theme";
 import "orbit-ui/design/tokens.css";
+import { FloatingSection } from "./showcase/sheet/PartSections";
 import { runBridge } from "./test-overlays-bridge";
 
 afterEach(() => {
@@ -173,4 +174,21 @@ it("keeps Enter inside a multiline edit, and saves once from a one-line field", 
   expect(save).toHaveBeenCalledOnce();
   expect(close).toHaveBeenCalledOnce();
   await expect.element(trigger).toHaveFocus();
+});
+
+it.each(["light", "dark"] as const)("leaves the design sheet usable in %s", async (theme) => {
+  chooseTheme(theme);
+  render(<FloatingSection />);
+  const dialog = page.getByRole("dialog", { name: "Cambiar el título" });
+  // Wait for existing custom elements to render before testing the initial state.
+  await expect.element(page.getByRole("button", { name: "Abrir nota" })).toBeVisible();
+  expect(document.querySelector("ki-dialog")).toBeNull();
+  const opener = page.getByRole("button", { name: "Abrir diálogo" });
+  (opener.element() as HTMLElement).focus();
+  await userEvent.keyboard("{Enter}");
+  await expect.element(dialog).toBeVisible();
+  await expect.element(page.getByRole("textbox", { name: "Título" })).toHaveFocus();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(dialog).not.toBeInTheDocument();
+  await expect.element(opener).toHaveFocus();
 });

@@ -27,6 +27,11 @@
   }
   // Follow the rendered order and visit assigned light DOM only at its slot.
   function* children(element) {
+    if (element.matches("details:not([open])")) {
+      const summary = element.querySelector(":scope > summary");
+      if (summary) yield summary;
+      return;
+    }
     for (const child of (element.shadowRoot || element).childNodes) {
       if (child instanceof HTMLElement && child.tagName === "SLOT") {
         if (exposed(child)) yield* child.assignedNodes({ flatten: true });
@@ -42,6 +47,13 @@
       yield* descendants(child);
     }
   }
+  function isDisclosure(element) {
+    return (
+      element.tagName === "SUMMARY" &&
+      element.parentElement?.tagName === "DETAILS" &&
+      element.parentElement.querySelector(":scope > summary") === element
+    );
+  }
   function role(element) {
     const explicit = element.getAttribute("role");
     if (explicit) return explicit.split(" ")[0];
@@ -51,6 +63,7 @@
       if (["checkbox", "radio"].includes(element.type)) return element.type;
       return "textbox";
     }
+    if (isDisclosure(element)) return "button";
     if (tag === "a" && element.hasAttribute("href")) return "link";
     if (/^h[1-6]$/.test(tag)) return "heading";
     return (
@@ -200,6 +213,7 @@
         index: rows.length + 1,
         target: target(element),
       };
+      if (isDisclosure(element)) row.expanded = element.parentElement.open;
       if (element.tagName === "SELECT") row.text = clean(element.selectedOptions[0]?.textContent);
       if (kind === "checkbox" || kind === "switch" || kind === "radio") {
         const checked = element.getAttribute("aria-checked");

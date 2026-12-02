@@ -1,5 +1,4 @@
-import { createHighlighterCore, type HighlighterCore } from "shiki/core";
-import { createJavaScriptRegexEngine } from "shiki/engine/javascript";
+import type { HighlighterCore } from "shiki/core";
 
 /**
  * The languages the chat colours, by the names models write after the fence.
@@ -50,7 +49,7 @@ export interface CodeToken {
 
 let highlighter: Promise<HighlighterCore> | null = null;
 
-function grammarOf(language: string): Grammar | null {
+export function grammarOf(language: string): Grammar | null {
   const name = language.toLowerCase();
   if (Object.hasOwn(GRAMMARS, name)) return name as Grammar;
   return ALIASES[name] ?? null;
@@ -64,11 +63,14 @@ function grammarOf(language: string): Grammar | null {
 export async function highlight(code: string, language: string): Promise<CodeToken[][] | null> {
   const grammar = grammarOf(language);
   if (grammar === null) return null;
-  highlighter ??= createHighlighterCore({
-    themes: [import("shiki/themes/github-light.mjs"), import("shiki/themes/github-dark.mjs")],
-    langs: [],
-    engine: createJavaScriptRegexEngine(),
-  });
+  highlighter ??= Promise.all([import("shiki/core"), import("shiki/engine/javascript")]).then(
+    ([{ createHighlighterCore }, { createJavaScriptRegexEngine }]) =>
+      createHighlighterCore({
+        themes: [import("shiki/themes/github-light.mjs"), import("shiki/themes/github-dark.mjs")],
+        langs: [],
+        engine: createJavaScriptRegexEngine(),
+      }),
+  );
   const core = await highlighter;
   if (!core.getLoadedLanguages().includes(grammar)) {
     await core.loadLanguage(GRAMMARS[grammar]());

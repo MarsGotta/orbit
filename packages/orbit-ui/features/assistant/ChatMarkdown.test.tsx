@@ -18,14 +18,19 @@ vi.mock("../../bridge/clipboard", () => ({
 const CODE = "```ts\nconst total = 3;\nconsole.log(total);\n```";
 const TABLE = "| Sala | Plazas |\n| --- | ---: |\n| Norte | 8 |\n| Sur | 12 |";
 
+function sourceOf(figure: HTMLElement) {
+  const block = figure.querySelector("ki-code-block");
+  return (block?.shadowRoot ?? figure).querySelector("pre code");
+}
+
 describe("code blocks", () => {
   it("shows the language and copies exactly the code", async () => {
     copied.texts = [];
     render(<ChatMarkdown source={`Mira:\n\n${CODE}\n\nListo.`} />);
     const block = screen.getByRole("figure");
     expect(within(block).getByText("TypeScript")).toBeTruthy();
-    expect(block.querySelector("pre code")?.textContent).toBe(
-      "const total = 3;\nconsole.log(total);",
+    await waitFor(() =>
+      expect(sourceOf(block)?.textContent).toBe("const total = 3;\nconsole.log(total);"),
     );
     await userEvent.click(within(block).getByRole("button", { name: "Copiar código" }));
     expect(copied.texts).toEqual(["const total = 3;\nconsole.log(total);"]);
@@ -56,15 +61,18 @@ describe("code blocks", () => {
 
   it("colours a block with a known language once the highlighter loads", async () => {
     render(<ChatMarkdown source={CODE} />);
-    const code = screen.getByRole("figure").querySelector("pre code");
-    await waitFor(() => expect(code?.querySelector("span[style*='--shiki-dark']")).not.toBeNull());
-    expect(code?.textContent).toBe("const total = 3;\nconsole.log(total);");
+    const block = screen.getByRole("figure");
+    await waitFor(() =>
+      expect(sourceOf(block)?.querySelector(".syntax-keyword")?.textContent).toBe("const"),
+    );
+    expect(sourceOf(block)?.textContent).toBe("const total = 3;\nconsole.log(total);");
   });
 
-  it("leaves a block without a language as plain text, with its copy button", () => {
+  it("leaves a block without a language as plain text, with its copy button", async () => {
     render(<ChatMarkdown source={"```\nnpm test\n```"} />);
     const block = screen.getByRole("figure");
-    expect(block.querySelector("pre code span")).toBeNull();
+    await waitFor(() => expect(sourceOf(block)?.textContent).toBe("npm test"));
+    expect(sourceOf(block)?.querySelector("[class^='syntax-']")).toBeNull();
     expect(within(block).getByRole("button", { name: "Copiar código" })).toBeTruthy();
   });
 

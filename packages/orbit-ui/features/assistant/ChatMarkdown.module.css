@@ -89,6 +89,16 @@
   overflow: hidden;
 }
 
+.code ki-code-block {
+  --ki-code-font-size: calc(var(--o-font-12-5) * var(--o-reading-scale, 1));
+}
+
+.code ki-code-block::part(figure) {
+  border: 0;
+  border-radius: 0;
+}
+
+/* Orbit owns copy so it goes through the frame's clipboard and keeps its feedback. */
 /* «Python · exportar_tarifas.py» and its copy icon. */
 .code figcaption {
   display: flex;

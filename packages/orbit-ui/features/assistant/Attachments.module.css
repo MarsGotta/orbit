@@ -79,56 +79,53 @@
   border-radius: var(--o-radius-lg);
 }
 
-.thumbnail {
-  display: block;
-  width: 72px;
-  height: 52px;
+.thumbnail,
+.fileChip {
+  display: inline-flex;
+  align-items: stretch;
+  max-width: 100%;
+  min-width: 0;
   padding: 0;
-  overflow: hidden;
   border: 0;
   border-radius: var(--o-radius-md);
-  background: var(--o-raised);
+  background: transparent;
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.thumbnail {
   cursor: zoom-in;
 }
 
 .thumbnail img {
-  width: 100%;
-  height: 100%;
+  flex: none;
+  width: 72px;
+  height: 52px;
+  border-radius: var(--o-radius-md);
   object-fit: cover;
 }
 
-.fileChip,
-.file {
-  max-width: 100%;
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
-  padding: 6px 10px;
-  border: 1px solid var(--o-line);
-  border-radius: var(--o-radius-lg);
-  background: transparent;
-  color: var(--o-ink);
-  font: var(--o-text-meta);
+.thumbnail:has(img) ki-file-card::part(icon) {
+  display: none;
 }
 
-.fileChip {
-  cursor: pointer;
-  transition: background var(--o-dur-fast);
-}
-
-.fileChip:hover {
+.thumbnail:hover ki-file-card::part(card),
+.fileChip:hover ki-file-card::part(card) {
   background: var(--o-hover);
 }
 
-.fileName {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  max-width: 100%;
 }
 
-.fileFacts {
-  color: var(--o-ink3);
+.attachments ki-file-card {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .fileActions {

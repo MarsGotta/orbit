@@ -9,6 +9,12 @@ export default defineConfig({
   optimizeDeps: {
     include: [
       "@testing-library/react",
+      "orbit-ui > @kimen/react/ki-tool-call",
+      "orbit-ui > @kimen/react/ki-reasoning",
+      "orbit-ui > @kimen/react/ki-plan-step",
+      "orbit-ui > @kimen/react/ki-plan",
+      "orbit-ui > @kimen/react/ki-file-card",
+      "orbit-ui > @kimen/react/ki-code-block",
       "orbit-ui > @kimen/react/ki-checkbox",
       "orbit-ui > @kimen/react/ki-dialog",
       "orbit-ui > @kimen/react/ki-menu",
@@ -34,6 +40,8 @@ export default defineConfig({
       "src/test-design-select.browser.tsx",
       "src/test-design-controls.browser.tsx",
       "src/test-design-dialog.browser.tsx",
+      "src/test-assistant-pieces.browser.tsx",
+      "src/test-assistant-work.browser.tsx",
       "src/test-design-overlays.browser.tsx",
     ],
     browser: {

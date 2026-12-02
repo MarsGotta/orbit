@@ -61,6 +61,11 @@ const base = {
       steps: (count: number) =>
         pluralRules().select(count) === "one" ? "1 paso" : `${numberFormat().format(count)} pasos`,
       reasoning: "Razonamiento",
+      toolFailed: "Falló",
+      planProgress: "Progreso del plan",
+      planUpdates: "Actualizaciones del plan",
+      planRunning: "En curso: {step} ({number}/{total})",
+      planCount: "{done} de {total} pasos",
       stepStatus: {
         pending: "Pendiente",
         in_progress: "En curso",

@@ -1,3 +1,7 @@
+import { KiFileCard } from "@kimen/react/ki-file-card";
+import "@kimen/tokens/css/ki-file-card";
+import "@kimen/tokens/css/ki-icon";
+import "../../design/kimen-theme.css";
 import { useCopy } from "../../i18n/CopyProvider";
 import { useEffect, useRef, useState } from "react";
 import { openAttachment } from "../../bridge/attachments";
@@ -11,6 +15,10 @@ import { fileFacts } from "./attachment-format";
 import { useAttachmentUrl, useGallery } from "./use-attachment-url";
 import styles from "./Attachments.module.css";
 
+function FileCard({ attachment }: { attachment: Attachment }) {
+  return <KiFileCard name={attachment.name} type={fileFacts(attachment)} />;
+}
+
 /** A preview can open the original even before its nearby bytes have arrived. */
 function ThumbnailButton({ attachment, url }: { attachment: Attachment; url?: string }) {
   const es = useCopy();
@@ -23,6 +31,7 @@ function ThumbnailButton({ attachment, url }: { attachment: Attachment; url?: st
       type="button"
     >
       {url !== undefined && <img alt={attachment.name} src={url} />}
+      <FileCard attachment={attachment} />
     </button>
   );
 }
@@ -81,8 +90,7 @@ function PdfChip({ attachment }: { attachment: Attachment }) {
       onClick={() => view(attachment)}
       type="button"
     >
-      <span className={styles.fileName}>{attachment.name}</span>
-      <span className={styles.fileFacts}>· {fileFacts(attachment)}</span>
+      <FileCard attachment={attachment} />
     </button>
   );
 }
@@ -103,8 +111,7 @@ function FileChip({ attachment }: { attachment: Attachment }) {
   };
   return (
     <div aria-label={attachment.name} className={styles.file} role="group">
-      <span className={styles.fileName}>{attachment.name}</span>
-      <span className={styles.fileFacts}>{fileFacts(attachment)}</span>
+      <FileCard attachment={attachment} />
       <span className={styles.fileActions}>
         <Button onClick={() => open(false)} size={28} variant="ghost">
           {es.attachments.open}

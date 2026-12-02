@@ -77,6 +77,9 @@ function Answer({
   return (
     <article aria-label={es.assistant.answerLabel} className={styles.answer}>
       {head}
+      {message.attachments !== undefined && message.attachments.length > 0 && (
+        <MessageAttachments attachments={message.attachments} />
+      )}
       <AssistantAnswer
         busy={answering.busy ?? false}
         listenable={answering.listenable ?? true}

@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Attachment } from "../../bridge/generated/Attachment";
 import type { ChatMessage } from "../../bridge/generated/ChatMessage";
+import { shadowWithin } from "../../test-shadow-screen";
 import { MessageList } from "./MessageList";
 
 // A message shows what it carried: images as thumbnails and a PDF as a chip,
@@ -205,8 +206,7 @@ describe("PDFs and other files", () => {
   it("shows a PDF's pages and size, and opens it in the viewer, in WebKit's own", async () => {
     show([message("1", [informe])]);
     const pdf = screen.getByRole("button", { name: "Ver informe.pdf" });
-    expect(pdf.textContent).toContain("12 páginas");
-    expect(pdf.textContent).toContain("3 MB");
+    await shadowWithin(pdf).findByText("12 páginas · 3 MB");
     await userEvent.click(pdf);
     const viewer = await screen.findByRole("dialog", { name: "informe.pdf" });
     expect(viewer.textContent).toContain("PDF · 12 páginas · 3 MB · 1 de 1");
@@ -226,7 +226,7 @@ describe("PDFs and other files", () => {
   it("opens a file with the Mac's app or shows it in Finder", async () => {
     show([message("1", [notas])]);
     const text = screen.getByRole("group", { name: "notas.txt" });
-    expect(text.textContent).toContain("512 B");
+    await shadowWithin(text).findByText("512 B");
     await userEvent.click(within(text).getByRole("button", { name: "Abrir" }));
     await userEvent.click(within(text).getByRole("button", { name: "Mostrar en Finder" }));
     expect(bridge.openAttachment.mock.calls).toEqual([

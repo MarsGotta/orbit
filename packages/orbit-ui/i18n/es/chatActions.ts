@@ -11,6 +11,7 @@ const base = {
     copyFailed: (cause: string) => `No se pudo copiar: ${cause}`,
     copyAnswer: "Copiar respuesta",
     copyMessage: "Copiar mensaje",
+    code: "Código",
     copyCode: "Copiar código",
     copyCommand: "Copiar comando",
     command: "Comando",

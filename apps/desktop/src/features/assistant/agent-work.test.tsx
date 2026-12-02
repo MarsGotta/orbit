@@ -10,6 +10,7 @@ import type { DaemonPort } from "orbit-ui/bridge/port";
 import { PanelApp } from "../call-panel/PanelApp";
 import { AgentWorkView, workSummary } from "orbit-ui/features/assistant/AgentWork";
 import { MessageList } from "orbit-ui/features/assistant/MessageList";
+import { shadowScreen } from "orbit-ui/test-shadow-screen";
 import { PendingCard } from "orbit-ui/shared/conversation/PendingCard";
 
 // What the agent does in a turn (hub-v1 chat.item), and its questions with
@@ -46,8 +47,8 @@ const question: ChatMessage = {
 };
 
 describe("the agent's work in the chat", () => {
-  it("shows a line per running tool, the plan with each step's state and the time so far", () => {
-    vi.useFakeTimers({ now: 41_000 });
+  it("shows a line per running tool, the plan with each step's state and the time so far", async () => {
+    vi.useFakeTimers({ now: 41_000, toFake: ["Date"] });
     render(
       <AgentWorkView
         inFlight
@@ -72,13 +73,22 @@ describe("the agent's work in the chat", () => {
       />,
     );
     expect(screen.getByText("Trabajando · 40 s")).toBeTruthy();
-    // The steps done have their tick; the one running, its spinner.
-    expect(screen.getByText("Mirando la pantalla").closest("li")?.dataset.phase).toBe("completed");
-    expect(screen.getByText("Leyendo el calendario").closest("li")?.dataset.phase).toBe("started");
-    const plan = screen.getByRole("list", { name: "Plan · 1 de 2 pasos" });
-    expect(plan.textContent).toContain("Mirar la pantalla");
-    expect(screen.getByText("Hecho")).toBeTruthy();
-    expect(screen.getByText("En curso")).toBeTruthy();
+    const done = (await shadowScreen.findByText("Mirando la pantalla")).closest("summary");
+    const running = (await shadowScreen.findByText("Leyendo el calendario")).closest("summary");
+    expect(done?.querySelector("ki-badge")?.textContent).toBe("Hecho");
+    expect(running?.querySelector("ki-spinner")).not.toBeNull();
+    expect(running?.querySelector("ki-badge")?.textContent).toBe("En curso");
+    const plan = await shadowScreen.findByRole("list", { name: "Plan · 1 de 2 pasos" });
+    const steps = plan.querySelector("slot")?.assignedElements();
+    expect(
+      steps?.map((step) => [
+        step.shadowRoot?.querySelector(".text")?.textContent,
+        step.shadowRoot?.querySelector('[part="status"]')?.textContent,
+      ]),
+    ).toEqual([
+      ["Mirar la pantalla", "Hecho"],
+      ["Leer el calendario", "En curso"],
+    ]);
   });
 
   it("folds into one summary when the turn ends, with the reasoning folded too", async () => {
@@ -98,14 +108,15 @@ describe("the agent's work in the chat", () => {
     });
     expect(workSummary(ended)).toBe("Usó la pantalla y el calendario · 3 pasos · 1 min 12 s");
     const { container } = render(<AgentWorkView inFlight={false} work={ended} />);
-    const summary = screen.getByRole("button", {
-      name: "Usó la pantalla y el calendario · 3 pasos · 1 min 12 s",
-    });
-    expect(summary.getAttribute("aria-expanded")).toBe("false");
+    const summary = (
+      await shadowScreen.findByText("Usó la pantalla y el calendario · 3 pasos · 1 min 12 s")
+    ).closest("summary") as HTMLElement;
+    expect(summary.closest("details")?.open).toBe(false);
     expect(container.textContent).not.toContain("Sin permiso de calendario");
     await userEvent.click(summary);
-    expect(summary.getAttribute("aria-expanded")).toBe("true");
-    expect(screen.getByText("Razonamiento").closest("details")?.open).toBe(false);
+    expect(summary.closest("details")?.open).toBe(true);
+    const reasoning = await shadowScreen.findByText("Razonamiento");
+    expect(reasoning.closest("details")?.open).toBe(false);
     expect(container.textContent).toContain("Sin permiso de calendario");
   });
 
