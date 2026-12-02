@@ -36,6 +36,13 @@ fn unconfirmed(cause: Unreached) -> Notice {
     let notice = Notice::new(NoticeCode::TranscriptRetranscribeUnconfirmed);
     match cause {
         Unreached::Transport(_) => notice.with_token(NoticeKey::Cause, "hub_unreachable"),
+        Unreached::Timeout { waited_ms } => notice
+            .with_token(NoticeKey::Cause, "timeout")
+            .with(NoticeKey::ElapsedMs, waited_ms)
+            .with(
+                NoticeKey::TimeoutMs,
+                crate::hub::HUB_HTTP_TIMEOUT.as_millis() as u64,
+            ),
         Unreached::TooLarge { bytes, max_bytes } => notice
             .with_token(NoticeKey::Cause, "hub_response_too_large")
             .with(NoticeKey::Bytes, bytes)

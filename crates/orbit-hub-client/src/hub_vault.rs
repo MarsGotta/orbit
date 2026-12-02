@@ -17,7 +17,7 @@ async fn exchange(
     hub: &crate::hub_notes::NoteHub,
     call: &VaultCall,
 ) -> Result<VaultOutcome, Box<Refusal>> {
-    let routes::Request { method, url, body } = routes::request(&hub.base, call)?;
+    let routes::Request { method, url, body } = routes::request(&hub.base.0, call)?;
     let mut request =
         crate::hub::request(method, url, Some(&hub.token), &hub.op).map_err(|_| invalid())?;
     // Shorter than LocalClient's confirmation budget, including response decoding.
@@ -28,15 +28,12 @@ async fn exchange(
     let response = request.send().await.map_err(|error| {
         Box::new(match crate::hub::TransportCause::of(&error) {
             crate::hub::TransportCause::Connection
-            | crate::hub::TransportCause::ConnectionTimeout => {
-                Refusal::HubUnreachable { since_ms: None }
-            }
-            crate::hub::TransportCause::Timeout | crate::hub::TransportCause::Cut => {
-                Refusal::UpstreamFailed {
-                    service: Service::Hub,
-                    status: None,
-                }
-            }
+            | crate::hub::TransportCause::ConnectionTimeout
+            | crate::hub::TransportCause::Cut => Refusal::HubUnreachable { since_ms: None },
+            crate::hub::TransportCause::Timeout => Refusal::UpstreamFailed {
+                service: Service::Hub,
+                status: None,
+            },
         })
     })?;
     let status = response.status().as_u16();

@@ -85,7 +85,12 @@ macro_rules! notice_keys {
             pub const fn closed(self) -> bool {
                 matches!(
                     self,
-                    Self::Cause | Self::Code | Self::Origin | Self::Step | Self::Operation
+                    Self::Cause
+                        | Self::Code
+                        | Self::Origin
+                        | Self::Step
+                        | Self::Operation
+                        | Self::Service
                 )
             }
         }
@@ -119,6 +124,7 @@ notice_keys! {
     Pages,
     Bytes,
     Status,
+    Service,
     RetryAtMs,
     Failed,
     Omitted,

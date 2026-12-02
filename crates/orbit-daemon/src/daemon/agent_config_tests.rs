@@ -300,9 +300,8 @@ async fn without_pairing_or_with_the_privacy_stop_nothing_is_asked() -> Result<(
 }
 
 #[tokio::test]
-async fn a_hub_that_hangs_up_after_the_order_is_not_called_unreachable() -> Result<()> {
-    // The order may have been applied: the cause says the answer is missing,
-    // not that the hub could not be reached.
+async fn a_hub_that_hangs_up_after_the_order_requires_checking_the_outcome() -> Result<()> {
+    // The hub received the order, so its outcome must be checked before retrying.
     let (outcome, wire) = exchange(
         AgentCall::Access {
             agent_id: "vega".into(),
@@ -319,15 +318,11 @@ async fn a_hub_that_hangs_up_after_the_order_is_not_called_unreachable() -> Resu
     )
     .await?;
     assert_eq!(wire.start_line, "PUT /v1/agents/vega/access HTTP/1.1");
-    assert_eq!(
-        outcome,
-        AgentOutcome::Failed {
-            refusal: Refusal::UpstreamFailed {
-                service: Service::Hub,
-                status: None,
-            }
-        }
-    );
+    let AgentOutcome::Failed { refusal } = outcome else {
+        anyhow::bail!("expected a transport refusal, got {outcome:?}");
+    };
+    assert_eq!(refusal, Refusal::HubUnreachable { since_ms: None });
+    assert_eq!(refusal.retry(), orbit_core::refusal::Retry::CheckOutcome);
     Ok(())
 }
 

@@ -91,7 +91,7 @@ impl HubReadContext {
             }
             Err(_) => {
                 return Knowledge::Absent {
-                    refusal: timed_out(started, Operation::SessionList),
+                    refusal: timed_out(started, Operation::SessionList, SESSION_READ_DEADLINE),
                 };
             }
         };
@@ -180,7 +180,7 @@ impl HubReadContext {
             }
             Err(_) => {
                 return Knowledge::Absent {
-                    refusal: timed_out(started, Operation::Chat),
+                    refusal: timed_out(started, Operation::Chat, SESSION_READ_DEADLINE),
                 };
             }
         };
@@ -314,20 +314,32 @@ fn bounded_conversation_page<T: Serialize>(
     }
 }
 
-pub(super) fn timed_out(started: Instant, operation: Operation) -> Refusal {
+fn timed_out(started: Instant, operation: Operation, deadline: Duration) -> Refusal {
     Refusal::Timeout {
         operation,
         waited_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
-        deadline_ms: SESSION_READ_DEADLINE.as_millis() as u64,
+        deadline_ms: deadline.as_millis() as u64,
     }
 }
 
 /// What the hub's refusal of a read was, with its numbers.
 pub(super) fn hub_refusal(
-    error: &anyhow::Error,
+    error: &crate::hub::HubReadError,
     started: Instant,
     operation: Operation,
 ) -> Refusal {
+    use crate::hub::{HubReadError, TransportFailure};
+    let error = match error {
+        HubReadError::Transport(TransportFailure::Timeout { deadline }) => {
+            return timed_out(started, operation, *deadline);
+        }
+        HubReadError::Transport(
+            TransportFailure::Connection
+            | TransportFailure::ConnectionTimeout { .. }
+            | TransportFailure::Cut,
+        ) => return Refusal::HubUnreachable { since_ms: None },
+        HubReadError::Read(error) => error,
+    };
     if let Some(failure) = error.downcast_ref::<crate::hub::HubBodyTooLarge>() {
         Refusal::TooLarge {
             resource: Resource::HubResponse,
@@ -359,21 +371,46 @@ pub(super) fn hub_refusal(
                 status: Some(status),
             },
         }
-    } else if let Some(failure) = error.downcast_ref::<reqwest::Error>() {
-        match crate::hub::TransportCause::of(failure) {
-            crate::hub::TransportCause::ConnectionTimeout | crate::hub::TransportCause::Timeout => {
-                timed_out(started, operation)
-            }
-            crate::hub::TransportCause::Connection => Refusal::HubUnreachable { since_ms: None },
-            crate::hub::TransportCause::Cut => Refusal::UpstreamFailed {
-                service: orbit_core::refusal::Service::Hub,
-                status: None,
-            },
-        }
     } else {
         Refusal::UpstreamFailed {
             service: orbit_core::refusal::Service::Hub,
             status: None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use anyhow::Context;
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+
+    #[tokio::test]
+    async fn a_conversation_read_cut_mid_response_is_hub_unreachable() -> anyhow::Result<()> {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+        let endpoint = orbit_hub_client::HubEndpoint {
+            hub_url: Some(format!("http://{}", listener.local_addr()?)),
+            ..Default::default()
+        };
+        let op = orbit_ipc::new_op();
+        let read = crate::hub::sessions_page(&endpoint, "synthetic", true, None, &op);
+        let peer = async {
+            let (socket, _) = listener.accept().await?;
+            let mut socket = BufReader::new(socket);
+            let mut line = String::new();
+            socket.read_line(&mut line).await?;
+            assert!(line.starts_with("GET /v1/"));
+            socket
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n{")
+                .await?;
+            socket.shutdown().await
+        };
+        let started = Instant::now();
+        let (answer, sent) = tokio::join!(read, peer);
+        sent?;
+        let error = answer.err().context("the cut response was admitted")?;
+        let refusal = hub_refusal(&error, started, Operation::SessionList);
+        assert_eq!(refusal, Refusal::HubUnreachable { since_ms: None });
+        Ok(())
     }
 }

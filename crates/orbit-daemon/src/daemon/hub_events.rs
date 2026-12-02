@@ -32,9 +32,7 @@ impl Runtime {
             HubEvent::Connected => self.on_hub_connected().await?,
             HubEvent::Disconnected => self.on_hub_disconnected().await?,
             HubEvent::Problem(message) => {
-                // The link's state is on screen already; the cause is logged.
                 self.log("hub_problem", &[("cause", &message)]);
-                self.say(NoticeCode::HubProblem);
             }
             HubEvent::Revoked => self.apply(Event::Connect(Connection::Revoked)).await?,
             HubEvent::Frame(frame) => self.on_hub_frame(frame).await?,
@@ -65,12 +63,16 @@ impl Runtime {
     }
 
     async fn on_hub_disconnected(&mut self) -> Result<()> {
+        let was_online = self.state.connection() == Connection::Online;
         self.assistant.background_voice_request = None;
         // The engine and a claimed input do not depend on the hub.
         // A request still waiting on the hub is released below.
         // This path also retires pending bridge and journal work. A later
         // ready(Online) only closes its local verticals and context.
         self.apply(Event::HubDisconnected).await?;
+        if was_online {
+            self.say(NoticeCode::HubProblem);
+        }
         Ok(())
     }
 
@@ -275,5 +277,77 @@ impl Runtime {
                 );
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use orbit_core::notice::{Report, ReportSource};
+
+    fn hub_problems(runtime: &Runtime) -> usize {
+        runtime
+            .state
+            .durable
+            .notice_log
+            .records()
+            .iter()
+            .filter(|notice| notice.code == NoticeCode::HubProblem)
+            .count()
+    }
+
+    #[tokio::test]
+    async fn only_a_lost_online_link_emits_hub_problem() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let (mut runtime, _helper) = crate::daemon::audio::tests::fixture(root.path())?;
+        // A Problem may also describe an oversized outgoing frame.
+        runtime
+            .hub_event(HubEvent::Problem("frame too large".into()))
+            .await?;
+        assert_eq!(runtime.state.connection(), Connection::Online);
+
+        for _ in 0..3 {
+            runtime
+                .hub_event(HubEvent::Problem("link lost".into()))
+                .await?;
+            runtime.hub_event(HubEvent::Disconnected).await?;
+        }
+        assert_eq!(hub_problems(&runtime), 1);
+        assert_eq!(runtime.state.connection(), Connection::Offline);
+
+        // Reopening the transport alone does not establish a usable link.
+        runtime.hub_event(HubEvent::Connected).await?;
+        runtime.hub_event(HubEvent::Disconnected).await?;
+        assert_eq!(hub_problems(&runtime), 1);
+
+        runtime.settings.device_id = Some("synthetic-device".into());
+        runtime.hub_event(HubEvent::Connected).await?;
+        runtime
+            .hub_event(HubEvent::Frame(json!({
+                "event": "ready", "data": { "device_id": "synthetic-device" },
+            })))
+            .await?;
+        assert_eq!(runtime.state.connection(), Connection::Online);
+        runtime.hub_event(HubEvent::Disconnected).await?;
+        assert_eq!(hub_problems(&runtime), 2);
+        Ok(())
+    }
+
+    #[test]
+    fn the_link_warning_and_its_app_report_are_excluded_from_sentry() -> Result<()> {
+        let notice = Notice::new(NoticeCode::HubProblem);
+        let op = orbit_ipc::new_op();
+        assert!(!notice.code.is_failure());
+        assert!(!Report::of_notice(&notice, op.clone(), ReportSource::Hub).is_failure());
+        let report: Report = serde_json::from_value(json!({
+            "op": op, "code": "hub_unreachable", "source": "app", "class": "fixable",
+        }))?;
+        assert!(!report.is_failure());
+        let http_error: Report = serde_json::from_value(json!({
+            "op": report.op, "code": "upstream_failed", "source": "app", "class": "failed",
+            "data": {"service": "hub", "status": 503},
+        }))?;
+        assert!(http_error.is_failure());
+        Ok(())
     }
 }

@@ -24,7 +24,7 @@ pub async fn upload_capture(
     op: &Op,
 ) -> Result<String> {
     let sha256 = format!("{:x}", <sha2::Sha256 as sha2::Digest>::digest(&bytes));
-    let base = validate_hub_url(hub_url, development)?;
+    let base = parse_hub_url(hub_url, development)?;
     let response = request(
         reqwest::Method::PUT,
         base.join(&format!("v1/captures/{capture_id}"))?,
@@ -36,7 +36,8 @@ pub async fn upload_capture(
     .header("X-Orbit-Sha256", &sha256)
     .body(bytes)
     .send()
-    .await?;
+    .await
+    .map_err(TransportFailure::from)?;
     if !response.status().is_success() {
         let status = response.status();
         let body = read_refusal(response, MAX_HUB_HTTP_BODY_BYTES).await?;
@@ -132,22 +133,30 @@ async fn attachment_refusal(response: reqwest::Response) -> anyhow::Error {
 /// out of reach or gone mid-answer is said as such; one that kept quiet
 /// past `HUB_HTTP_TIMEOUT` names that deadline. Never the request library's
 /// text, which carries the hub's address.
-fn attachment_unanswered(error: &reqwest::Error) -> anyhow::Error {
+fn attachment_unanswered(failure: TransportFailure) -> anyhow::Error {
     use orbit_core::refusal::{Operation, Refusal};
-    match TransportCause::of(error) {
-        TransportCause::Timeout => {
-            let deadline_ms = u64::try_from(HUB_HTTP_TIMEOUT.as_millis()).unwrap_or(u64::MAX);
+    match failure {
+        TransportFailure::Timeout { deadline } => {
+            let deadline_ms = u64::try_from(deadline.as_millis()).unwrap_or(u64::MAX);
             Refusal::Timeout {
                 operation: Operation::Files,
                 waited_ms: deadline_ms,
                 deadline_ms,
             }
         }
-        TransportCause::ConnectionTimeout | TransportCause::Connection | TransportCause::Cut => {
-            Refusal::HubUnreachable { since_ms: None }
-        }
+        TransportFailure::ConnectionTimeout { .. }
+        | TransportFailure::Connection
+        | TransportFailure::Cut => Refusal::HubUnreachable { since_ms: None },
     }
     .into()
+}
+
+fn attachment_response_error(error: anyhow::Error) -> anyhow::Error {
+    if let Some(failure) = error.downcast_ref::<TransportFailure>() {
+        attachment_unanswered(*failure)
+    } else {
+        error
+    }
 }
 
 /// One file for the composer, uploaded whole (`POST /v1/attachments`); the
@@ -164,7 +173,7 @@ pub async fn upload_attachment(
     struct Uploaded {
         attachment: orbit_core::attachments::Attachment,
     }
-    let base = validate_hub_url(
+    let base = parse_hub_url(
         endpoint.hub_url.as_deref().context("Hub missing")?,
         development,
     )?;
@@ -181,12 +190,15 @@ pub async fn upload_attachment(
     .body(bytes)
     .send()
     .await
-    .map_err(|error| attachment_unanswered(&error))?;
+    .map_err(|error| attachment_unanswered(error.into()))?;
     if !response.status().is_success() {
         return Err(attachment_refusal(response).await);
     }
-    let uploaded: Uploaded = serde_json::from_value(bounded_json(response).await?)
-        .context("Attachment response violates the contract")?;
+    let response = bounded_json(response)
+        .await
+        .map_err(attachment_response_error)?;
+    let uploaded: Uploaded =
+        serde_json::from_value(response).context("Attachment response violates the contract")?;
     Ok(uploaded.attachment)
 }
 
@@ -205,7 +217,7 @@ pub async fn attachment_from_capture(
     struct Kept {
         attachment: orbit_core::attachments::Attachment,
     }
-    let base = validate_hub_url(
+    let base = parse_hub_url(
         endpoint.hub_url.as_deref().context("Hub missing")?,
         development,
     )?;
@@ -218,12 +230,15 @@ pub async fn attachment_from_capture(
     .json(&json!({"capture_id": capture_id, "request_id": request_id, "name": name}))
     .send()
     .await
-    .map_err(|error| attachment_unanswered(&error))?;
+    .map_err(|error| attachment_unanswered(error.into()))?;
     if !response.status().is_success() {
         return Err(attachment_refusal(response).await);
     }
-    let kept: Kept = serde_json::from_value(bounded_json(response).await?)
-        .context("Attachment response violates the contract")?;
+    let response = bounded_json(response)
+        .await
+        .map_err(attachment_response_error)?;
+    let kept: Kept =
+        serde_json::from_value(response).context("Attachment response violates the contract")?;
     Ok(kept.attachment)
 }
 
@@ -236,7 +251,7 @@ pub async fn fetch_attachment(
     attachment_id: &str,
     op: &Op,
 ) -> Result<orbit_core::protocol::AttachmentContent> {
-    let base = validate_hub_url(
+    let base = parse_hub_url(
         endpoint.hub_url.as_deref().context("Hub missing")?,
         development,
     )?;
@@ -248,7 +263,7 @@ pub async fn fetch_attachment(
     let response = request(reqwest::Method::GET, url, Some(token), op)?
         .send()
         .await
-        .map_err(|error| attachment_unanswered(&error))?;
+        .map_err(|error| attachment_unanswered(error.into()))?;
     if !response.status().is_success() {
         return Err(attachment_refusal(response).await);
     }
@@ -268,7 +283,7 @@ pub async fn fetch_attachment(
         .await
         .map_err(|error| match error {
             BodyError::TooLarge(size) => anyhow::Error::from(size),
-            BodyError::Cut { source, .. } => attachment_unanswered(&source),
+            BodyError::Cut { source, .. } => attachment_unanswered(source.into()),
         })?;
     Ok(orbit_core::protocol::AttachmentContent { name, mime, bytes })
 }

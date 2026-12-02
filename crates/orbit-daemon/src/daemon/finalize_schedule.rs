@@ -103,7 +103,7 @@ impl Runtime {
         &mut self,
         closure: Closure,
         token: String,
-        base: reqwest::Url,
+        base: orbit_hub_client::HubOrigin,
     ) -> Result<()> {
         let generation = self.state.generation();
         let events = self.work_events.clone();

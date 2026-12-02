@@ -400,7 +400,11 @@ it("keeps the question form until accepted, preserving refused text", async () =
   await userEvent.type(screen.getByRole("textbox"), "What changed?");
   await userEvent.click(screen.getByRole("button", { name: "Preguntar" }));
   expect(screen.getByRole("textbox")).toHaveProperty("value", "What changed?");
-  expect(await screen.findByText(/No se pudo mandar la pregunta/)).toBeTruthy();
+  expect(
+    await screen.findByText(
+      "Sin conexión con el hub. Comprueba la red. Orbit vuelve a conectar solo.",
+    ),
+  ).toBeTruthy();
   await userEvent.click(screen.getByRole("button", { name: "Preguntar" }));
   expect(screen.getByRole("textbox")).toHaveProperty("value", "What changed?");
   expect(screen.getByRole("button", { name: "Preguntar" })).toHaveProperty("disabled", true);

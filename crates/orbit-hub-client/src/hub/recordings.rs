@@ -7,7 +7,7 @@ use orbit_core::model::ChunkReceipt;
 
 /// Where a chunk goes and who sends it.
 pub struct ChunkPut {
-    pub base: reqwest::Url,
+    pub base: HubOrigin,
     pub token: String,
     pub receipt: ChunkReceipt,
     pub bytes: Vec<u8>,
@@ -25,7 +25,7 @@ pub async fn put_chunk(put: ChunkPut, op: &Op) -> Result<()> {
     let metadata = &receipt.metadata;
     let mut request = super::request(
         reqwest::Method::PUT,
-        base.join(&format!("v1/chunks/{}", metadata.id))?,
+        base.0.join(&format!("v1/chunks/{}", metadata.id))?,
         Some(&token),
         op,
     )?
@@ -43,7 +43,12 @@ pub async fn put_chunk(put: ChunkPut, op: &Op) -> Result<()> {
     if let Some(epoch) = &metadata.capture_epoch_id {
         request = request.header("X-Orbit-Capture-Epoch-Id", epoch);
     }
-    let response = check_response(request.body(bytes).send().await?).await?;
+    let response = request
+        .body(bytes)
+        .send()
+        .await
+        .map_err(TransportFailure::from)?;
+    let response = check_response(response).await?;
     let ack = bounded_json(response).await?;
     if ack["durable"] != true || ack["sha256"] != receipt.sha256 || ack["chunk_id"] != metadata.id {
         bail!("The server did not confirm a valid durable receipt");
@@ -53,7 +58,7 @@ pub async fn put_chunk(put: ChunkPut, op: &Op) -> Result<()> {
 
 /// The closure to the hub, confirmed only by its durable receipt.
 pub async fn post_closure(
-    base: &reqwest::Url,
+    base: &HubOrigin,
     token: &str,
     recording_id: &str,
     manifest: &Value,
@@ -61,13 +66,15 @@ pub async fn post_closure(
 ) -> Result<()> {
     let response = request(
         reqwest::Method::POST,
-        base.join(&format!("v1/recordings/{recording_id}/finalize"))?,
+        base.0
+            .join(&format!("v1/recordings/{recording_id}/finalize"))?,
         Some(token),
         op,
     )?
     .json(manifest)
     .send()
-    .await?;
+    .await
+    .map_err(TransportFailure::from)?;
     let response = check_response(response).await?;
     let receipt: Value = bounded_json(response).await?;
     if receipt["durable"] != true

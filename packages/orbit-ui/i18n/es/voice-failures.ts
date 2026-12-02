@@ -67,6 +67,8 @@ export function voiceFailureText(failure: VoiceFailure): string {
   if (failure.code === "voice_transcription_empty") return "No se oyó nada en la nota de voz.";
   if (failure.code === "voice_hub_unreachable")
     return "Guardada en el Mac: se enviará sola cuando vuelva la conexión con el hub.";
+  if (failure.code === "hub_unreachable")
+    return "Se perdió la conexión con el hub. La nota sigue guardada en el Mac. Reintenta la transcripción cuando vuelva la conexión.";
   if (failure.code === "voice_waiting_turn")
     return "Guardada en el Mac: se enviará sola cuando termine la respuesta en curso.";
   if (failure.code === "voice_hub_pairing_required")

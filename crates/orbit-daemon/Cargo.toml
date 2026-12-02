@@ -37,7 +37,6 @@ uuid.workspace = true
 sha2.workspace = true
 tokio = { version = "1.48", features = ["full"] }
 futures-util = "0.3"
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls-native-roots", "stream"] }
 toml = "0.9"
 directories = "6.0"
 rand = "0.9"
@@ -56,6 +55,7 @@ rustls = { version = "0.23.45", default-features = false, features = ["ring", "s
 [dev-dependencies]
 orbit-control = { path = "../orbit-control", features = ["test-support"] }
 png = "=0.18.1"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls-native-roots", "stream"] }
 rusqlite = { version = "0.40.2", features = ["bundled"] }
 tokio = { version = "1.48", features = ["test-util"] }
 tokio-tungstenite = { version = "0.28", features = ["rustls-tls-native-roots"] }

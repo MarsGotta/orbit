@@ -2,6 +2,7 @@
 //! «Agents»). One request per call, with the device's credential; the route
 //! and the reading of a refusal are `orbit_core::agent_config`'s. No retries,
 //! and no personality, skill or refusal text in logs.
+use crate::HubOrigin;
 use orbit_core::{
     agent_config::{AgentCall, AgentOutcome, AgentRefusal, HubMethod},
     limits::MAX_HUB_HTTP_BODY_BYTES,
@@ -10,7 +11,7 @@ use orbit_core::{
 
 #[derive(Clone)]
 pub struct AgentHub {
-    pub base: reqwest::Url,
+    pub base: HubOrigin,
     pub token: String,
     /// The op of the order this call belongs to.
     pub op: orbit_core::notice::Op,
@@ -55,7 +56,7 @@ impl AgentHub {
     /// The call's request, sent to the hub on its route.
     async fn send(&self, call: &AgentCall) -> Result<reqwest::Response, Box<AgentOutcome>> {
         let route = call.route();
-        let mut url = self.base.clone();
+        let mut url = self.base.0.clone();
         url.path_segments_mut()
             .map_err(|()| internal("The hub URL cannot contain paths"))?
             .pop_if_empty()
@@ -74,19 +75,13 @@ impl AgentHub {
         }
         request.send().await.map_err(|error| {
             failed(match crate::hub::TransportCause::of(&error) {
-                // Nothing reached the hub.
                 crate::hub::TransportCause::ConnectionTimeout
-                | crate::hub::TransportCause::Connection => {
-                    Refusal::HubUnreachable { since_ms: None }
-                }
-                // Sent, and no answer: an order may have been applied, so
-                // it is not called unreachable.
-                crate::hub::TransportCause::Timeout | crate::hub::TransportCause::Cut => {
-                    Refusal::UpstreamFailed {
-                        service: Service::Hub,
-                        status: None,
-                    }
-                }
+                | crate::hub::TransportCause::Connection
+                | crate::hub::TransportCause::Cut => Refusal::HubUnreachable { since_ms: None },
+                crate::hub::TransportCause::Timeout => Refusal::UpstreamFailed {
+                    service: Service::Hub,
+                    status: None,
+                },
             })
         })
     }
@@ -97,7 +92,12 @@ impl AgentHub {
 /// without these routes, a proxy) only the status is known.
 async fn refusal(response: reqwest::Response) -> Box<AgentOutcome> {
     let status = response.status().as_u16();
-    let envelope = crate::hub::json_body(response, crate::hub_notes::MAX_ERROR_BYTES).await;
+    let envelope = crate::hub::json_body(
+        response,
+        crate::hub_notes::MAX_ERROR_BYTES,
+        crate::hub::HUB_HTTP_TIMEOUT,
+    )
+    .await;
     match envelope
         .ok()
         .and_then(|envelope| AgentRefusal::from_envelope(status, &envelope))

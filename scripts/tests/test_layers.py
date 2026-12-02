@@ -230,6 +230,12 @@ def render_rules(rules: dict) -> str:
             f"{name} = {json.dumps(uses)}"
             for name, uses in rules["launch_only_in"].items()
         )
+    if "production_forbidden" in rules:
+        lines += ["", "[production_forbidden]"]
+        lines.extend(
+            f"{name} = {json.dumps(uses)}"
+            for name, uses in rules["production_forbidden"].items()
+        )
     lines += ["", "[engine]"]
     lines.extend(f"{key} = {json.dumps(value)}" for key, value in rules["engine"].items())
     runtime = rules["runtime"]
@@ -828,6 +834,55 @@ class LaunchOnlyIn(Workspace):
         )
         result = self.run_guard()
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+
+
+class ProductionForbidden(Workspace):
+    def setUp(self) -> None:
+        super().setUp()
+        self.rules["production_forbidden"] = {"pilot": ["reqwest"]}
+        self.write_rules()
+
+    def test_reqwest_in_production_reports_the_file_and_line(self) -> None:
+        path = "crates/pilot/src/daemon/ticks.rs"
+        text = self.append(path, "use reqwest::Error as HttpError;\n")
+        self.assert_problem(
+            self.run_guard(),
+            "production_forbidden_use",
+            f"{path}:{line_number(text, 'use reqwest')}",
+            "pilot",
+            "reqwest",
+        )
+
+    def test_reqwest_renamed_in_cargo_is_still_forbidden_in_production(self) -> None:
+        self.append(
+            "crates/pilot/Cargo.toml",
+            'hub-http = { package = "reqwest", version = "0.12" }\n',
+        )
+        path = "crates/pilot/src/daemon/ticks.rs"
+        text = self.append(path, "use hub_http::Error;\n")
+        self.assert_problem(
+            self.run_guard(),
+            "production_forbidden_use",
+            f"{path}:{line_number(text, 'use hub_http')}",
+            "pilot",
+            "reqwest",
+        )
+
+    def test_reqwest_in_tests_or_in_the_client_passes(self) -> None:
+        self.append("crates/relay/src/lib.rs", "use reqwest::Error;\n")
+        self.append("crates/pilot/src/daemon/checks.rs", "use reqwest::Error;\n")
+        self.append(
+            "crates/pilot/src/daemon/ticks.rs",
+            """
+            // reqwest in a comment is not a dependency.
+            const LIBRARY_NAME: &str = "reqwest";
+            #[cfg(test)]
+            mod tests {
+                use reqwest::Error;
+            }
+            """,
+        )
+        self.assert_passes()
 
 
 class TheRuntimeRatchet(Workspace):
