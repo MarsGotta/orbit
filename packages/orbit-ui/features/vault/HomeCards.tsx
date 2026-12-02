@@ -3,7 +3,7 @@ import { actorName, useVaultOwner } from "./provenance";
 import { useCopy } from "../../i18n/CopyProvider";
 import type { VaultCatalog } from "../../bridge/generated/VaultCatalog";
 
-import { noteRoute } from "./route";
+import { noteRoute } from "../../shared/vault/vault-links";
 import styles from "./VaultReading.module.css";
 export function ProjectCards({ catalog }: { catalog: VaultCatalog }) {
   const inlineCopy = useCopy().vaultReading;

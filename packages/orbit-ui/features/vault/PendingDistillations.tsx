@@ -1,10 +1,12 @@
 import { proposalLead, pendingHeading } from "./distillation-presentation";
 import pendingStyles from "./PendingDistillations.module.css";
-import type { DistillationList } from "./use-distillations";
+import type { DistillationList } from "../../shared/vault/use-distillations";
 import { useCopy } from "../../i18n/CopyProvider";
 import type { Distillation } from "../../bridge/generated/Distillation";
 import { Button } from "../../design/Button";
-import { countChanges, pending, proposalRoute } from "./distillation-format";
+import { pending } from "./distillation-format";
+import { proposalRoute } from "../../shared/vault/vault-links";
+import { countChanges } from "../../shared/vault/distillation-counts";
 import column from "./VaultColumn.module.css";
 import styles from "./VaultReading.module.css";
 export function PendingLinks({ entries, page, nextPage, setPage }: DistillationList) {

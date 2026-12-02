@@ -9,14 +9,14 @@ import { Icon } from "../../design/Icon";
 
 import type { AppView as AppSnapshot } from "../../state/app-view";
 import { useNow } from "../../use-now";
-import { assistantHash } from "../assistant/assistant-route";
-import { colorOf } from "../assistant/assistants";
+import { assistantHash } from "../../shared/agent/assistant-hash";
+import { colorOf } from "../../shared/agent/assistant-profile";
 import { agentsOf } from "../../state/agents";
-import type { AgentPort } from "./agents/use-agent-config";
+import type { AgentPort } from "../../shared/agent/agent-port";
 import { AssistantFolders } from "./AssistantFolders";
-import { ControlHistory } from "./ControlHistory";
-import { Group, List, Row, SectionHeading } from "./layout";
-import { usePrimary } from "./use-primary";
+import { ControlHistory } from "../../shared/ControlHistory";
+import { Group, List, Row, SectionHeading } from "../../shared/SettingsLayout";
+import { usePrimary } from "../../shared/agent/use-primary";
 import styles from "./SettingsView.module.css";
 
 // A limit's time passes while the section is open: read the clock each minute.

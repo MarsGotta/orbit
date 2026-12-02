@@ -1,6 +1,8 @@
 import { readdirSync } from "node:fs";
+import { relative, resolve, sep } from "node:path";
 import eslint from "@eslint/js";
 import tseslint from "typescript-eslint";
+import ts from "typescript";
 
 const sourceRules = {
   "@typescript-eslint/no-explicit-any": "error",
@@ -42,37 +44,12 @@ const views = readdirSync(`${import.meta.dirname}/features`, { withFileTypes: tr
 const frameViews = ["call-panel", "onboarding"];
 const UP = String.raw`^(?:\.\./)+(?:features/)?`;
 
-// Modules inside a view that other views import today, as if they were its
-// entry. A view has no entry yet; this list may only shrink.
+// These modules belong to the calendar and rich editor views. Their consumers
+// use the same calendar conventions and editing surface across screens.
 export const PHOTO = [
-  "assistant/PendingCard",
-  "assistant/SignInNotice",
-  "assistant/agent-calls",
-  "assistant/assistant-route",
-  "assistant/assistants",
-  "assistant/composer-insert",
-  "assistant/conversation-markdown",
-  "assistant/use-sign-in",
-  "calendar/date",
-  "editor/MarkdownEditor",
-  "editor/menus",
-  "notes/DictionaryPicker",
-  "notes/MarkdownView",
-  "notes/markdown",
-  "settings/AIProviderEditor",
-  "settings/ControlHistory",
-  "settings/TranscriptionModelChoice",
-  "settings/agents/AgentCards",
-  "settings/agents/use-agent-config",
-  "settings/layout",
-  "settings/use-ai-settings",
-  "settings/use-primary",
-  "vault/VaultSettingsView",
-  "vault/api",
-  "vault/distillation-format",
-  "vault/route",
-  "vault/use-distillations",
-  "vault/use-vault-read",
+  "calendar/date", // Briefing formats local dates and recurrences with Calendar's helpers.
+  "editor/MarkdownEditor", // Assistant, Notes and Settings mount the same editor.
+  "editor/menus", // Notes prepares the editor's person and link suggestions.
 ];
 
 const testFiles = ["**/*.test.{ts,tsx}", "**/test-*.{ts,tsx}", "**/__fixtures__/**"];
@@ -101,7 +78,9 @@ function viewZone(view) {
 // What the views stand on may not depend on them. The copy's tests are the
 // exception: they mount real screens to read their words.
 const belowViewsZone = {
-  files: ["state", "design", "bridge", "shell", "i18n"].map((folder) => `${folder}/**/*.{ts,tsx}`),
+  files: ["state", "design", "bridge", "shell", "i18n", "shared"].map(
+    (folder) => `${folder}/**/*.{ts,tsx}`,
+  ),
   ignores: ["i18n/**/*.test.{ts,tsx}"],
   linterOptions: { noInlineConfig: true },
   rules: {
@@ -112,11 +91,131 @@ const belowViewsZone = {
           ...boundaries.patterns,
           {
             regex: String.raw`^(?:\.\./)+features(?:/|$)`,
-            message: "The state, design, bridge, shell and copy may not import a view.",
+            message: "Modules below the views may not import a view.",
           },
         ],
       },
     ],
+  },
+};
+
+const root = import.meta.dirname;
+const graphs = new WeakMap();
+
+function onlyTypes(named) {
+  return (
+    named !== undefined &&
+    (ts.isNamedImports(named) || ts.isNamedExports(named)) &&
+    named.elements.length > 0 &&
+    named.elements.every((item) => item.isTypeOnly)
+  );
+}
+
+function runtimeSpecifier(node) {
+  if (ts.isImportDeclaration(node)) {
+    const clause = node.importClause;
+    if (clause?.isTypeOnly || (!clause?.name && onlyTypes(clause?.namedBindings))) return;
+    return node.moduleSpecifier;
+  }
+  if (ts.isExportDeclaration(node)) {
+    if (node.isTypeOnly || onlyTypes(node.exportClause)) return;
+    return node.moduleSpecifier;
+  }
+  if (
+    ts.isImportEqualsDeclaration(node) &&
+    !node.isTypeOnly &&
+    ts.isExternalModuleReference(node.moduleReference)
+  ) {
+    return node.moduleReference.expression;
+  }
+  if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+    return node.arguments[0];
+  }
+}
+
+function importsOf(program) {
+  const edges = new Map();
+  const options = program.getCompilerOptions();
+  const resolutions = ts.createModuleResolutionCache(root, (name) => name, options);
+  return (file) => {
+    const previous = edges.get(file);
+    if (previous !== undefined) return previous;
+    const imports = [];
+    edges.set(file, imports);
+    const source = program.getSourceFile(file);
+    if (source === undefined || source.isDeclarationFile) return imports;
+
+    function visit(node) {
+      const specifier = runtimeSpecifier(node);
+      if (specifier !== undefined && ts.isStringLiteralLike(specifier)) {
+        const { resolvedModule } = ts.resolveModuleName(
+          specifier.text,
+          file,
+          options,
+          ts.sys,
+          resolutions,
+        );
+        const target = resolvedModule?.resolvedFileName;
+        if (target?.startsWith(root + sep) && !resolvedModule.isExternalLibraryImport) {
+          imports.push({ target, node: specifier });
+        }
+      }
+      ts.forEachChild(node, visit);
+    }
+
+    visit(source);
+    return imports;
+  };
+}
+
+function cycleFrom(start, importsOf) {
+  const seen = new Set();
+  function visit(file) {
+    seen.add(file);
+    for (const edge of importsOf(file)) {
+      if (edge.target === start) return [edge];
+      if (seen.has(edge.target)) continue;
+      const rest = visit(edge.target);
+      if (rest !== undefined) return [edge, ...rest];
+    }
+  }
+  return visit(start);
+}
+
+const noImportCycles = {
+  meta: {
+    schema: [],
+    messages: { cycle: "Import cycle: {{path}}" },
+  },
+  create(context) {
+    return {
+      Program(node) {
+        const { program, esTreeNodeToTSNodeMap } = context.sourceCode.parserServices;
+        const source = esTreeNodeToTSNodeMap.get(node);
+        let imports = graphs.get(program);
+        if (imports === undefined) {
+          imports = importsOf(program);
+          graphs.set(program, imports);
+        }
+        const file = resolve(source.fileName);
+        const cycle = cycleFrom(file, imports);
+        if (cycle === undefined) return;
+        const specifier = cycle[0].node;
+        const location = (offset) => {
+          const { line, character } = source.getLineAndCharacterOfPosition(offset);
+          return { line: line + 1, column: character };
+        };
+        context.report({
+          loc: { start: location(specifier.getStart(source)), end: location(specifier.getEnd()) },
+          messageId: "cycle",
+          data: {
+            path: [file, ...cycle.map(({ target }) => target)]
+              .map((path) => relative(root, path))
+              .join(" → "),
+          },
+        });
+      },
+    };
   },
 };
 
@@ -126,7 +225,9 @@ export default tseslint.config(
   ...tseslint.configs.recommended,
   {
     files: ["**/*.{ts,tsx}"],
+    plugins: { orbit: { rules: { "no-import-cycles": noImportCycles } } },
     languageOptions: {
+      parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
       globals: {
         document: "readonly",
         navigator: "readonly",
@@ -136,7 +237,11 @@ export default tseslint.config(
       },
     },
     linterOptions: { noInlineConfig: true },
-    rules: { ...sourceRules, "no-restricted-imports": ["error", boundaries] },
+    rules: {
+      ...sourceRules,
+      "no-restricted-imports": ["error", boundaries],
+      "orbit/no-import-cycles": "error",
+    },
   },
   {
     files: ["**/*.test.{ts,tsx}"],
@@ -148,8 +253,7 @@ export default tseslint.config(
   ...views.map(viewZone),
   belowViewsZone,
   {
-    files: ["features/**/*.{ts,tsx}", "state/**/*.{ts,tsx}"],
-    languageOptions: { parserOptions: { projectService: true } },
+    files: ["features/**/*.{ts,tsx}", "state/**/*.{ts,tsx}", "shared/**/*.{ts,tsx}"],
     rules: {
       "@typescript-eslint/switch-exhaustiveness-check": "error",
       "@typescript-eslint/strict-boolean-expressions": "error",

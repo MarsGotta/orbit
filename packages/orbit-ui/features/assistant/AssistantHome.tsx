@@ -9,11 +9,12 @@ import { Icon } from "../../design/Icon";
 import { Skeleton } from "../../design/Skeleton";
 
 import type { AppView as AppSnapshot } from "../../state/app-view";
-import type { AgentPort } from "../settings/agents/use-agent-config";
-import { assistantHash } from "./assistant-route";
-import { colorOf, statusLine } from "./assistants";
+import type { AgentPort } from "../../shared/agent/agent-port";
+import { assistantHash } from "../../shared/agent/assistant-hash";
+import { statusLine } from "./assistants";
+import { colorOf } from "../../shared/agent/assistant-profile";
 import { agentsOf } from "../../state/agents";
-import { insertIntoComposer } from "./composer-insert";
+import { insertIntoComposer } from "../../shared/conversation/composer-insert";
 import { useFirstLines } from "./first-lines";
 import { sessionWhen } from "./session-title";
 import { SignInNotice } from "./SignInNotice";

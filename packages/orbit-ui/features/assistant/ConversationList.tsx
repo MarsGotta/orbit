@@ -10,8 +10,8 @@ import { Skeleton } from "../../design/Skeleton";
 
 import { useNow } from "../../use-now";
 import type { AppView as AppSnapshot } from "../../state/app-view";
-import { assistantHash } from "./assistant-route";
-import { colorOf } from "./assistants";
+import { assistantHash } from "../../shared/agent/assistant-hash";
+import { colorOf } from "../../shared/agent/assistant-profile";
 import { openSession, sessionAgent } from "./AssistantHome";
 import { agentsOf } from "../../state/agents";
 import { openingLine, useFirstLines } from "./first-lines";

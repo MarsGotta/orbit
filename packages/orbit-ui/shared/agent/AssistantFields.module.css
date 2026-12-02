@@ -1,0 +1,49 @@
+.fieldLabel {
+  margin-bottom: 4px;
+  color: var(--o-ink3);
+  font: var(--o-text-meta);
+}
+
+.input,
+.textarea {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--o-line2);
+  border-radius: var(--o-radius-md);
+  background: var(--o-bg);
+  color: var(--o-ink);
+  font: 400 14px/1.45 var(--o-font-sans);
+  transition: border-color var(--o-dur-fast);
+}
+
+.input {
+  height: 36px;
+  padding: 0 10px;
+}
+
+.textarea {
+  padding: 8px 10px;
+  resize: none;
+}
+
+.input:focus,
+.textarea:focus {
+  border-color: var(--o-accText);
+  outline: none;
+}
+
+.input[data-invalid] {
+  border-color: var(--o-recText);
+}
+
+.fieldHint,
+.fieldError {
+  display: block;
+  margin: 4px 0 0;
+  color: var(--o-ink3);
+  font: var(--o-text-meta);
+}
+
+.fieldError {
+  color: var(--o-recText);
+}

@@ -5,7 +5,7 @@ import { Button } from "../../design/Button";
 import { Spinner } from "../../design/Spinner";
 
 import { MarkdownEditor } from "../editor/MarkdownEditor";
-import { MarkdownView } from "./MarkdownView";
+import { MarkdownView } from "../../shared/markdown/MarkdownView";
 import type { NoteWriting } from "./note-writing";
 import styles from "./Note.module.css";
 

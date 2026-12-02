@@ -8,12 +8,14 @@ import type { VaultNote } from "../../bridge/generated/VaultNote";
 import { TopBarLeading, Breadcrumbs } from "../../shell/shell-slots";
 import { Button } from "../../design/Button";
 
-import { readFilter, type VaultPort } from "./api";
+import { readFilter } from "./api";
+import { type VaultPort } from "../../shared/vault/vault-request";
 import { AboutNote } from "./AboutNote";
 import { typeLabel } from "./type-colors";
 import { DependencyDiagram } from "./DependencyDiagram";
 import { NoteProperties } from "./NoteProperties";
-import { noteRoute, type VaultRoute } from "./route";
+import { type VaultRoute } from "./route";
+import { noteRoute } from "../../shared/vault/vault-links";
 import { useVaultRead } from "./use-vault-read";
 import { VaultMarkdown } from "./VaultMarkdown";
 import styles from "./VaultReading.module.css";

@@ -2,7 +2,8 @@ import { useCopy } from "../../i18n/CopyProvider";
 import { useState } from "react";
 import type { VaultMeta } from "../../bridge/generated/VaultMeta";
 
-import { noteRoute, type VaultRoute } from "./route";
+import { type VaultRoute } from "./route";
+import { noteRoute } from "../../shared/vault/vault-links";
 import styles from "./VaultColumn.module.css";
 
 export function VaultFolder({

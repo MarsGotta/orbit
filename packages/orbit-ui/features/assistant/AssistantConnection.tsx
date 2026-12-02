@@ -7,10 +7,10 @@ import { Button } from "../../design/Button";
 import { useFeedback } from "../../design/feedback";
 
 import type { AppView as AppSnapshot } from "../../state/app-view";
-import type { AgentPort } from "../settings/agents/use-agent-config";
-import { Group, List } from "../settings/layout";
-import { callAgent } from "./agent-calls";
-import { healthOf, type Health } from "./assistants";
+import type { AgentPort } from "../../shared/agent/agent-port";
+import { Group, List } from "../../shared/SettingsLayout";
+import { callAgent } from "../../shared/agent/agent-calls";
+import { healthOf, type Health } from "../../shared/agent/assistant-profile";
 import { agentsOf } from "../../state/agents";
 import { SignInNotice } from "./SignInNotice";
 import styles from "./AssistantPages.module.css";

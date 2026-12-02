@@ -5,8 +5,8 @@ import type { DictionarySnapshot } from "../../bridge/generated/DictionarySnapsh
 import type { NoteLibrarySnapshot } from "../../bridge/generated/NoteLibrarySnapshot";
 import { Button } from "../../design/Button";
 
-import { DictionaryFeedback, sendDictionary } from "../notes/DictionaryPicker";
-import { Group, List, SkeletonRows } from "./layout";
+import { DictionaryFeedback, sendDictionary } from "./DictionaryFeedback";
+import { Group, List, SkeletonRows } from "../../shared/SettingsLayout";
 import styles from "./SettingsView.module.css";
 
 type Send = (command: AppCommand) => void;

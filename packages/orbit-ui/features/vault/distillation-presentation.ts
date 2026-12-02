@@ -1,6 +1,6 @@
 import type { Catalogue } from "../../i18n/catalogue";
 import type { Distillation } from "../../bridge/generated/Distillation";
-import { countChanges, countNotes } from "./distillation-format";
+import { countChanges, countNotes } from "../../shared/vault/distillation-counts";
 type Copy = Catalogue["distillation"];
 export function proposalLead(proposal: Distillation, copy: Copy) {
   switch (proposal.status) {

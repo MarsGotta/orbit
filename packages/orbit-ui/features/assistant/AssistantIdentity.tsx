@@ -5,9 +5,9 @@ import { AssistantAvatar } from "../../design/AssistantAvatar";
 import { IconButton } from "../../design/IconButton";
 
 import type { AppView as AppSnapshot } from "../../state/app-view";
-import type { AgentPort } from "../settings/agents/use-agent-config";
-import { assistantHash } from "./assistant-route";
-import { colorOf } from "./assistants";
+import type { AgentPort } from "../../shared/agent/agent-port";
+import { assistantHash } from "../../shared/agent/assistant-hash";
+import { colorOf } from "../../shared/agent/assistant-profile";
 import { agentsOf } from "../../state/agents";
 import { ProfileMenu } from "./ProfileMenu";
 import styles from "./AssistantView.module.css";

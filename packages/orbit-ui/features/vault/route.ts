@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { noteRoute } from "../../shared/vault/vault-links";
 
 export interface VaultRoute {
   section: "home" | "tasks" | "map" | "note" | "distill";
@@ -25,9 +26,6 @@ export function readRoute(): VaultRoute {
     note = "";
   }
   return { section, path: note, markdown: new URLSearchParams(query).get("md") === "1" };
-}
-export function noteRoute(path: string, markdown = false): string {
-  return `#/vault/n/${encodeURIComponent(path.replace(/^\//, ""))}${markdown ? "?md=1" : ""}`;
 }
 export function openNote(path: string) {
   window.location.hash = noteRoute(path);

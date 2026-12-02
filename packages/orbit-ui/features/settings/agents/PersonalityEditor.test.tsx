@@ -1,7 +1,7 @@
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { editorNamed, focusAt, lines, typeText } from "../../editor/test-editor";
-import PersonalityEditor from "./PersonalityEditor";
+import PersonalityEditor from "../../assistant/agents/PersonalityEditor";
 
 afterEach(cleanup);
 

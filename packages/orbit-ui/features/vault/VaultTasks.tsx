@@ -6,7 +6,8 @@ import type { VaultMeta } from "../../bridge/generated/VaultMeta";
 import { Button } from "../../design/Button";
 import { Segmented } from "../../design/Segmented";
 
-import { readFilter, type VaultPort } from "./api";
+import { readFilter } from "./api";
+import { type VaultPort } from "../../shared/vault/vault-request";
 import { localToday, TaskRows, taskTitle } from "./TaskRows";
 import { useVaultRead } from "./use-vault-read";
 import styles from "./VaultReading.module.css";

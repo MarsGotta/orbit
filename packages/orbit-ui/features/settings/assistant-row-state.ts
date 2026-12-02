@@ -1,6 +1,6 @@
 import { getCopy } from "../../i18n";
 import type { Agent } from "../../bridge/generated/Agent";
-import { healthOf } from "../assistant/assistants";
+import { healthOf } from "../../shared/agent/assistant-profile";
 
 /** What its row says at the right: what stops it, in amber, or its plan's usage. */
 export function rowState(agent: Agent, nowMs: number): { text: string; warn: boolean } | null {

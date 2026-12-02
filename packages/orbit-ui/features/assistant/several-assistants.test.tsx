@@ -1,7 +1,8 @@
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { assistantHash, parseAssistantRoute } from "./assistant-route";
+import { parseAssistantRoute } from "./assistant-route";
+import { assistantHash } from "../../shared/agent/assistant-hash";
 import { rememberFirstLine } from "./first-lines";
 import {
   ARES,

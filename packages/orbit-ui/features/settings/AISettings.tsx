@@ -2,11 +2,11 @@ import { useCopy } from "../../i18n/CopyProvider";
 import type { AppView } from "../../state/app-view";
 
 import { agentsOf } from "../../state/agents";
-import type { AgentPort } from "./agents/use-agent-config";
+import type { AgentPort } from "../../shared/agent/agent-port";
 import { AIFunctions } from "./AIFunctions";
 import { AIProviders } from "./AIProviders";
-import { Group, List, Row, SectionHeading } from "./layout";
-import { useAISettings } from "./use-ai-settings";
+import { Group, List, Row, SectionHeading } from "../../shared/SettingsLayout";
+import { useAISettings } from "../../shared/ai-settings/use-ai-settings";
 
 export function AISettings({ agent, snapshot }: { agent?: AgentPort; snapshot?: AppView }) {
   const inlineCopy = useCopy().settingsInline;

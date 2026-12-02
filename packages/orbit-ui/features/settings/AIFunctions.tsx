@@ -4,8 +4,8 @@ import { useCopy } from "../../i18n/CopyProvider";
 import type { AiFunction } from "../../bridge/generated/AiFunction";
 import type { AiProvider } from "../../bridge/generated/AiProvider";
 
-import { Group, List, Row } from "./layout";
-import type { useAISettings } from "./use-ai-settings";
+import { Group, List, Row } from "../../shared/SettingsLayout";
+import type { useAISettings } from "../../shared/ai-settings/use-ai-settings";
 import styles from "./SettingsView.module.css";
 
 type View = ReturnType<typeof useAISettings>;

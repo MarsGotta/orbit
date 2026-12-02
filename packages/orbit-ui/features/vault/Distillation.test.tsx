@@ -1,4 +1,4 @@
-import type { VaultPort } from "./api";
+import type { VaultPort } from "../../shared/vault/vault-request";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { CopyProvider } from "../../i18n/CopyProvider";

@@ -5,9 +5,9 @@ import remarkGfm from "remark-gfm";
 import type { VaultMeta } from "../../bridge/generated/VaultMeta";
 import type { VaultNote } from "../../bridge/generated/VaultNote";
 import { TextLink } from "../../design/TextLink";
-import type { VaultPort } from "./api";
+import type { VaultPort } from "../../shared/vault/vault-request";
 import { internalTarget, remarkVault } from "./markdown-tree";
-import { noteRoute } from "./route";
+import { noteRoute } from "../../shared/vault/vault-links";
 import { TaskRows } from "./TaskRows";
 import styles from "./VaultReading.module.css";
 

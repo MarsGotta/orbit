@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import type { TranscriptionModel } from "../../bridge/generated/TranscriptionModel";
 import type { TranscriptionSettings as Settings } from "../../bridge/generated/TranscriptionSettings";
 
-import type { AgentPort } from "./agents/use-agent-config";
+import type { AgentPort } from "../../shared/agent/agent-port";
 
 export function useTranscriptionSettings({ agent }: { agent?: AgentPort }) {
   const agentRefusalText = useCopy().extras.agentRefusalText;

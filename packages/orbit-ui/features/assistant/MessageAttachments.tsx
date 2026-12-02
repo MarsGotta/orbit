@@ -8,7 +8,7 @@ import { Button } from "../../design/Button";
 
 import { attachmentFailure } from "./attachment-drafts";
 import { fileFacts } from "./attachment-format";
-import { useAttachmentUrl, useGallery } from "./AttachmentGallery";
+import { useAttachmentUrl, useGallery } from "./use-attachment-url";
 import styles from "./Attachments.module.css";
 
 /** A preview can open the original even before its nearby bytes have arrived. */

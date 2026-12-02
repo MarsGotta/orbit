@@ -12,8 +12,7 @@
 }
 
 .block {
-  display: block;
-  margin-top: 4px;
+  composes: block from "../../shared/agent/SignInWaiting.module.css";
 }
 
 .ok {
@@ -45,53 +44,23 @@
 }
 
 .fieldLabel {
-  margin-bottom: 4px;
-  color: var(--o-ink3);
-  font: var(--o-text-meta);
-}
-
-.input,
-.textarea {
-  width: 100%;
-  min-width: 0;
-  border: 1px solid var(--o-line2);
-  border-radius: var(--o-radius-md);
-  background: var(--o-bg);
-  color: var(--o-ink);
-  font: 400 14px/1.45 var(--o-font-sans);
-  transition: border-color var(--o-dur-fast);
+  composes: fieldLabel from "../../shared/agent/AssistantFields.module.css";
 }
 
 .input {
-  height: 36px;
-  padding: 0 10px;
+  composes: input from "../../shared/agent/AssistantFields.module.css";
 }
 
 .textarea {
-  padding: 8px 10px;
-  resize: none;
+  composes: textarea from "../../shared/agent/AssistantFields.module.css";
 }
 
-.input:focus,
-.textarea:focus {
-  border-color: var(--o-accText);
-  outline: none;
-}
-
-.input[data-invalid] {
-  border-color: var(--o-recText);
-}
-
-.fieldHint,
-.fieldError {
-  display: block;
-  margin: 4px 0 0;
-  color: var(--o-ink3);
-  font: var(--o-text-meta);
+.fieldHint {
+  composes: fieldHint from "../../shared/agent/AssistantFields.module.css";
 }
 
 .fieldError {
-  color: var(--o-recText);
+  composes: fieldError from "../../shared/agent/AssistantFields.module.css";
 }
 
 .counterRow {
@@ -447,31 +416,6 @@ div.earlier {
 }
 
 /* ── Signing in ──────────────────────────────────────────── */
-
-.deviceCode {
-  display: block;
-  margin-top: 6px;
-  color: var(--o-ink);
-  font: 500 14px/1.4 var(--o-font-mono);
-  letter-spacing: 0.04em;
-}
-
-.url {
-  font-family: var(--o-font-mono);
-  user-select: all;
-  word-break: break-all;
-}
-
-.pasteCode {
-  display: flex;
-  flex-direction: column;
-  margin-top: 10px;
-}
-
-.pasteRow {
-  display: flex;
-  gap: 8px;
-}
 
 .connected {
   margin: 0;

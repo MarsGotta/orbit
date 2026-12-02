@@ -2,8 +2,9 @@ import { useCopy } from "../../i18n/CopyProvider";
 import { Button } from "../../design/Button";
 import type { Distillation } from "../../bridge/generated/Distillation";
 import type { DistillationAction } from "../../bridge/generated/DistillationAction";
-import { countChanges, countNotes, noteName } from "./distillation-format";
-import { noteRoute } from "./route";
+import { noteName } from "./distillation-format";
+import { countChanges, countNotes } from "../../shared/vault/distillation-counts";
+import { noteRoute } from "../../shared/vault/vault-links";
 import styles from "./Distillation.module.css";
 export function DistillationStatus({
   proposal,

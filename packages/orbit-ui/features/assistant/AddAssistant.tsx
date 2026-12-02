@@ -6,7 +6,7 @@ import { Icon } from "../../design/Icon";
 import { useModalFocus } from "../../design/use-modal-focus";
 
 import type { AppView as AppSnapshot } from "../../state/app-view";
-import type { AgentPort } from "../settings/agents/use-agent-config";
+import type { AgentPort } from "../../shared/agent/agent-port";
 import { goTo } from "./assistant-route";
 import { ConnectStep, HubStep, KindStep, NameStep, ReadyStep } from "./AddSteps";
 import { STEPS, useAddAssistant, type AddFlow } from "./use-add-assistant";

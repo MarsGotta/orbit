@@ -5,7 +5,7 @@ import type { ChatSnapshot } from "../../bridge/generated/ChatSnapshot";
 import type { HubLinkConnection } from "../../bridge/generated/HubLinkConnection";
 import type { useCopy } from "../../i18n/CopyProvider";
 import { useVoiceNote, type VoiceSend } from "./useVoiceNote";
-import { useComposerInsert } from "./composer-insert";
+import { useComposerInsert } from "../../shared/conversation/composer-insert";
 import { turnInFlight } from "./conversation";
 import { useAttachmentDrafts } from "./useAttachmentDrafts";
 

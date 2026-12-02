@@ -6,8 +6,8 @@ import { Button } from "../../design/Button";
 import { IconButton } from "../../design/IconButton";
 
 import { ChatMarkdown } from "./ChatMarkdown";
-import { insertIntoComposer } from "./composer-insert";
-import { quoteFragment } from "./conversation-markdown";
+import { insertIntoComposer } from "../../shared/conversation/composer-insert";
+import { quoteFragment } from "../../shared/markdown/quote-fragment";
 import { CopyButton } from "./CopyButton";
 import { spokenText } from "./spoken-text";
 import styles from "./MessageActions.module.css";

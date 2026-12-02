@@ -2348,7 +2348,7 @@
         "unit": "characters"
       },
       {
-        "file": "packages/orbit-ui/features/settings/ai-limits.ts",
+        "file": "packages/orbit-ui/shared/ai-settings/ai-limits.ts",
         "name": "MAX_AI_PROVIDER_NAME_CHARS",
         "unit": "characters"
       }
@@ -2367,7 +2367,7 @@
         "unit": "characters"
       },
       {
-        "file": "packages/orbit-ui/features/settings/ai-limits.ts",
+        "file": "packages/orbit-ui/shared/ai-settings/ai-limits.ts",
         "name": "MAX_AI_PROVIDER_URL_CHARS",
         "unit": "characters"
       }
@@ -2386,7 +2386,7 @@
         "unit": "characters"
       },
       {
-        "file": "packages/orbit-ui/features/settings/ai-limits.ts",
+        "file": "packages/orbit-ui/shared/ai-settings/ai-limits.ts",
         "name": "MAX_AI_PROVIDER_KEY_CHARS",
         "unit": "characters"
       }

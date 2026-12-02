@@ -3,8 +3,8 @@ import { Button } from "../../design/Button";
 import { Field } from "../../design/Field";
 
 import type { TranscriptionModel } from "../../bridge/generated/TranscriptionModel";
-import type { AgentPort } from "./agents/use-agent-config";
-import { Group, List, Row } from "./layout";
+import type { AgentPort } from "../../shared/agent/agent-port";
+import { Group, List, Row } from "../../shared/SettingsLayout";
 import { useTranscriptionSettings } from "./use-transcription-settings";
 import styles from "./SettingsView.module.css";
 
