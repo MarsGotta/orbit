@@ -27,7 +27,7 @@ impl ProjectTopic for Projector {
             pending: state.durable.assistant.pending_approval.clone(),
             history_revision: source
                 .runtime
-                .and_then(|runtime| runtime.assistant.snapshot_revision),
+                .and_then(|runtime| runtime.assistant.history_revision),
             waiting_sessions: source
                 .runtime
                 .map(|runtime| runtime.assistant.waiting_sessions.clone())

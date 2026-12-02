@@ -55,6 +55,7 @@ impl DaemonClient {
                     receipts: Vec::new(),
                     attachments: message.attachments,
                     work: message.work,
+                    ui: message.ui,
                 })
             },
         )

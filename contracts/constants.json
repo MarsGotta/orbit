@@ -2581,6 +2581,16 @@
         "file": "server/orbit_hub/genui/validation.py",
         "name": "MAX_UI_BYTES",
         "unit": "bytes"
+      },
+      {
+        "file": "crates/orbit-hub-client/src/hub/conversations.rs",
+        "name": "MAX_UI_BYTES",
+        "unit": "bytes"
+      },
+      {
+        "file": "packages/orbit-ui/features/assistant/render-generated-surface.ts",
+        "name": "MAX_UI_BYTES",
+        "unit": "bytes"
       }
     ],
     "name": "MAX_UI_BYTES",
@@ -2595,6 +2605,11 @@
         "file": "server/orbit_hub/genui/validation.py",
         "name": "MAX_UI_NODES",
         "unit": "nodes"
+      },
+      {
+        "file": "packages/orbit-ui/features/assistant/render-generated-surface.ts",
+        "name": "MAX_UI_NODES",
+        "unit": "nodes"
       }
     ],
     "name": "MAX_UI_NODES",
@@ -2607,6 +2622,11 @@
     "copies": [
       {
         "file": "server/orbit_hub/genui/validation.py",
+        "name": "MAX_UI_DEPTH",
+        "unit": "levels"
+      },
+      {
+        "file": "packages/orbit-ui/features/assistant/render-generated-surface.ts",
         "name": "MAX_UI_DEPTH",
         "unit": "levels"
       }

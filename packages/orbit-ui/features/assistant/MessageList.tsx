@@ -2,6 +2,7 @@ import { Fragment, type ReactNode } from "react";
 import type { AgentWork } from "../../bridge/generated/AgentWork";
 import type { ChatMessage } from "../../bridge/generated/ChatMessage";
 import type { VoiceNoteAudioSnapshot } from "../../bridge/generated/VoiceNoteAudioSnapshot";
+import type { DaemonPort } from "../../bridge/port";
 import { Icon } from "../../design/Icon";
 import { useCopy } from "../../i18n/CopyProvider";
 import { AgentWorkView, AnswerHead, type StepWait, workSummary } from "./AgentWork";
@@ -14,6 +15,7 @@ import { VoiceNote, type VoiceNoteProps } from "./VoiceNote";
 import styles from "./AssistantView.module.css";
 
 interface Answering {
+  report?: DaemonPort["report"];
   /** A turn is in flight: «Volver a preguntar» waits for it. */
   busy?: boolean;
   /** The answer being read aloud, by its message id. */
@@ -81,6 +83,7 @@ function Answer({
         busy={answering.busy ?? false}
         listenable={answering.listenable ?? true}
         message={message}
+        report={answering.report}
         retry={retry}
         send={send}
         speaking={answering.speaking ?? null}

@@ -1,0 +1,19 @@
+.surface {
+  box-sizing: border-box;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  /* Keep the answer and composer reachable when a surface fills a small window. */
+  max-block-size: min(24rem, 50vh);
+  margin-block: var(--o-space-8);
+  border-inline-start: 2px solid var(--o-line2);
+  padding: var(--o-space-8);
+  overflow: auto;
+  overscroll-behavior: contain;
+  contain: paint;
+  overflow-wrap: anywhere;
+}
+
+.fallback {
+  margin: 0;
+  white-space: pre-wrap;
+}

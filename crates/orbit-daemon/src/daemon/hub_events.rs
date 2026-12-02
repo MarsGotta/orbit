@@ -151,6 +151,7 @@ impl Runtime {
             HubEventKind::Ready(_)
             | HubEventKind::Pong(_)
             | HubEventKind::ChatInterrupted(_)
+            | HubEventKind::ChatUi(_)
             | HubEventKind::InteractionResolved(_)
             | HubEventKind::InteractionExpired(_)
             | HubEventKind::DeviceRequest(_)
@@ -242,6 +243,11 @@ impl Runtime {
             HubEventKind::Error(data) => self.on_hub_error(frame_id, &data).await?,
             HubEventKind::ChatStatus(data) => self.on_hub_chat_status(&data),
             HubEventKind::ChatItem(data) => self.on_hub_chat_item(&data),
+            HubEventKind::ChatUi(data) => {
+                if self.state.session_id().as_deref() == Some(data.session_id.as_str()) {
+                    self.assistant.history_changed();
+                }
+            }
             HubEventKind::AgentsChanged(data) => self.on_hub_agents_changed(&data).await?,
             HubEventKind::ChatInterrupted(_) => {
                 // The local interrupt already hid the turn. Its terminal state

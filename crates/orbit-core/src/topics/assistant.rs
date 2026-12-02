@@ -64,7 +64,7 @@ pub struct Value {
     pub pending: Option<Approval>,
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub waiting_sessions: std::collections::BTreeMap<String, String>,
-    /// The selected session's last hub state revision, to refresh its history.
+    /// Changes when the open conversation should reread the hub's history.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub history_revision: Option<u64>,
     pub voice_active: bool,

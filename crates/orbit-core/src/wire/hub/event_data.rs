@@ -132,6 +132,15 @@ pub struct EmptyData {}
 pub struct SessionData {
     pub session_id: String,
 }
+
+/// A durable surface is ready to be read from conversation history.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChatUiData {
+    pub session_id: String,
+    pub message_id: i64,
+    pub surface_id: String,
+    pub revision: u64,
+}
 /// Something of one of this device's recordings changed on the hub
 /// (a group transcribed or failed, its note, its speakers' names, its private
 /// notes). The Mac reads that recording again; the event carries no content.

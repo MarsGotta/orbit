@@ -111,6 +111,7 @@ fn a_full_messages_page_fits_its_read() {
         // An answer's summary passes through as the hub wrote it: the
         // same bytes on both sides, so it changes nothing here.
         work: None,
+        ui: None,
     };
     // As many as the hub's page holds: 512 KiB less its 80-byte envelope.
     let mut messages = Vec::new();

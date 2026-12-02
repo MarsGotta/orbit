@@ -1,6 +1,19 @@
 //! The conversations the Mac reads from the hub, a page at a time: the
 //! list of them and the messages of one.
 use super::*;
+
+// Bound one surface in a history page to the hub's one-form budget. The
+// enclosing page and its transport are bounded independently.
+const MAX_UI_BYTES: usize = 16_384;
+pub(super) const CHAT_UI_HEADER: &str = "x-orbit-chat-ui";
+
+/// The size of one UI part discarded while admitting a history page.
+#[derive(Debug)]
+pub struct HubChatUiTooLarge {
+    pub field: &'static str,
+    pub bytes: u64,
+    pub max_bytes: u64,
+}
 /// The hub's session ids are UUIDs; this is room for what `open_session`
 /// accepts, no more.
 use orbit_core::limits::MAX_SESSION_ID_BYTES;
@@ -102,6 +115,8 @@ pub struct HubMessage {
     /// What an answer's turn did; absent from a hub up to 0.11.
     #[serde(default)]
     pub work: Option<orbit_core::agent_work::WorkSummary>,
+    #[serde(default)]
+    pub ui: Option<orbit_core::GeneratedUi>,
 }
 
 /// One page of a conversation: its messages in order, and the `before` of
@@ -114,6 +129,9 @@ pub struct HubMessages {
     pub total: u64,
     #[serde(default)]
     pub handed_over_from: Option<orbit_core::topics::SessionOrigin>,
+    /// Produced locally while admitting this page.
+    #[serde(skip)]
+    pub discarded_ui: Vec<HubChatUiTooLarge>,
 }
 
 /// The hub refused a read with a status: its HTTP status and, when it said
@@ -191,8 +209,34 @@ pub async fn session_messages_page(
         url.query_pairs_mut()
             .append_pair("before", &before.to_string());
     }
-    let body = hub_read(request(reqwest::Method::GET, url, Some(token), op)?).await?;
-    Ok(serde_json::from_value(body).map_err(anyhow::Error::from)?)
+    let request = request(reqwest::Method::GET, url, Some(token), op)?.header(CHAT_UI_HEADER, "1");
+    let mut page: HubMessages =
+        serde_json::from_value(hub_read(request).await?).map_err(anyhow::Error::from)?;
+    for message in &mut page.messages {
+        if let Some(ui) = message.ui.as_ref()
+            && let Some(discarded) = oversized_chat_ui(ui)?
+        {
+            message.ui = None;
+            page.discarded_ui.push(discarded);
+        }
+    }
+    Ok(page)
+}
+
+fn oversized_chat_ui(ui: &orbit_core::GeneratedUi) -> Result<Option<HubChatUiTooLarge>> {
+    let spec_bytes = serde_json::to_vec(&ui.spec)?.len();
+    // The hub may derive fallback from the full-size spec after validation.
+    // The wire part does not identify supplied and derived fallbacks.
+    for (field, bytes) in [("spec", spec_bytes), ("fallback", ui.fallback.len())] {
+        if bytes > MAX_UI_BYTES {
+            return Ok(Some(HubChatUiTooLarge {
+                field,
+                bytes: bytes as u64,
+                max_bytes: MAX_UI_BYTES as u64,
+            }));
+        }
+    }
+    Ok(None)
 }
 
 /// One bounded JSON read; a refusal keeps its status and, for a page that

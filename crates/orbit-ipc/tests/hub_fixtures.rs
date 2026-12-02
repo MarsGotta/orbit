@@ -24,6 +24,7 @@ fn event_name(frame: &HubEventKind) -> Option<&str> {
         HubEventKind::ChatCompleted(_) => Some("chat.completed"),
         HubEventKind::ChatStatus(_) => Some("chat.status"),
         HubEventKind::ChatItem(_) => Some("chat.item"),
+        HubEventKind::ChatUi(_) => Some("chat.ui"),
         HubEventKind::ApprovalRequired(_) => Some("approval.required"),
         HubEventKind::ClarifyRequired(_) => Some("clarify.required"),
         HubEventKind::InteractionResolved(_) => Some("interaction.resolved"),

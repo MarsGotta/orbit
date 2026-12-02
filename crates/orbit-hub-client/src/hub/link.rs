@@ -78,6 +78,7 @@ pub fn invalid_event_name(reason: &str) -> &str {
         | "chat.delta"
         | "chat.completed"
         | "chat.status"
+        | "chat.ui"
         | "approval.required"
         | "clarify.required"
         | "interaction.resolved"
@@ -288,6 +289,10 @@ fn upgrade_request(
     request
         .headers_mut()
         .insert(OP_HEADER, HeaderValue::from_str(op.as_str())?);
+    request.headers_mut().insert(
+        super::conversations::CHAT_UI_HEADER,
+        HeaderValue::from_static("1"),
+    );
     let origin = format!(
         "{}:{}",
         url.host_str().unwrap_or("?"),
@@ -461,6 +466,23 @@ fn oversize_refusal(frame: &Value, size: usize) -> Result<Option<Value>> {
 #[cfg(test)]
 mod frame_tests {
     use super::*;
+
+    #[test]
+    fn websocket_upgrade_opts_in_to_generated_chat_ui() -> Result<()> {
+        let endpoint = HubEndpoint {
+            hub_url: Some("https://hub.example".into()),
+            ..HubEndpoint::default()
+        };
+        let (request, _) = upgrade_request(&endpoint, "synthetic-token", false, &new_op())?;
+        assert_eq!(
+            request
+                .headers()
+                .get("x-orbit-chat-ui")
+                .and_then(|value| value.to_str().ok()),
+            Some("1")
+        );
+        Ok(())
+    }
 
     #[test]
     fn largest_engine_page_frame_fits_outgoing_hub_bound() -> Result<()> {

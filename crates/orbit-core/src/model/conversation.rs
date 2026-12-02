@@ -214,6 +214,25 @@ pub struct SessionMessage {
     /// An answer's summary of what its turn did; none from a hub up to 0.11.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub work: Option<crate::agent_work::WorkSummary>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ui: Option<GeneratedUi>,
+}
+
+/// One versioned surface kept with the assistant's answer by the hub.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(
+    feature = "ts",
+    derive(ts_rs::TS),
+    ts(export_to = "../../packages/orbit-ui/bridge/generated/")
+)]
+pub struct GeneratedUi {
+    pub id: String,
+    pub catalog_version: String,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub revision: u64,
+    #[cfg_attr(feature = "ts", ts(type = "unknown"))]
+    pub spec: serde_json::Value,
+    pub fallback: String,
 }
 
 /// A voice note in a conversation: its length, and whether this Mac still

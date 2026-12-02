@@ -45,6 +45,8 @@ pub(super) struct AssistantHandle {
     pub(super) window_attachment: Option<window_attachment::PendingWindow>,
     /// The revision of the last chat snapshot the hub sent.
     pub(super) snapshot_revision: Option<u64>,
+    /// Local signal to reread history, also advanced by a newly stored surface.
+    pub(super) history_revision: Option<u64>,
     pub(super) supports_observe: bool,
     /// At most 128 detached request UUIDs, matching snapshot admission. This
     /// suppresses late submission errors without keeping conversation content.
@@ -68,6 +70,20 @@ const MAX_WARNINGS: usize = 3;
 const MAX_WARNING_CHARS: usize = 500;
 
 impl AssistantHandle {
+    pub(super) fn observe_snapshot_revision(&mut self, revision: u64) {
+        if self.snapshot_revision != Some(revision) {
+            self.snapshot_revision = Some(revision);
+            self.history_changed();
+        }
+    }
+
+    pub(super) fn history_changed(&mut self) {
+        self.history_revision = Some(
+            self.history_revision
+                .map_or(1, |revision| revision.saturating_add(1)),
+        );
+    }
+
     /// The remote request of `kind` being served, if any.
     pub(super) fn bridge_ask(&self, kind: BridgeKind) -> Option<&BridgeAsk> {
         self.bridge_requests.get(kind)
@@ -131,6 +147,7 @@ impl AssistantHandle {
             handover_from: None,
             window_attachment: None,
             snapshot_revision: None,
+            history_revision: None,
             supports_observe: false,
             detached_requests: Default::default(),
             waiting_sessions: BTreeMap::new(),

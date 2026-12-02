@@ -24,6 +24,8 @@ pub enum HubEventKind {
     ChatStatus(StatusData),
     #[serde(rename = "chat.item")]
     ChatItem(ItemData),
+    #[serde(rename = "chat.ui")]
+    ChatUi(ChatUiData),
     #[serde(rename = "approval.required")]
     ApprovalRequired(RequiredData),
     #[serde(rename = "clarify.required")]
@@ -153,6 +155,7 @@ impl HubEvent {
             "chat.completed" => decode!(CompletedData, ChatCompleted),
             "chat.status" => decode!(StatusData, ChatStatus),
             "chat.item" => decode!(ItemData, ChatItem),
+            "chat.ui" => decode!(ChatUiData, ChatUi),
             "approval.required" => decode!(RequiredData, ApprovalRequired),
             "clarify.required" => decode!(RequiredData, ClarifyRequired),
             "interaction.resolved" => decode!(InteractionData, InteractionResolved),
@@ -189,5 +192,30 @@ impl Serialize for HubEvent {
 impl<'de> Deserialize<'de> for HubEvent {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         Self::decode(Value::deserialize(deserializer)?).map_err(serde::de::Error::custom)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn chat_ui_decodes_the_stored_surface_notice() -> Result<(), String> {
+        let mut frame = json!({
+            "v": 1, "id": "10000000-0000-4000-8000-000000000001", "event": "chat.ui",
+            "data": {"session_id": "10000000-0000-4000-8000-000000000002",
+                "message_id": 41, "surface_id": "10000000-0000-4000-8000-000000000003",
+                "revision": 1}
+        });
+        let decoded = HubEvent::decode(frame.clone())?;
+        assert!(!matches!(decoded.kind, HubEventKind::Unrecognized { .. }));
+        assert_eq!(
+            serde_json::to_value(decoded).map_err(|error| error.to_string())?,
+            frame
+        );
+        frame["data"]["message_id"] = json!("41");
+        assert!(HubEvent::decode(frame).is_err_and(|error| error.contains("message_id")));
+        Ok(())
     }
 }

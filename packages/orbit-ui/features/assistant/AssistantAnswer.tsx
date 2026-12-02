@@ -2,6 +2,7 @@ import { useCopy } from "../../i18n/CopyProvider";
 import { Suspense, lazy, useEffect, useRef, useState, type RefObject } from "react";
 import type { AppCommand } from "../../bridge/generated";
 import type { ChatMessage } from "../../bridge/generated/ChatMessage";
+import type { DaemonPort } from "../../bridge/port";
 import { Button } from "../../design/Button";
 import { IconButton } from "../../design/IconButton";
 
@@ -9,6 +10,7 @@ import { ChatMarkdown } from "./ChatMarkdown";
 import { insertIntoComposer } from "../../shared/conversation/composer-insert";
 import { quoteFragment } from "../../shared/markdown/quote-fragment";
 import { CopyButton } from "./CopyButton";
+import { GeneratedSurface } from "./GeneratedSurface";
 import { spokenText } from "./spoken-text";
 import styles from "./MessageActions.module.css";
 
@@ -17,6 +19,7 @@ const AnswerEditor = lazy(() => import("./AnswerEditor"));
 
 interface AnswerProps {
   message: ChatMessage;
+  report?: DaemonPort["report"];
   send: (command: AppCommand) => unknown;
   /** The user's message «Reintentar» sends again; null when there is none. */
   retry: string | null;
@@ -105,16 +108,21 @@ function ReplyToThis({ fragment, onDone }: { fragment: string; onDone: () => voi
  * editor; and, while part of it is selected, quote that in the composer.
  * None of these sends anything by itself.
  */
-export function AssistantAnswer({ busy, listenable, message, retry, send, speaking }: AnswerProps) {
+export function AssistantAnswer(props: AnswerProps) {
+  const { busy, listenable, message, report, retry, send, speaking } = props;
   const es = useCopy();
   const content = useRef<HTMLDivElement>(null);
   const { fragment, observe, setFragment } = useFragment(content);
   const [editing, setEditing] = useState(false);
+  const { ui } = message;
   return (
     <>
       <div onKeyUp={observe} onMouseUp={observe} ref={content}>
-        <ChatMarkdown source={message.text} streaming={message.streaming} />
+        <ChatMarkdown source={answerText(message)} streaming={message.streaming} />
       </div>
+      {ui !== undefined && (
+        <GeneratedSurface key={`${ui.id}:${ui.revision}`} report={report} ui={ui} />
+      )}
       {!message.streaming && (
         <div className={styles.actions}>
           <CopyButton label={es.chatActions.copyAnswer} text={() => message.text} />
@@ -123,7 +131,7 @@ export function AssistantAnswer({ busy, listenable, message, retry, send, speaki
               id={message.id}
               send={send}
               speaking={speaking}
-              text={() => (content.current === null ? message.text : spokenText(content.current))}
+              text={() => answerSpeech(content.current, message)}
             />
           )}
           <IconButton
@@ -156,4 +164,20 @@ export function AssistantAnswer({ busy, listenable, message, retry, send, speaki
       )}
     </>
   );
+}
+
+function answerSpeech(content: HTMLElement | null, message: ChatMessage): string {
+  if (content === null) return message.text;
+  const spoken = spokenText(content);
+  return message.ui === undefined
+    ? spoken
+    : [spoken, message.ui.fallback].filter(Boolean).join("\n\n");
+}
+
+/** The hub appends fallback text to the stored answer for text-only clients. */
+function answerText({ streaming, text, ui }: ChatMessage): string {
+  if (ui === undefined || streaming) return text;
+  if (text === ui.fallback) return "";
+  const suffix = `\n\n${ui.fallback}`;
+  return text.endsWith(suffix) ? text.slice(0, -suffix.length) : text;
 }

@@ -15,6 +15,7 @@ import { ShellSlots, useShellSlots } from "orbit-ui/shell/shell-slots";
 import { AssistantSessions } from "orbit-ui/features/assistant/AssistantSessions";
 import { sessionWhen } from "orbit-ui/features/assistant/session-title";
 import { es } from "orbit-ui/i18n/es";
+import { shadowScreen } from "orbit-ui/test-shadow-screen";
 
 /** The window's list column, where the conversations are drawn. */
 function ColumnHost() {
@@ -309,6 +310,38 @@ it("refreshes history when a left turn finishes during the opening read", async 
     />,
   );
   expect(await screen.findByText("Finished away")).toBeTruthy();
+});
+
+it("rereads and shows a stored surface on the history signal while its turn is in flight", async () => {
+  const question = message("turn", "user", "Check the depot");
+  const answer = Object.assign(message("2", "assistant", "Bay four."), {
+    ui: {
+      id: "10000000-0000-4000-8000-000000000001",
+      catalog_version: "1.12.0",
+      revision: 1,
+      spec: { version: 1, root: { component: "ki-note", slots: { "": ["Depot inventory"] } } },
+      fallback: "Bay four.",
+    },
+  });
+  const read = vi
+    .fn()
+    .mockResolvedValueOnce(page([question]))
+    .mockResolvedValue(page([question, answer]));
+  const chat = { session_id: "depot", activity: "thinking" as const, turn: [question] };
+  const send = vi.fn();
+  const thread = (revision: number) => (
+    <AssistantView
+      error={null}
+      send={send}
+      readMessages={read}
+      snapshot={snapshot({ ...chat, history_revision: revision })}
+    />
+  );
+  const view = render(thread(1));
+  expect(await screen.findByText("Check the depot")).toBeTruthy();
+  view.rerender(thread(2));
+  await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+  expect(await shadowScreen.findByText("Depot inventory")).toBeTruthy();
 });
 
 it("keeps a stored voice note's playback when its live answer is observed again", () => {

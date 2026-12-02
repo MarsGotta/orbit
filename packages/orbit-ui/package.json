@@ -12,6 +12,7 @@
     "@codemirror/language": "6.12.4",
     "@codemirror/state": "6.7.6",
     "@codemirror/view": "6.43.14",
+    "@kimen/catalog": "0.9.0",
     "@kimen/elements": "0.9.0",
     "@kimen/react": "0.9.0",
     "@kimen/tokens": "0.9.0",
@@ -25,7 +26,6 @@
   },
   "devDependencies": {
     "@eslint/js": "9.39.5",
-    "@kimen/catalog": "0.9.0",
     "@kimen/emitter": "0.9.0",
     "@testing-library/react": "^16.0.0",
     "@testing-library/user-event": "^14.0.0",

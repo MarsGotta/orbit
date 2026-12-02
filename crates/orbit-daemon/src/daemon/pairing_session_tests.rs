@@ -49,6 +49,7 @@ pub(super) struct HttpRequest {
     pub(super) start_line: String,
     pub(super) authorization: Option<String>,
     pub(super) body: String,
+    chat_ui: Option<String>,
 }
 
 pub(super) fn recorded(seen: &Arc<StdMutex<Option<HttpRequest>>>) -> Result<HttpRequest> {
@@ -113,12 +114,18 @@ pub(super) async fn one_shot_http(
                 .map(|value| value.trim().to_owned())
         });
         let start_line = head.lines().next().unwrap_or_default().to_owned();
+        let chat_ui = head.lines().find_map(|line| {
+            let (key, value) = line.split_once(':')?;
+            key.eq_ignore_ascii_case("x-orbit-chat-ui")
+                .then(|| value.trim().to_owned())
+        });
         let body = String::from_utf8_lossy(&bytes[head_end..]).to_string();
         if let Ok(mut slot) = observed.lock() {
             *slot = Some(HttpRequest {
                 start_line,
                 authorization,
                 body,
+                chat_ui,
             });
         }
         let _ = socket.write_all(&status_and_body).await;
@@ -331,6 +338,7 @@ async fn opening_a_previous_conversation_shows_its_messages() -> Result<()> {
         request.start_line,
         format!("GET /v1/sessions/{SESSION_ID}/messages HTTP/1.1")
     );
+    assert_eq!(request.chat_ui.as_deref(), Some("1"));
     let messages = value
         .items
         .into_iter()
@@ -361,6 +369,106 @@ async fn opening_a_previous_conversation_shows_its_messages() -> Result<()> {
         })
     );
     assert_eq!(value.total, 2);
+    Ok(())
+}
+
+#[tokio::test]
+async fn generated_ui_survives_a_paginated_mac_read() -> Result<()> {
+    let directory = tempfile::tempdir()?;
+    let (mut runtime, _helper) = fixture(directory.path())?;
+    let ui = serde_json::json!({
+        "id": "10000000-0000-4000-8000-000000000001",
+        "catalog_version": "1.12.0",
+        "revision": 1,
+        "spec": {"version":1,"root":{"component":"ki-note","slots":{"":["Bay four."]}}},
+        "fallback": "Bay four.",
+    });
+    let response = serde_json::json!({"messages":[{
+        "id": 2, "role": "assistant", "text": "Bay four.", "kind": "text", "ui": ui,
+    }], "next": null, "total": 1});
+    let (base, seen) = one_shot_http(json_response("200 OK", &response.to_string())).await?;
+    online_with_hub(&mut runtime, &base);
+    let Knowledge::Present { value, .. } =
+        read_messages(&runtime, Some(Cursor::Id { id: "3".into() })).await
+    else {
+        bail!("the generated UI history page was not read");
+    };
+    let request = recorded(&seen)?;
+    assert_eq!(request.chat_ui.as_deref(), Some("1"));
+    assert_eq!(value.items[0]["ui"], ui);
+    Ok(())
+}
+
+#[tokio::test]
+async fn generated_ui_read_caps_serialized_spec_and_fallback() -> Result<()> {
+    let directory = tempfile::tempdir()?;
+    let (mut runtime, _helper) = fixture(directory.path())?;
+    let log_path = directory.path().join("logs/daemon.log");
+    let small = serde_json::json!({"version":1,"root":{"component":"ki-note","slots":{"":[""]}}});
+    let overhead = serde_json::to_vec(&small)?.len();
+    let neighbor = serde_json::json!({
+        "id": "10000000-0000-4000-8000-000000000002", "catalog_version": "1.12.0",
+        "revision": 1, "spec": small, "fallback": "Two crates.",
+    });
+    let text_with_bytes = |bytes| "é".repeat(bytes / 2) + &"x".repeat(bytes % 2);
+    for (field, bytes) in [
+        ("spec", 16_384),
+        ("spec", 16_385),
+        ("fallback", 16_384),
+        ("fallback", 16_385),
+    ] {
+        let mut ui = serde_json::json!({
+            "id": "10000000-0000-4000-8000-000000000001", "catalog_version": "1.12.0",
+            "revision": 1, "spec": small, "fallback": "Bay four.",
+        });
+        if field == "spec" {
+            ui["spec"]["root"]["slots"][""][0] =
+                serde_json::json!(text_with_bytes(bytes - overhead));
+        } else {
+            ui["fallback"] = serde_json::json!(text_with_bytes(bytes));
+        }
+        let response = serde_json::json!({"messages":[
+        {"id": 1, "role":"user", "text":"Which depot bay?", "kind":"text"}, {
+            "id": 2, "role":"assistant", "text":"Bay four.", "kind":"text", "ui":ui,
+        }, {"id": 3, "role":"assistant", "text":"Two crates.", "kind":"text", "ui":neighbor}],
+        "next": 1, "total": 4});
+        let (base, _) = one_shot_http(json_response("200 OK", &response.to_string())).await?;
+        online_with_hub(&mut runtime, &base);
+        let answer = read_messages(&runtime, None).await;
+        let Knowledge::Present { value, .. } = answer else {
+            bail!("{field} at {bytes} bytes made the page unreadable: {answer:?}");
+        };
+        assert_eq!(value.total, 4);
+        assert_eq!(value.next, Some(Cursor::Id { id: "1".into() }));
+        assert_eq!(value.items.len(), 3);
+        let texts = value
+            .items
+            .iter()
+            .filter_map(|row| row["text"].as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(texts, ["Which depot bay?", "Bay four.", "Two crates."]);
+        assert_eq!(value.items[2]["ui"], neighbor);
+        if bytes == 16_384 {
+            assert_eq!(value.items[1]["ui"], ui);
+        } else {
+            assert!(value.items[1].get("ui").is_none());
+        }
+    }
+    let log = std::fs::read_to_string(log_path)?;
+    let warnings = log
+        .lines()
+        .map(serde_json::from_str::<serde_json::Value>)
+        .collect::<Result<Vec<_>, _>>()?
+        .into_iter()
+        .filter(|entry| entry["event"] == "chat_ui_dropped_too_large")
+        .collect::<Vec<_>>();
+    assert_eq!(warnings.len(), 2);
+    for (warning, field) in warnings.iter().zip(["spec", "fallback"]) {
+        assert_eq!(warning["fields"]["level"], "warning");
+        assert_eq!(warning["fields"]["field"], field);
+        assert_eq!(warning["fields"]["bytes"], "16385");
+        assert_eq!(warning["fields"]["max_bytes"], "16384");
+    }
     Ok(())
 }
 

@@ -1,7 +1,7 @@
 import type { AppView as AppSnapshot } from "orbit-ui/state/app-view";
 import { useEffect, useMemo, useState } from "react";
 import type { AppCommand } from "orbit-ui/bridge/generated";
-import type { DaemonPort } from "orbit-ui/bridge/port";
+import type { DaemonPort, Report } from "orbit-ui/bridge/port";
 import { AssistantSessions } from "orbit-ui/features/assistant/AssistantSessions";
 import { onboardingWasCompleted } from "../features/onboarding/OnboardingView";
 import {
@@ -52,6 +52,7 @@ export interface AppContentProps {
   snapshot: AppSnapshot;
   readSessionsPage?: DaemonPort["readSessionsPage"];
   readSessionMessages?: DaemonPort["readSessionMessages"];
+  report?: DaemonPort["report"];
   agent?: DaemonPort["agent"];
   vault?: DaemonPort["vault"];
   view: ViewId;
@@ -99,6 +100,7 @@ function AppContent(props: AppContentProps) {
               onReopenOnboarding={(mode) => setRequested(mode ?? "full")}
               readSessionMessages={props.readSessionMessages}
               readSessionsPage={props.readSessionsPage}
+              report={props.report}
               send={props.send}
               settingsSection={props.settingsSection}
               snapshot={props.snapshot}
@@ -142,7 +144,7 @@ export function AppRoot({ port, app }: { port: DaemonPort; app: ReturnType<typeo
   const { store, snapshot, error, send, messages, dismiss, retry, crash } = app;
   // What a read could not read is reported; the screen only says so. Each
   // read is followed by the registry of what is in flight.
-  const { readSessionsPage, readSessionMessages, agent } = useReportingPorts(port, store);
+  const reporting = useReportingPorts(port, store);
   const { view, navigate, settingsSection } = useUiStore();
   const { errorView, visibleError, onboardingError, recordingError } = useErrorSelection(
     store,
@@ -170,7 +172,7 @@ export function AppRoot({ port, app }: { port: DaemonPort; app: ReturnType<typeo
   return (
     <OrbitStoreProvider store={store}>
       <AppContent
-        agent={agent}
+        {...reporting}
         vault={port.vault}
         palette={palette}
         crash={crash}
@@ -182,8 +184,6 @@ export function AppRoot({ port, app }: { port: DaemonPort; app: ReturnType<typeo
         navigate={navigate}
         onboardingError={onboardingError ?? error}
         paletteOpen={paletteOpen}
-        readSessionMessages={readSessionMessages}
-        readSessionsPage={readSessionsPage}
         recordingError={recordingError}
         send={fromView}
         sendOnboarding={fromOnboarding}
@@ -203,6 +203,7 @@ function useReportingPorts(port: DaemonPort, store: ReturnType<typeof useAppStor
     () => ({
       ...reportingReads(port, store.getState().track),
       agent: reportingAgent(port, store.getState().track),
+      report: (line: Report) => port.report(line),
     }),
     [port, store],
   );

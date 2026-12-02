@@ -42,6 +42,7 @@ export interface MainProps {
   snapshot: AppSnapshot;
   readSessionMessages?: DaemonPort["readSessionMessages"];
   readSessionsPage?: DaemonPort["readSessionsPage"];
+  report?: DaemonPort["report"];
   agent?: DaemonPort["agent"];
   vault?: DaemonPort["vault"];
   view: ViewId;
@@ -61,6 +62,7 @@ function View({
   snapshot,
   readSessionMessages,
   readSessionsPage,
+  report,
   agent,
   vault,
   view,
@@ -86,7 +88,16 @@ function View({
     return <VaultView owner={snapshot.settings.profile?.name ?? undefined} port={vault} />;
   if (view === "assistant") {
     const reads = { readMessages: readSessionMessages, readSessions: readSessionsPage };
-    return <AssistantView agent={agent} error={error} send={send} snapshot={snapshot} {...reads} />;
+    return (
+      <AssistantView
+        agent={agent}
+        error={error}
+        report={report}
+        send={send}
+        snapshot={snapshot}
+        {...reads}
+      />
+    );
   }
   if (view === "settings")
     return (

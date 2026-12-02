@@ -98,7 +98,7 @@ impl Runtime {
             bail!("Snapshot has {} sessions; 128 allowed", sessions.len());
         }
         let Some(selected) = self.state.session_id().clone() else {
-            self.assistant.snapshot_revision = Some(revision);
+            self.assistant.observe_snapshot_revision(revision);
             return Ok(None);
         };
         let Some(session) = sessions
@@ -200,7 +200,7 @@ impl Runtime {
             self.assistant.interrupted_turns.forget(&selected, turn_id);
         }
         self.state = next;
-        self.assistant.snapshot_revision = Some(revision);
+        self.assistant.observe_snapshot_revision(revision);
         Ok(())
     }
 }

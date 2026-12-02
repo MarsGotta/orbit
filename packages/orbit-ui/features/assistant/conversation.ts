@@ -26,6 +26,13 @@ export function conversationView(
   const savedQuestion = stored[at];
   if (savedQuestion === undefined) return [...stored, ...turn];
   if (!streaming && at < stored.length - 1) return stored;
+  const generated = stored[at + 1];
+  if (generated?.ui !== undefined) {
+    const liveAnswer = turn.find((message) => message.role === "assistant");
+    const answer =
+      liveAnswer === undefined ? generated : { ...liveAnswer, id: generated.id, ui: generated.ui };
+    return [...stored.slice(0, at + 1), answer];
+  }
   return [
     ...stored.slice(0, at),
     ...turn.map((message) => (message.id === savedQuestion.id ? savedQuestion : message)),

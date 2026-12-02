@@ -93,22 +93,18 @@ function Tail({
 const isEmpty = (history: History, chat: AppSnapshot["chat"]) =>
   history.firstPage === "read" && history.messages.length === 0 && chat.activity === undefined;
 
-/** The thread, hanging from the bottom: older pages above, the turn and what it waits for below. */
-function Thread({
-  decision,
-  history,
-  onDecided,
-  send,
-  snapshot,
-  with: talk,
-}: {
+interface ThreadProps {
   decision: Decision | null;
   history: History;
   onDecided: (choice: string) => void;
+  report?: DaemonPort["report"];
   send: Send;
   snapshot: AppSnapshot;
   with: With;
-}) {
+}
+
+/** The thread, hanging from the bottom: older pages above, the turn and what it waits for below. */
+function Thread({ decision, history, onDecided, report, send, snapshot, with: talk }: ThreadProps) {
   const es = useCopy();
   const { chat } = snapshot;
   const { messages } = history;
@@ -133,6 +129,7 @@ function Thread({
           busy={inFlight}
           listenable={readsAloud(snapshot, chat.agent_id)}
           messages={messages}
+          report={report}
           send={send}
           speaking={speakingShown(messages, chat.turn, chat.speaking ?? null)}
           voiceAudio={chat.voice_audio}
@@ -169,6 +166,7 @@ export function Conversation({
   onCall: () => void;
   onDecided: (choice: string) => void;
   readMessages?: DaemonPort["readSessionMessages"];
+  report?: DaemonPort["report"];
   send: Send;
   snapshot: AppSnapshot;
   with: With;

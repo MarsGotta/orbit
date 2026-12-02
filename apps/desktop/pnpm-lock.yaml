@@ -121,6 +121,9 @@ importers:
       '@codemirror/view':
         specifier: 6.43.14
         version: 6.43.14
+      '@kimen/catalog':
+        specifier: 0.9.0
+        version: 0.9.0
       '@kimen/elements':
         specifier: 0.9.0
         version: 0.9.0
@@ -155,9 +158,6 @@ importers:
       '@eslint/js':
         specifier: 9.39.5
         version: 9.39.5
-      '@kimen/catalog':
-        specifier: 0.9.0
-        version: 0.9.0
       '@kimen/emitter':
         specifier: 0.9.0
         version: 0.9.0

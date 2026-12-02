@@ -188,5 +188,6 @@ fn chat_message(message: &orbit_core::Message, streaming: bool) -> ChatMessage {
         attachments: message.attachments.clone(),
         // The turn's work rides the topic beside it (`ChatSnapshot.work`).
         work: None,
+        ui: None,
     }
 }

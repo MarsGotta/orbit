@@ -7,6 +7,49 @@ use orbit_core::{
     wire::hub::HubEvent as WireHubEvent,
 };
 
+#[tokio::test]
+async fn chat_ui_changes_the_open_history_revision_independently_of_the_turn() -> anyhow::Result<()>
+{
+    let root = tempfile::tempdir()?;
+    let (mut runtime, _helper) = crate::daemon::audio::tests::fixture(root.path())?;
+    let session = "10000000-0000-4000-8000-000000000001";
+    let other = "10000000-0000-4000-8000-000000000002";
+    crate::daemon::authority_fixture::set(
+        &mut runtime.state,
+        "session_id",
+        serde_json::json!(session),
+    );
+    runtime.assistant.snapshot_revision = Some(41);
+    let revision = |runtime: &Runtime| {
+        let data = super::assistant::Projector.project(&TopicSource {
+            state: &runtime.state,
+            runtime: Some(runtime),
+            now_ms: 0,
+        });
+        let TopicData::Assistant(Knowledge::Present { value, .. }) = data else {
+            return None;
+        };
+        value.history_revision
+    };
+    let before = revision(&runtime);
+    for id in [other, session] {
+        runtime
+            .hub_event(HubEvent::Frame(serde_json::json!({
+                "v": 1, "id": "10000000-0000-4000-8000-000000000003", "event": "chat.ui",
+                "data": {"session_id": id, "message_id": 41,
+                    "surface_id": "10000000-0000-4000-8000-000000000004", "revision": 1}
+            })))
+            .await?;
+        if id == other {
+            assert_eq!(revision(&runtime), before);
+        } else {
+            assert_ne!(revision(&runtime), before);
+        }
+    }
+    assert_eq!(runtime.assistant.snapshot_revision, Some(41));
+    Ok(())
+}
+
 #[test]
 fn unsubscribed_topics_are_not_projected_even_for_commands() {
     let state = State::default();

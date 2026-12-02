@@ -115,6 +115,10 @@ app_type! {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         pub work: Option<orbit_core::agent_work::WorkSummary>,
+        /// A generated surface, when returned with an answer from history.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        pub ui: Option<orbit_core::GeneratedUi>,
     }
 }
 

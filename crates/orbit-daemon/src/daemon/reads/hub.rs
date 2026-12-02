@@ -11,6 +11,7 @@ pub(in crate::daemon) struct HubReadContext {
     revision: u64,
     privacy_stopped: bool,
     connection: orbit_core::Connection,
+    log_root: std::path::PathBuf,
     /// The op of the read's order: its request to the hub carries it.
     op: orbit_core::notice::Op,
 }
@@ -24,6 +25,7 @@ impl HubReadContext {
             revision,
             privacy_stopped: runtime.state.privacy_stopped(),
             connection: runtime.state.connection(),
+            log_root: runtime.paths.root.clone(),
             op: runtime.turn.op.clone(),
         }
     }
@@ -184,6 +186,15 @@ impl HubReadContext {
                 };
             }
         };
+        self.report_discarded_ui(&page.discarded_ui);
+        self.project_messages(page, voice_audio).await
+    }
+
+    async fn project_messages(
+        &self,
+        page: crate::hub::HubMessages,
+        voice_audio: VoiceAudioReader,
+    ) -> Knowledge<Page<serde_json::Value>> {
         let voice_ids = page
             .messages
             .iter()
@@ -209,6 +220,25 @@ impl HubReadContext {
             ReadId::SessionMessages,
             page.handed_over_from.map(Box::new),
         )
+    }
+
+    fn report_discarded_ui(&self, discarded: &[crate::hub::HubChatUiTooLarge]) {
+        if discarded.is_empty() {
+            return;
+        }
+        let log = crate::diagnostics::DiagnosticLog::in_root(&self.log_root);
+        for warning in discarded {
+            log.record(
+                "chat_ui_dropped_too_large",
+                &[
+                    ("level", "warning"),
+                    ("op", self.op.as_str()),
+                    ("field", warning.field),
+                    ("bytes", &warning.bytes.to_string()),
+                    ("max_bytes", &warning.max_bytes.to_string()),
+                ],
+            );
+        }
     }
 }
 
@@ -259,6 +289,7 @@ fn session_message(
         voice,
         attachments: message.attachments,
         work: message.work,
+        ui: message.ui,
     }
 }
 

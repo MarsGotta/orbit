@@ -33,6 +33,7 @@ interface AssistantViewProps {
   snapshot: AppSnapshot;
   readMessages?: DaemonPort["readSessionMessages"];
   readSessions?: DaemonPort["readSessionsPage"];
+  report?: DaemonPort["report"];
   /** The assistants' own calls to the hub: profile, adding, signing in. */
   agent?: AgentPort;
 }
@@ -70,7 +71,7 @@ function ConversationArea({
   talk,
   ...props
 }: AssistantViewProps & { calling: boolean; calls: Calls; onOpenCall: () => void; talk: With }) {
-  const { error, readMessages, send, snapshot } = props;
+  const { error, readMessages, report, send, snapshot } = props;
   const { call, chat } = snapshot;
   const [decision, setDecision] = useState<Decision | null>(null);
   const paired = hasSavedPairing(snapshot);
@@ -104,6 +105,7 @@ function ConversationArea({
             if (turn !== null) setDecision({ turn, choice });
           }}
           readMessages={readMessages}
+          report={report}
           send={send}
           snapshot={snapshot}
           with={talk}
