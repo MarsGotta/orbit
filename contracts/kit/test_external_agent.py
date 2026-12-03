@@ -390,3 +390,51 @@ def echo_voice_turn(http, url, echo, phrase, call):
     assert audio.headers["X-Orbit-Speech-Kind"] == "clip"
     assert audio.headers["X-Orbit-Speech-Provider"] == VoiceProvider.MODEL
     assert audio.content == VoiceProvider.CLIP
+
+
+def test_mac_0171_keeps_deimos_and_its_voice_across_transport_selection(tmp_path):
+    phrase = "Ada Vale booked the Birch Workshop."
+    with transcription_service(phrase) as stt, _service(VoiceProvider, phrase) as tts:
+        configuration = prepare(tmp_path / "hub", secrets.token_bytes(32), transcription=stt)
+        # With no named agents, the Mac already knows Hermes Deimos as "default".
+        configuration.write_text(configuration.read_text().split("[[agents]]", 1)[0])
+        code = run(configuration, "pair-code").strip()
+        token = run(configuration, "agents", "attach-external", "default").strip()
+        assert len(token.splitlines()) == 1
+        with serving(configuration) as url:
+            paired = pair_device(url, code, "Birch Workshop Mac")
+            with device_client(url, paired["token"]) as http:
+                provision_voice(http, tts)
+                response = http.put("/v1/agents/default/voice", json={"voice_id": "cedar"})
+                assert response.status_code == 204, response.text
+                before = deimos_voice_ready(url, http, phrase)
+
+        configuration.write_text('hermes_agents_v1_agent = "default"\n' + configuration.read_text())
+        with serving(configuration) as url, device_client(url, paired["token"]) as http:
+            assert deimos_voice_ready(url, http, phrase) == before
+
+
+def deimos_voice_ready(url, http, phrase):
+    with connect(
+        url.replace("http", "ws", 1) + "/v1/ws",
+        additional_headers={"Authorization": http.headers["authorization"]},
+        open_timeout=TURN_SECONDS,
+    ) as mac:
+        frame = json.loads(mac.recv(timeout=TURN_SECONDS))
+        assert frame["event"] == "ready"
+        ready = frame["data"]
+    [agent] = ready["agents"]
+    assert (ready["default_agent_id"], agent["id"], agent["name"], agent["kind"]) == (
+        "default",
+        "default",
+        "Deimos",
+        "hermes",
+    )
+    assert "voice" in agent["capabilities"]
+    heard = http.post("/v1/audio/transcribe", content=tone_wav())
+    assert heard.status_code == 200 and heard.json() == {"text": phrase}
+    audio = http.post("/v1/audio/speech", json={"agent_id": "default", "text": "Echo: " + phrase})
+    assert audio.status_code == 200 and audio.content == VoiceProvider.CLIP
+    assert audio.headers["X-Orbit-Speech-Kind"] == "clip"
+    assert audio.headers["X-Orbit-Speech-Provider"] == VoiceProvider.MODEL
+    return agent

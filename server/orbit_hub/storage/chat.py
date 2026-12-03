@@ -45,15 +45,33 @@ class ChatRepository:
         self.store = store
 
     def create_session(
-        self, device: str, agent: str, runtime: str, stored: str, epoch: str, now: float
+        self,
+        device: str,
+        agent: str,
+        runtime: str,
+        stored: str,
+        epoch: str,
+        now: float,
+        *,
+        external_installation_id: str | None = None,
     ) -> str:
         session_id = str(uuid4())
         with self.store.transaction() as db:
             self.store.ensure_capacity(1024)
             db.execute(
                 "INSERT INTO sessions(id,device_id,runtime_id,stored_id,epoch,status,created,"
-                "agent_id) VALUES (?,?,?,?,?,?,?,?)",
-                (session_id, device, runtime, stored, epoch, "idle", now, agent),
+                "agent_id,external_installation_id) VALUES (?,?,?,?,?,?,?,?,?)",
+                (
+                    session_id,
+                    device,
+                    runtime,
+                    stored,
+                    epoch,
+                    "idle",
+                    now,
+                    agent,
+                    external_installation_id,
+                ),
             )
         return session_id
 

@@ -159,6 +159,7 @@ def migrate(db, encrypt: Callable[[bytes, str], bytes]) -> None:
     # their accounts, and which conversation another was handed over from.
     db.executescript(ROSTER_SCHEMA)
     db.executescript(EXTERNAL_AGENTS_SCHEMA)
+    _migrate_agent_transport(db)
     if "remaining_questions" not in _columns(db, "external_receipts"):
         db.execute("ALTER TABLE external_receipts ADD COLUMN remaining_questions BLOB")
     db.executescript(HANDOVER_SCHEMA)
@@ -180,6 +181,33 @@ def migrate(db, encrypt: Callable[[bytes, str], bytes]) -> None:
 def hub_id(db) -> str:
     """The hub's own id (`_HUB_IDENTITY_SCHEMA`), which `migrate` wrote."""
     return db.execute("SELECT id FROM hub_identity").fetchone()[0]
+
+
+def _migrate_agent_transport(db) -> None:
+    db.execute("BEGIN IMMEDIATE")
+    try:
+        columns = _columns(db, "external_installations")
+        if "attached_hermes" not in columns:
+            db.execute(
+                "ALTER TABLE external_installations ADD COLUMN attached_hermes INTEGER"
+                " NOT NULL DEFAULT 0"
+            )
+        if "revoked_ms" not in columns:
+            db.execute("ALTER TABLE external_installations ADD COLUMN revoked_ms INTEGER")
+        if "external_installation_id" not in _columns(db, "sessions"):
+            db.execute("ALTER TABLE sessions ADD COLUMN external_installation_id TEXT")
+            # Only standalone installations existed before this column. The
+            # configuration applies at birth, so no Hermes session is rebound.
+            db.execute(
+                "UPDATE sessions SET external_installation_id=("
+                "SELECT installation_id FROM external_installations WHERE agent_id=sessions.agent_id)"
+                " WHERE agent_id IN (SELECT agent_id FROM external_installations WHERE attached_hermes=0)"
+            )
+    except BaseException:
+        db.rollback()
+        raise
+    else:
+        db.commit()
 
 
 def _migrate_core(db) -> None:

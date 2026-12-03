@@ -60,7 +60,8 @@ class ExternalAgents:
             return [
                 tuple(row)
                 for row in db.execute(
-                    "SELECT agent_id,name,generation,active FROM external_installations ORDER BY rowid"
+                    "SELECT agent_id,name FROM external_installations"
+                    " WHERE attached_hermes=0 ORDER BY rowid"
                 )
             ]
 
@@ -71,15 +72,25 @@ class ExternalAgents:
     def event_page(self, digest, cursor, now_ms):
         return self.mailbox.page(digest, cursor, now_ms)
 
-    def admit(self, db, agent_id, conversation, turn, user_message_id, now_ms, *, kind, data):
-        row = db.execute(
-            "SELECT active FROM external_installations WHERE agent_id=?",
-            (agent_id,),
-        ).fetchone()
-        if row is None or not row["active"]:
-            raise HubError(
-                "external_agent_revoked", "The external agent has no active credential", 409
+    def require_installation(self, agent_id, now_ms, pinned=None) -> str:
+        with self.store.reading() as db:
+            return _require_installation(db, agent_id, now_ms, pinned)
+
+    def has_attached_hermes(self, agent_id: str) -> bool:
+        with self.store.reading() as db:
+            return (
+                db.execute(
+                    "SELECT 1 FROM external_installations WHERE agent_id=? AND attached_hermes=1",
+                    (agent_id,),
+                ).fetchone()
+                is not None
             )
+
+    def admit(self, db, agent_id, conversation, turn, user_message_id, now_ms, *, kind, data):
+        pinned = db.execute(
+            "SELECT external_installation_id FROM sessions WHERE id=?", (conversation,)
+        ).fetchone()[0]
+        _require_installation(db, agent_id, now_ms, pinned)
         active = db.execute(
             "SELECT count(*) FROM external_turns WHERE agent_id=? AND closed_ms IS NULL",
             (agent_id,),
@@ -384,8 +395,10 @@ class ExternalAgents:
                 raise HubError("agent_not_found", "No external installation has that id", 404)
             generation = current["generation"] + int(rotate)
             db.execute(
-                "UPDATE external_installations SET generation=?,active=? WHERE agent_id=?",
-                (generation, rotate, agent_id),
+                "UPDATE external_installations SET generation=?,active=?,"
+                " revoked_ms=CASE WHEN ? THEN NULL ELSE coalesce(revoked_ms,?) END"
+                " WHERE agent_id=?",
+                (generation, rotate, rotate, now_ms, agent_id),
             )
             rows = db.execute(
                 "SELECT * FROM external_turns WHERE agent_id=? AND closed_ms IS NULL",
@@ -429,6 +442,31 @@ class ExternalAgents:
         for row in rows:
             outcome = "failed" if row["claim_key"] is None else "uncertain"
             _close(db, row, outcome, now_ms, self._seal_cause(row, "device_revoked"))
+
+
+def _require_installation(db, agent_id, now_ms, pinned) -> str:
+    row = db.execute(
+        "SELECT installation_id,active,revoked_ms FROM external_installations WHERE agent_id=?",
+        (agent_id,),
+    ).fetchone()
+    facts = {"transport": "agents-v1", "agent_id": agent_id}
+    if row is None or (pinned is not None and row["installation_id"] != pinned):
+        raise HubError(
+            "external_installation_missing",
+            "The required agents-v1 installation is missing; the message was not sent",
+            409,
+            {**facts, "observed_at_ms": now_ms},
+        )
+    if not row["active"]:
+        revoked = row["revoked_ms"]
+        when = {"since_ms": revoked} if revoked is not None else {"observed_at_ms": now_ms}
+        raise HubError(
+            "external_agent_revoked",
+            "The agents-v1 installation credential was revoked; the message was not sent",
+            409,
+            {**facts, **when},
+        )
+    return row["installation_id"]
 
 
 def _origin(db, target):

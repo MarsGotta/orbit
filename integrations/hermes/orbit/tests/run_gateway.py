@@ -10,4 +10,4 @@ if __name__ == "__main__":
         raise SystemExit("Expected an isolated Orbit fixture profile")
     from gateway.run import start_gateway
 
-    asyncio.run(start_gateway(verbosity=1))
+    asyncio.run(start_gateway(verbosity=int(os.environ.get("ORBIT_TEST_GATEWAY_VERBOSITY", "1"))))

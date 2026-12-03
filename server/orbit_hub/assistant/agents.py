@@ -56,6 +56,7 @@ class Agent:
     backend: AssistantBackend
     # Its backend as the hub runs it: bounded starts, the last one's failure.
     integration: Integration = field(default_factory=Integration)
+    new_conversations_use_agents_v1: bool = False
 
     @property
     def skills_in_hub(self) -> bool:
@@ -169,6 +170,9 @@ class Agents:
                 backend
                 if backend is not None and agent.kind != "external"
                 else KINDS[agent.kind].backend(settings, agent, instructions(agent.id)),
+                new_conversations_use_agents_v1=(
+                    agent.kind == "external" or agent.id == settings.hermes_agents_v1_agent
+                ),
             )
 
             if agent.kind in SERVICE_NAMES and hasattr(built.backend, "workspaces"):
@@ -206,7 +210,7 @@ class Agents:
         if self.roster is None or self.build is None:
             return False
         changed = False
-        for agent_id, name, _, _ in self.roster.store.external_agents.roster():
+        for agent_id, name in self.roster.store.external_agents.roster():
             if agent_id not in self.by_id:
                 agent = self.build(AgentConfiguration(agent_id, name, "external", None))
                 if (profile := self.profiles.get(agent_id)) is not None:

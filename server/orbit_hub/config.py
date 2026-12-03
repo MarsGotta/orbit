@@ -29,6 +29,8 @@ class Settings:
     # a leftover value with no Hermes agent is accepted and not used.
     hermes_url: str | None = None
     hermes_credential_file: Path | None = None
+    # Configured Hermes agent whose new conversations use its agents-v1 installation.
+    hermes_agents_v1_agent: str | None = None
     # The implicit agent's, when there is no `[[agents]]` (`assistant.agents`).
     config_file: Path | None = None
     tls_key_file: Path | None = None
@@ -80,6 +82,13 @@ class Settings:
                     raise ValueError(f'{key} is required: agent "{hermes.id}" is of kind hermes')
         if self.hermes_url is not None:
             protected_url(self.hermes_url, allow_insecure_localhost=self.allow_insecure_localhost)
+        if self.hermes_agents_v1_agent is not None:
+            agents, _ = self.agent_configurations()
+            if not any(
+                agent.id == self.hermes_agents_v1_agent and agent.kind == "hermes"
+                for agent in agents
+            ):
+                raise ValueError("hermes_agents_v1_agent must name a configured Hermes agent")
         self.assistant_tool_settings()
         self.assistant_jail_roots()
 

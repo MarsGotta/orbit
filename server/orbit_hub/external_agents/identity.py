@@ -58,11 +58,13 @@ def require(permissions: tuple[str, ...], permission: str | None) -> None:
         )
 
 
-def add(db, agent_id: str, name: str, permissions: tuple[str, ...]) -> str:
+def add(
+    db, agent_id: str, name: str, permissions: tuple[str, ...], *, attached_hermes: bool = False
+) -> str:
     db.execute(
         "INSERT INTO external_installations(agent_id,installation_id,name,permissions,"
-        "generation,active) VALUES(?,?,?,?,1,1)",
-        (agent_id, str(uuid4()), name, json.dumps(permissions)),
+        "generation,active,attached_hermes) VALUES(?,?,?,?,1,1,?)",
+        (agent_id, str(uuid4()), name, json.dumps(permissions), attached_hermes),
     )
     return issue(db, agent_id, 1)
 

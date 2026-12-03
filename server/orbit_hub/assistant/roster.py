@@ -149,7 +149,8 @@ def names_in(db, configured: dict[str, str]) -> dict[str, str]:
     """Roster names within the transaction that will change the roster."""
     names = dict(configured)
     names.update(db.execute("SELECT agent_id,agent_id FROM added_agents"))
-    names.update(db.execute("SELECT agent_id,name FROM external_installations"))
+    for agent_id, name in db.execute("SELECT agent_id,name FROM external_installations"):
+        names.setdefault(agent_id, name)
     for agent_id, name in db.execute("SELECT agent_id,name FROM agent_profiles"):
         if agent_id in names:
             names[agent_id] = name

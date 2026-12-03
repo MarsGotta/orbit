@@ -857,6 +857,9 @@ the same name, wake phrase and access-group settings. Use
 commands work while the hub serves. A revoked installation's conversations
 remain in history.
 
+For an existing Hermes assistant such as Deimos, see
+[Serve an existing Hermes agent](hermes-orbit.md#serve-an-existing-hermes-agent).
+
 For Kimen surfaces or Orbit's native approval and clarification cards, grant
 the installation `ui:write` or `interactions:request` at registration. Repeat
 `--permission` for every permission it needs, including `events:read` and
