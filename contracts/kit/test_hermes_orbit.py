@@ -232,6 +232,142 @@ async def tool_exchange(adapter, tools, context, url, device_token):
         await adapter.disconnect()
 
 
+@pytest.mark.parametrize("input_context", ["closing", "other-chat"])
+@pytest.mark.parametrize("callback", ["send", "edit-preview", "edit-final", "tool", "complete"])
+def test_callbacks_require_a_live_attempt(hermes, tmp_path, monkeypatch, input_context, callback):
+    config = prepare(tmp_path / "hub", secrets.token_bytes(32))
+    pair = run(config, "pair-code").strip()
+    token = run(
+        config,
+        "agents",
+        "add-external",
+        "--id",
+        "birch",
+        "--name",
+        "Birch",
+        "--permission",
+        "events:read",
+        "--permission",
+        "messages:write",
+        "--permission",
+        "tools:devices",
+    ).strip()
+    with serving(config) as url:
+        paired = pair_device(url, pair, "Birch Workshop Mac")
+        monkeypatch.setenv("ORBIT_HUB_URL", url)
+        monkeypatch.setenv("ORBIT_AGENT_TOKEN", token)
+        adapter, tools = register_plugin()
+        asyncio.run(
+            rejected_callback_exchange(
+                adapter, tools, hermes, url, paired["token"], input_context, callback
+            )
+        )
+
+
+async def rejected_callback_exchange(
+    adapter, tools, context, url, device_token, input_context, callback
+):
+    callback_result = asyncio.get_running_loop().create_future()
+    cedar_started, release_cedar = asyncio.Event(), asyncio.Event()
+    cedar_chat = None
+    birch_reply, cedar_reply = "Bay four is open.", "Bay six is open."
+    received = []
+
+    def record(response):
+        request = response.request
+        path = request.url.path
+        if request.method == "POST" and path.endswith("/outputs"):
+            body = json.loads(request.content)
+            received.append((body["type"], body.get("text", body.get("status"))))
+        elif request.method == "POST" and "/v1/agents/tools/" in path:
+            received.append(("tool", path.rsplit("/", 1)[-1]))
+
+    async def record_async(response):
+        record(response)
+
+    async def process(event):
+        nonlocal cedar_chat
+        chat = event.source.chat_id
+        if event.text == "Cedar workshop":
+            cedar_chat = chat
+            cedar_started.set()
+            await release_cedar.wait()
+            await adapter.send(chat, cedar_reply, event.message_id, {"notify": True})
+            await adapter.on_processing_complete(event, ProcessingOutcome.SUCCESS)
+            return
+        await adapter.send(chat, birch_reply, event.message_id, {"notify": True})
+        if input_context == "closing":
+            # The close waits for this processing task, so the input remains indexed.
+            await adapter.on_processing_complete(event, ProcessingOutcome.SUCCESS)
+        else:
+            assert cedar_chat is not None and cedar_chat != chat
+            chat = cedar_chat
+        cause = await invoke_callback(adapter, tools, context, callback, chat, event.message_id)
+        if input_context == "other-chat":
+            await adapter.on_processing_complete(event, ProcessingOutcome.SUCCESS)
+        callback_result.set_result(cause)
+
+    adapter.process = process
+    assert await adapter.connect()
+    try:
+        with connect(
+            url.replace("http", "ws", 1) + "/v1/ws",
+            additional_headers={"Authorization": f"Bearer {device_token}"},
+            open_timeout=TURN_SECONDS,
+        ) as mac:
+            assert json.loads(mac.recv(timeout=TURN_SECONDS))["event"] == "ready"
+            if input_context == "other-chat":
+                cedar = send(mac, "chat.send", agent_id="birch", text="Cedar workshop")
+                await asyncio.wait_for(cedar_started.wait(), TURN_SECONDS)
+            adapter.hub.polling.event_hooks["response"].append(record_async)
+            adapter.hub.tools.event_hooks["response"].append(record)
+            birch = send(mac, "chat.send", agent_id="birch", text="Birch workshop")
+            cause = await asyncio.wait_for(callback_result, TURN_SECONDS)
+            await asyncio.wait_for(asyncio.gather(*adapter.closing), TURN_SECONDS)
+            if callback != "complete":
+                assert cause == "orbit_input_context_required"
+            birch_outputs = [("message", birch_reply), ("turn.finished", "completed")]
+            assert received == birch_outputs
+            result = await asyncio.to_thread(receive, mac, "chat.completed", birch)
+            assert result["status"] == "success" and result["text"] == birch_reply
+            if input_context == "other-chat":
+                release_cedar.set()
+                result = await asyncio.to_thread(receive, mac, "chat.completed", cedar)
+                await asyncio.wait_for(asyncio.gather(*adapter.closing), TURN_SECONDS)
+                assert result["status"] == "success" and result["text"] == cedar_reply
+                assert received == birch_outputs + [
+                    ("message", cedar_reply),
+                    ("turn.finished", "completed"),
+                ]
+    finally:
+        await adapter.disconnect()
+
+
+async def invoke_callback(adapter, tools, context, callback, chat, event_id):
+    if callback == "complete":
+        event = SimpleNamespace(source=SimpleNamespace(chat_id=chat), message_id=event_id)
+        await adapter.on_processing_complete(event, ProcessingOutcome.FAILURE)
+        return
+    if callback == "tool":
+        context.set(
+            {
+                "HERMES_SESSION_PLATFORM": "orbit",
+                "HERMES_SESSION_ID": chat,
+                "HERMES_SESSION_CHAT_ID": chat,
+                "HERMES_SESSION_MESSAGE_ID": event_id,
+            }
+        )
+        reply = await asyncio.to_thread(tools["orbit_devices"], {}, session_id=chat)
+        return json.loads(reply).get("error")
+    if callback == "send":
+        result = await adapter.send(chat, "Use bay nine.", event_id, {"notify": True})
+    else:
+        result = await adapter.edit_message(
+            chat, event_id, "Use bay nine.", finalize=callback == "edit-final"
+        )
+    return getattr(result, "error", None)
+
+
 def test_restarted_adapter_settles_a_claim_without_running_it_again(hermes, tmp_path, monkeypatch):
     config = prepare(tmp_path / "hub", secrets.token_bytes(32))
     pair = run(config, "pair-code").strip()

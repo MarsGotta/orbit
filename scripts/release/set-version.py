@@ -58,6 +58,11 @@ DECLARATIONS = (
         r'(?m)^(  "version": ")(' + NUMBER + r')(",)',
         "the Tauri CLI stamps the executable's metadata from its own config",
     ),
+    (
+        "integrations/hermes/orbit/plugin.yaml",
+        r"(?m)^(version: )(" + NUMBER + r")($)",
+        "Hermes validates that the plugin manifest declares a version",
+    ),
 )
 
 
