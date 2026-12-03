@@ -193,16 +193,16 @@ it("keeps the open select anchored or closes it when the chat scrolls", async ()
   if (button.getAttribute("aria-expanded") === "false") await userEvent.keyboard("{ArrowDown}");
   await expect.poll(() => button.getAttribute("aria-expanded")).toBe("true");
   await userEvent.keyboard("{Enter}");
-  await expect.poll(() => trigger()?.getAttribute("aria-expanded")).toBe("false");
+  // Distinguish stale ARIA from a popover that stayed open or a choice that did not commit.
+  await expect
+    .poll(() => [trigger()?.ariaExpanded, listbox.matches(":popover-open"), select()?.value])
+    .toEqual(["false", false, "four"]);
   expect(trigger()?.textContent).toContain("Bay four");
 });
 
 function selectPosition(button: Element, listbox: Element) {
   const trigger = button.getBoundingClientRect();
   const popup = listbox.getBoundingClientRect();
-  return {
-    triggerTop: trigger.top,
-    popupTop: popup.top,
-    gap: Math.min(Math.abs(popup.bottom - trigger.top), Math.abs(popup.top - trigger.bottom)),
-  };
+  const gap = Math.min(Math.abs(popup.bottom - trigger.top), Math.abs(popup.top - trigger.bottom));
+  return { triggerTop: trigger.top, popupTop: popup.top, gap };
 }

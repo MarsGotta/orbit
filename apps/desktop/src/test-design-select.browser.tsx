@@ -62,7 +62,15 @@ it.each(["light", "dark"] as const)(
     await expect.element(list).toBeVisible();
     const listbox = list.element();
     await expect
-      .poll(() => list.element().getBoundingClientRect().left)
+      .poll(() => {
+        // Finish the entrance scale so exact equality measures the CSS anchor.
+        for (const animation of listbox.getAnimations()) {
+          if (animation instanceof CSSTransition && animation.transitionProperty === "transform") {
+            animation.finish();
+          }
+        }
+        return listbox.getBoundingClientRect().left;
+      })
       .toBe(field.element().getBoundingClientRect().left);
     await expect
       .element(page.getByRole("option", { name: "Hub model", selected: true }))
