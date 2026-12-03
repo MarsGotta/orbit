@@ -7,13 +7,15 @@ English and Spanish; labels quoted below may use either language.
 
 ## [Unreleased]
 
-## [0.17.2] - 2026-12-03
-
 ### Added
 
 - Hub owners can register external assistants with `orbit-hub agents`. The
   agents-v1 API delivers conversation turns and Stop requests and accepts live
   text and durable replies.
+
+## [0.17.2] - 2026-12-03
+
+### Added
 
 - Codex agents can use `emit_ui` and `ui_components` to put an interface in
   the chat. The hub binds each emission to the current Codex conversation
