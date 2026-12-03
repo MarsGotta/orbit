@@ -7,10 +7,24 @@ from dataclasses import dataclass
 from uuid import uuid4
 
 from ..errors import HubError
+from ..genui.turn import UI_TURN_TTL_SECONDS
+from ..genui.validation import make_surface
 from ..turns import INTERRUPT_DEADLINE_SECONDS, TurnState, advance
 from . import identity
-from .mailbox import Mailbox, opaque
-from .protocol import EVENTS_READ, MESSAGES_WRITE, OPEN_TURNS, PROGRESS_WRITES, Finished, Message
+from .interactions import Applied, Card, Interactions
+from .mailbox import Mailbox, encode, opaque
+from .protocol import (
+    EVENTS_READ,
+    OPEN_TURNS,
+    PROGRESS_WRITES,
+    Approval,
+    Clarification,
+    Finished,
+    InteractionReceipt,
+    Message,
+    UiPublish,
+    output_permission,
+)
 
 
 @dataclass(frozen=True)
@@ -19,6 +33,8 @@ class Published:
     text: str | None = None
     fresh: bool = False
     first_text: bool = False
+    ui_message_id: int | None = None
+    interaction: Card | Applied | None = None
 
 
 class ExternalAgents:
@@ -26,6 +42,7 @@ class ExternalAgents:
         self.store = store
         self.mailbox = Mailbox(store, key)
         self._changed = None
+        self.interactions = Interactions(store, self.mailbox)
 
     def change_event(self) -> asyncio.Event:
         if self._changed is None:
@@ -53,7 +70,7 @@ class ExternalAgents:
     def event_page(self, digest, cursor, now_ms):
         return self.mailbox.page(digest, cursor, now_ms)
 
-    def admit(self, db, agent_id, conversation, turn, data):
+    def admit(self, db, agent_id, conversation, turn, user_message_id, now_ms, *, kind, data):
         row = db.execute(
             "SELECT active FROM external_installations WHERE agent_id=?",
             (agent_id,),
@@ -77,7 +94,12 @@ class ExternalAgents:
             "INSERT INTO external_turns(conversation_id,turn_id,agent_id) VALUES(?,?,?)",
             (conversation, turn, agent_id),
         )
-        self.mailbox.append(db, agent_id, conversation, turn, "message.received", data)
+        db.execute(
+            "INSERT INTO external_turn_origins(conversation_id,turn_id,user_message_id,admitted_ms)"
+            " VALUES(?,?,?,?)",
+            (conversation, turn, user_message_id, now_ms),
+        )
+        self.mailbox.append(db, agent_id, conversation, turn, kind, data)
 
     def active_turns(self, device: str) -> dict[str, str]:
         with self.store.reading() as db:
@@ -128,8 +150,7 @@ class ExternalAgents:
     def publish(self, digest, conversation, turn, key, output, now_ms: int) -> Published:
         with self.store.transaction() as db:
             caller = identity.authenticate(db, digest)
-            if not isinstance(output, Finished):
-                identity.require(caller.permissions, MESSAGES_WRITE)
+            identity.require(caller.permissions, output_permission(output))
             row = _assigned(db, caller.agent_id, conversation, turn)
             if row["claim_generation"] != caller.generation or not hmac.compare_digest(
                 self._grant(caller, conversation, turn, row["claim_key"]), output.grant
@@ -139,42 +160,81 @@ class ExternalAgents:
                 ["output", output.model_dump(exclude={"grant"}, exclude_unset=True)]
             ).hex()
             old = db.execute(
-                "SELECT digest,body FROM external_receipts WHERE conversation_id=? AND turn_id=?"
-                " AND key=?",
+                "SELECT digest,body,remaining_questions FROM external_receipts"
+                " WHERE conversation_id=? AND turn_id=? AND key=?",
                 (conversation, turn, key),
             ).fetchone()
+            context = f"external-receipt:{conversation}:{turn}:{key}"
             if old is not None:
                 if not hmac.compare_digest(old["digest"], fingerprint):
                     raise HubError("idempotency_collision", "The key names a different output", 409)
-                return Published(json.loads(old["body"]))
+                receipt = json.loads(old["body"])
+                if old["remaining_questions"] is not None:
+                    receipt["remaining"] = json.loads(
+                        self.store.decrypt(old["remaining_questions"], context)
+                    )
+                return Published(receipt)
             _open(
                 row, allow_cancelled=isinstance(output, Finished) and output.status == "cancelled"
             )
             receipt = {"output_id": str(uuid4()), "type": output.type}
-            text = self._apply_output(db, row, output, receipt, now_ms)
-            db.execute(
-                "INSERT INTO external_receipts(conversation_id,turn_id,key,digest,body)"
-                " VALUES(?,?,?,?,?)",
-                (conversation, turn, key, fingerprint, json.dumps(receipt)),
+            accepted = self._apply_output(db, row, output, receipt, now_ms)
+            body = {name: value for name, value in receipt.items() if name != "remaining"}
+            remaining = (
+                self.store.encrypt(encode(receipt["remaining"]), context)
+                if isinstance(output, InteractionReceipt)
+                else None
             )
-            return Published(receipt, text, fresh=True, first_text=row["progress_count"] == 0)
+            db.execute(
+                "INSERT INTO external_receipts(conversation_id,turn_id,key,digest,body,"
+                " remaining_questions) VALUES(?,?,?,?,?,?)",
+                (conversation, turn, key, fingerprint, json.dumps(body), remaining),
+            )
+            return accepted
 
     def _apply_output(self, db, row, output, receipt, now_ms):
         target = (row["conversation_id"], row["turn_id"])
         # Reserve even for progress and finish, whose compact receipts otherwise
         # bypass the same storage ceiling used by chat messages.
         self.store.ensure_capacity(512)
+        if isinstance(output, InteractionReceipt):
+            applied = self.interactions.apply(db, target, output, receipt)
+            self.store.ensure_capacity(len(encode(receipt)) + 256)
+            return Published(receipt, fresh=True, interaction=applied)
         if isinstance(output, Finished):
             _close(db, row, output.status, now_ms, self._seal_cause(row, output.cause))
             receipt["status"] = output.status
-            return self._final_text(db, row)
+            return Published(receipt, self._final_text(db, row), fresh=True)
+        if isinstance(output, (Approval, Clarification)):
+            request_id = receipt["output_id"]
+            card = self.interactions.request(db, target, request_id, output)
+            receipt["request_id"] = request_id
+            return Published(receipt, fresh=True, interaction=card)
         if row["message_id"] is not None:
             raise HubError(
                 "message_already_published", "This turn already has its final message", 409
             )
+        if isinstance(output, UiPublish):
+            ui_message = self._publish_ui(db, target, output, receipt, now_ms)
+            return Published(receipt, fresh=True, ui_message_id=ui_message)
         if isinstance(output, Message):
-            if not output.text:
-                raise HubError("message_empty", "A final message must contain text", 422)
+            text = self._save_message(db, target, output, receipt, now_ms)
+        else:
+            text = self._progress(db, target, row, output, receipt)
+        return Published(receipt, text, fresh=True, first_text=row["progress_count"] == 0)
+
+    def _save_message(self, db, target, output, receipt, now_ms):
+        if not output.text:
+            raise HubError("message_empty", "A final message must contain text", 422)
+        origin = _origin(db, target)
+        merged = (
+            self.store.chat.finish_ui_answer(
+                target[0], origin["user_message_id"], output.text, None, transaction=db
+            )
+            if origin is not None and origin["ui_message_id"] is not None
+            else None
+        )
+        if merged is None:
             message_id = self.store.chat.append_message(
                 target[0],
                 "assistant",
@@ -182,12 +242,49 @@ class ExternalAgents:
                 now_ms=now_ms,
                 transaction=db,
             )
-            db.execute(
-                "UPDATE external_turns SET message_id=? WHERE conversation_id=? AND turn_id=?",
-                (message_id, *target),
+            text = output.text
+        else:
+            message_id, text = merged
+        db.execute(
+            "UPDATE external_turns SET message_id=? WHERE conversation_id=? AND turn_id=?",
+            (message_id, *target),
+        )
+        receipt["message_id"] = str(message_id)
+        return text
+
+    def _publish_ui(self, db, target, output, receipt, now_ms):
+        origin = _origin(db, target)
+        if origin is None:
+            raise HubError(
+                "ui_turn_origin_missing",
+                "This turn predates surface publication; answer in text",
+                409,
             )
-            receipt["message_id"] = str(message_id)
-            return output.text
+        age_ms = now_ms - origin["admitted_ms"]
+        if age_ms >= UI_TURN_TTL_SECONDS * 1000:
+            raise HubError(
+                "ui_turn_expired",
+                "The surface publication window has ended; answer in text",
+                409,
+                {"age_ms": age_ms, "ttl_seconds": UI_TURN_TTL_SECONDS},
+            )
+        surface = make_surface(output.spec, output.fallback)
+        message_id, stored, inserted = self.store.chat.emit_ui(
+            target[0], origin["user_message_id"], surface, now_ms, transaction=db
+        )
+        if not inserted:
+            raise HubError(
+                "ui_already_published",
+                "The surface is already stored; reuse the original key",
+                409,
+                {"count": 1, "max": 1},
+            )
+        receipt.update(
+            surface_id=stored["id"], revision=stored["revision"], message_id=str(message_id)
+        )
+        return message_id
+
+    def _progress(self, db, target, row, output, receipt):
         if output.seq <= row["progress_seq"]:
             raise HubError(
                 "progress_out_of_order",
@@ -219,9 +316,11 @@ class ExternalAgents:
         )
 
     def _final_text(self, db, row):
-        if row["message_id"] is None:
-            return ""
-        return self.store.chat.answer_text(db, row["conversation_id"], row["message_id"])
+        target = (row["conversation_id"], row["turn_id"])
+        message_id = row["message_id"]
+        if message_id is None and (origin := _origin(db, target)) is not None:
+            message_id = origin["ui_message_id"]
+        return "" if message_id is None else self.store.chat.answer_text(db, target[0], message_id)
 
     def cancel(self, device, conversation, turn, now_ms) -> bool:
         """Return whether an executing agent still has to acknowledge Stop."""
@@ -308,6 +407,15 @@ class ExternalAgents:
         for row in rows:
             outcome = "failed" if row["claim_key"] is None else "uncertain"
             _close(db, row, outcome, now_ms, self._seal_cause(row, "device_revoked"))
+
+
+def _origin(db, target):
+    return db.execute(
+        "SELECT o.user_message_id,o.admitted_ms,m.id AS ui_message_id FROM external_turn_origins o"
+        " LEFT JOIN messages m ON m.session_id=o.conversation_id AND m.ui_turn=o.user_message_id"
+        " WHERE o.conversation_id=? AND o.turn_id=?",
+        target,
+    ).fetchone()
 
 
 def _assigned(db, agent_id, conversation, turn):

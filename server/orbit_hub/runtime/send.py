@@ -279,7 +279,14 @@ class TurnSender:
                     agent_id,
                     session_id,
                     request_id,
-                    {"text": sent, "context": header, "attachments": list(params.attachments)},
+                    user_message_id,
+                    now_ms,
+                    kind="message.received" if ui_action is None else "ui.action",
+                    data=(
+                        {"text": sent, "context": header, "attachments": list(params.attachments)}
+                        if ui_action is None
+                        else ui_action.details
+                    ),
                 )
                 submitting = advance(TurnState.IDLE, TurnState.SUBMITTING)
                 db.execute(

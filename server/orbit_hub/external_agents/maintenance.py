@@ -27,6 +27,11 @@ async def maintain(hub):
             if roster != last or retired:
                 for runtime in list(hub.runtimes.values()):
                     if not runtime.revoked:
+                        active = repo.active_turns(runtime.device)
+                        sessions_with_cards = {owner for owner, _, _ in runtime.pending.values()}
+                        for session in sessions_with_cards - active.keys():
+                            if runtime.external_session(session):
+                                runtime.controls.retire_external(session, "turn_retired")
                         await runtime.changed()
             if loop.time() >= cleanup:
                 await loop.run_in_executor(hub.store_executor, repo.mailbox.expire, now_ms)

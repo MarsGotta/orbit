@@ -852,6 +852,12 @@ the same name, wake phrase and access-group settings. Use
 commands work while the hub serves. A revoked installation's conversations
 remain in history.
 
+For Kimen surfaces or Orbit's native approval and clarification cards, grant
+the installation `ui:write` or `interactions:request` at registration. Repeat
+`--permission` for every permission it needs, including `events:read` and
+`messages:write` if it reads turns and replies in text. Surface publication
+also uses the installation's `generated_ui` access group.
+
 Agents reach the hub over HTTPS. If you put a proxy in front of it, allow the
 25-second mailbox wait and keep request bodies and Authorization headers out
 of proxy logs. See the [integration guide](external-agents.md) and

@@ -1225,8 +1225,9 @@ Written by: `external_agents/mailbox.py`.
 #### `external_receipts`
 
 One receipt per output key and turn. The body is JSON with IDs and status
-metadata. The digest is lowercase hex of HMAC-SHA256 with a derived key over
-the compact UTF-8 JSON array `["output", normalized_output_without_grant]`
+metadata. The `remaining_questions` column separately seals the question IDs
+in an `interaction.receipt`. The digest is lowercase hex of HMAC-SHA256
+with a derived key over the compact UTF-8 JSON array `["output", normalized_output_without_grant]`
 with sorted keys. Deleting a closed turn cascades to its receipts.
 
 | column | type | null | key | default | sealed |
@@ -1236,12 +1237,56 @@ with sorted keys. Deleting a closed turn cascades to its receipts.
 | `key` | `TEXT` | no | 3 |  |  |
 | `digest` | `TEXT` | no |  |  |  |
 | `body` | `TEXT` | no |  |  |  |
+| `remaining_questions` | `BLOB` | yes |  |  | json, `external-receipt:{conversation_id}:{turn_id}:{key}` |
 
 | constraint | columns | target |
 |---|---|---|
 | references | `conversation_id, turn_id` | `external_turns(conversation_id, turn_id)` |
 
 Written by: `external_agents/repository.py`.
+
+#### `external_turn_origins`
+
+The user message row and admission timestamp identify the answer to which
+a Kimen surface belongs. Added for F1b. Open turns from before F1b can complete
+with text using their existing grants.
+
+| column | type | null | key | default | sealed |
+|---|---|---|---|---|---|
+| `conversation_id` | `TEXT` | no | 1 |  |  |
+| `turn_id` | `TEXT` | no | 2 |  |  |
+| `user_message_id` | `INTEGER` | no |  |  |  |
+| `admitted_ms` | `INTEGER` | no |  |  |  |
+
+| constraint | columns | target |
+|---|---|---|
+| references | `conversation_id, turn_id` | `external_turns(conversation_id, turn_id)` |
+| references | `user_message_id` | `messages(id)` |
+
+The turn key cascades on delete. Written with the user row, turn and
+encrypted mailbox event by `external_agents/repository.py`.
+
+#### `external_interactions`
+
+A card lasts until application, expiry or turn closure. An absent body marks
+a retired card and preserves the count of requests made in the turn.
+`decision_seq` names the pending decision event in that installation's
+mailbox. The decision and its event commit together. Applying its receipt
+clears `decision_seq` and advances or clears the pending card.
+
+| column | type | null | key | default | sealed |
+|---|---|---|---|---|---|
+| `conversation_id` | `TEXT` | no | 1 |  |  |
+| `turn_id` | `TEXT` | no | 2 |  |  |
+| `request_id` | `TEXT` | no | 3 |  |  |
+| `body` | `BLOB` | yes |  |  | json `external-interaction:{request_id}` |
+| `decision_seq` | `INTEGER` | yes |  |  |  |
+
+| constraint | columns | target |
+|---|---|---|
+| references | `conversation_id, turn_id` | `external_turns(conversation_id, turn_id)` |
+
+The turn key cascades on delete. Written by `external_agents/interactions.py`.
 
 The external-agent signing key is HMAC-SHA256 of the UTF-8 label
 `orbit.external-agents.v1` under the storage key. Attempt grants and cursors

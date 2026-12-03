@@ -17,6 +17,19 @@ publishes replies using [agents-v1](../contracts/agents-v1.md).
    attempt. When an execution is uncertain after a restart, recover the original
    attempt using your record and report its known outcome or `uncertain`.
 
+## Interfaces and native cards
+
+Publish a Kimen surface with `ui.publish` before your final message. Treat a
+`ui.action` as a new turn and claim it with its own turn ID. It carries the
+validated action and collected values. For consent or a question, publish a
+native card and keep its request ID with the original turn. Record the human
+decision from the mailbox and publish an `interaction.receipt` when you know
+whether it was applied. A click inside Kimen and a decision on a native
+approval card carry different authority.
+
+The [F1b contract](../contracts/agents-v1.md#f1b--kimen-surfaces-and-native-cards)
+has the permission flags and request examples.
+
 ## Try with the echo consumer
 
 Run the standard-library Python example against an isolated hub. For local
@@ -28,7 +41,8 @@ python3 integrations/example-agent/echo.py https://hub.example
 ```
 
 Open Orbit, select the registered assistant and send a short message. The
-example echoes it into the conversation. The example exits on a connection
+example echoes it into the conversation. It also echoes the action name if
+given a Kimen action turn. The example exits on a connection
 failure. Starting it again picks up unclaimed turns. It keeps its cursor in
 memory and does not reconcile a claimed attempt after losing its connection.
 

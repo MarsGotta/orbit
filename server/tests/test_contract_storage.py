@@ -51,7 +51,7 @@ from orbit_hub.app import create_app
 from orbit_hub.assistant.agent_config import AgentConfigStore
 from orbit_hub.assistant.skills import Skill
 from orbit_hub.external_agents import identity as external_identity
-from orbit_hub.external_agents.protocol import PERMISSIONS
+from orbit_hub.external_agents.protocol import EVENTS_READ, INTERACTIONS_REQUEST
 from orbit_hub.storage import Store
 from orbit_hub.transcription_preferences import Preferences
 
@@ -711,7 +711,7 @@ def write_chat(app, owner, attachment):
 def write_external_chat(app, owner):
     store = app.state.store
     with store.transaction() as db:
-        token = external_identity.add(db, "birch", "Birch", PERMISSIONS)
+        token = external_identity.add(db, "birch", "Birch", (EVENTS_READ, INTERACTIONS_REQUEST))
     agent = {"Authorization": f"Bearer {token}"}
     mac = {"Authorization": f"Bearer {owner['token']}"}
     turn = str(uuid4())
@@ -737,17 +737,59 @@ def write_external_chat(app, owner):
             route + "/claim", headers={**agent, "Idempotency-Key": str(uuid4())}, json={}
         )
         assert claim.status_code == 200
+        grant = claim.json()["grant"]
+        write_external_card(http, store, owner, agent, conversation, turn, route, grant)
         result = http.post(
             route + "/outputs",
             headers={**agent, "Idempotency-Key": str(uuid4())},
             json={
-                "grant": claim.json()["grant"],
+                "grant": grant,
                 "type": "turn.finished",
                 "status": "failed",
                 "cause": "synthetic_model_deadline",
             },
         )
         assert result.status_code == 200
+
+
+def write_external_card(http, store, owner, agent, conversation, turn, route, grant):
+    def output(body):
+        response = http.post(
+            route + "/outputs",
+            headers={**agent, "Idempotency-Key": str(uuid4())},
+            json={"grant": grant, **body},
+        )
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    request = output(
+        {
+            "type": "clarification.request",
+            "questions": [
+                {"qid": "bay", "question": "Which bay?"},
+                {"qid": "time", "question": "What time?"},
+            ],
+        }
+    )
+    request_id = request["request_id"]
+    store.external_agents.interactions.decide(
+        owner["device_id"],
+        conversation,
+        turn,
+        request_id,
+        "clarify",
+        "Bay four",
+        "bay",
+    )
+    receipt = output(
+        {
+            "type": "interaction.receipt",
+            "request_id": request_id,
+            "question_id": "bay",
+            "applied": True,
+        }
+    )
+    assert receipt["remaining"] == ["time"]
 
 
 async def write_everything(distillation_client) -> Written:

@@ -50,7 +50,7 @@ class Mailbox:
             pass
         raise HubError("cursor_invalid", "The cursor does not belong to this installation", 400)
 
-    def append(self, db, agent_id, conversation, turn, kind, data) -> None:
+    def append(self, db, agent_id, conversation, turn, kind, data) -> int:
         event_id = str(uuid4())
         seq = db.execute(
             "UPDATE external_installations SET seq=seq+1 WHERE agent_id=? RETURNING seq",
@@ -92,6 +92,8 @@ class Mailbox:
             ),
         )
 
+        return seq
+
     @staticmethod
     def pack(cursor, events):
         return b'{"cursor":"' + cursor.encode("ascii") + b'","events":[' + b",".join(events) + b"]}"
@@ -116,11 +118,17 @@ class Mailbox:
                 " JOIN sessions s ON s.id=t.conversation_id"
                 " JOIN devices d ON d.id=s.device_id"
                 " WHERE e.agent_id=? AND e.seq>? AND d.revoked=0"
-                " AND ((e.type='message.received' AND t.claim_key IS NULL"
+                " AND s.agent_id=e.agent_id AND ((e.type IN ('message.received','ui.action')"
+                " AND t.claim_key IS NULL"
                 " AND t.closed_ms IS NULL AND t.cancelled_ms IS NULL)"
-                " OR (e.type='turn.cancel_requested' AND (t.closed_ms IS NULL OR t.closed_ms>?)))"
+                " OR (e.type='turn.cancel_requested' AND (t.closed_ms IS NULL OR t.closed_ms>?))"
+                " OR (e.type IN ('approval.responded','clarification.responded')"
+                " AND t.closed_ms IS NULL AND t.cancelled_ms IS NULL"
+                " AND t.claim_generation=? AND EXISTS (SELECT 1 FROM external_interactions i"
+                " WHERE i.conversation_id=e.conversation_id AND i.turn_id=e.turn_id"
+                " AND i.decision_seq=e.seq)))"
                 " ORDER BY e.seq LIMIT ?",
-                (identity.agent_id, after, cutoff, PAGE_EVENTS + 1),
+                (identity.agent_id, after, cutoff, identity.generation, PAGE_EVENTS + 1),
             )
             for row in rows:
                 item = self.store.decrypt(row["body"], f"external-event:{row['event_id']}")

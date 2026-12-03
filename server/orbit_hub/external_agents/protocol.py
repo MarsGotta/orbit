@@ -3,14 +3,17 @@
 import re
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, field_validator
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, field_validator, model_validator
 
 from ..errors import HubError
 
 VERSION = "agents-v1"
 EVENTS_READ = "events:read"
 MESSAGES_WRITE = "messages:write"
-PERMISSIONS = (EVENTS_READ, MESSAGES_WRITE)
+UI_WRITE = "ui:write"
+INTERACTIONS_REQUEST = "interactions:request"
+DEFAULT_PERMISSIONS = (EVENTS_READ, MESSAGES_WRITE)
+PERMISSIONS = (*DEFAULT_PERMISSIONS, UI_WRITE, INTERACTIONS_REQUEST)
 # Bounds request parsing memory. 256 KiB fits a 32,000-character answer even
 # if every character takes six JSON bytes, with room for its envelope.
 BODY_BYTES = 256 * 1024
@@ -86,5 +89,76 @@ class Finished(Strict):
     grant: str
 
 
-Output = Progress | Message | Finished
+class UiPublish(Strict):
+    type: Literal["ui.publish"]
+    grant: str
+    spec: dict
+    fallback: str | None = None
+
+
+# Match the native card fields. Sixteen questions and 32 suggestions fit a
+# short form without overflowing a pending card or its observation snapshot.
+CardText = Annotated[str, Field(min_length=1, max_length=2048)]
+QuestionId = Annotated[str, Field(min_length=1, max_length=160)]
+Suggestions = Annotated[
+    list[Annotated[str, Field(min_length=1, max_length=256)]], Field(max_length=32)
+]
+
+
+class Approval(Strict):
+    type: Literal["approval.request"]
+    grant: str
+    description: CardText
+
+
+class Question(Strict):
+    qid: QuestionId
+    question: CardText
+    choices: Suggestions | None = None
+    multi_select: bool = False
+
+
+class Clarification(Strict):
+    type: Literal["clarification.request"]
+    grant: str
+    question: CardText | None = None
+    choices: Suggestions | None = None
+    questions: list[Question] | None = Field(default=None, min_length=1, max_length=16)
+
+    @model_validator(mode="after")
+    def format(self):
+        if (self.question is None) == (self.questions is None):
+            raise HubError("interaction_questions", "Supply a question or a list of questions", 422)
+        if self.questions is not None:
+            distinct = len({question.qid for question in self.questions})
+            count = len(self.questions)
+            if distinct != count or self.choices is not None:
+                raise HubError(
+                    "interaction_questions",
+                    "Use distinct question IDs and per-question choices",
+                    422,
+                    {"questions": count, "distinct_ids": distinct},
+                )
+        return self
+
+
+class InteractionReceipt(Strict):
+    type: Literal["interaction.receipt"]
+    grant: str
+    request_id: str = Field(pattern=f"^{KEY.pattern}$")
+    question_id: QuestionId | None = None
+    applied: bool
+
+
+def output_permission(output):
+    if isinstance(output, UiPublish):
+        return UI_WRITE
+    if isinstance(output, (Approval, Clarification)):
+        return INTERACTIONS_REQUEST
+    if isinstance(output, (Progress, Message)):
+        return MESSAGES_WRITE
+    return None
+
+
+Output = Progress | Message | Finished | UiPublish | Approval | Clarification | InteractionReceipt
 OUTPUT = TypeAdapter(Annotated[Output, Field(discriminator="type")])

@@ -3,7 +3,7 @@
 import time
 
 from . import identity
-from .protocol import PERMISSIONS
+from .protocol import DEFAULT_PERMISSIONS, PERMISSIONS
 
 
 def commands(parser):
@@ -20,7 +20,7 @@ def commands(parser):
 
 def administer(store, settings, args):
     if args.agent_command == "add-external":
-        permissions = tuple(dict.fromkeys(args.permission or PERMISSIONS))
+        permissions = tuple(dict.fromkeys(args.permission or DEFAULT_PERMISSIONS))
         print(register(store, settings, args.id, args.name, permissions))
     elif args.agent_command == "rotate":
         print(
