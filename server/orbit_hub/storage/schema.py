@@ -16,6 +16,7 @@ from ..assistant.agent_config import SCHEMA as AGENT_CONFIG_SCHEMA
 from ..assistant.handover import SCHEMA as HANDOVER_SCHEMA
 from ..assistant.roster import SCHEMA as ROSTER_SCHEMA
 from ..attachments import SCHEMA as ATTACHMENTS_SCHEMA
+from ..external_agents.schema import SCHEMA as EXTERNAL_AGENTS_SCHEMA
 from ..group_storage import SCHEMA as GROUP_SCHEMA
 from ..meetings.deletion import SCHEMA as DELETIONS_SCHEMA
 from ..meetings.dictionaries import SCHEMA as DICTIONARIES_SCHEMA
@@ -157,6 +158,7 @@ def migrate(db, encrypt: Callable[[bytes, str], bytes]) -> None:
     # Each agent's profile, the primary, the agents added from Orbit,
     # their accounts, and which conversation another was handed over from.
     db.executescript(ROSTER_SCHEMA)
+    db.executescript(EXTERNAL_AGENTS_SCHEMA)
     db.executescript(HANDOVER_SCHEMA)
     db.executescript(ATTACHMENTS_SCHEMA)
     # «Recordatorio personal», the owner's on every Mac.

@@ -20,9 +20,13 @@ def preview(text: str) -> str:
 
 
 def remember_preview(previews: dict[str, str], session_id: str, text: str) -> None:
+    set_preview(previews, session_id, previews.get(session_id, "") + text)
+
+
+def set_preview(previews: dict[str, str], session_id: str, text: str) -> None:
     if session_id not in previews and len(previews) == MAX_PREVIEWS:
         previews.pop(next(iter(previews)))
-    previews[session_id] = preview(previews.get(session_id, "") + text)
+    previews[session_id] = preview(text)
 
 
 def observe(runtime, session_id: str) -> dict:
@@ -44,10 +48,10 @@ def observe(runtime, session_id: str) -> dict:
         "retry": runtime.events.retries.get(session_id),
     }
     if turn_id and binding["status"] in {"submitting", "streaming"}:
-        page = runtime.store.chat.session_messages(runtime.device, session_id, None, 1)
-        messages = page["messages"]
-        if messages and messages[-1]["role"] == "user":
-            message = messages[-1]
+        limit = 2 if runtime.external_session(session_id) else 1
+        page = runtime.store.chat.session_messages(runtime.device, session_id, None, limit)
+        message = next((row for row in reversed(page["messages"]) if row["role"] == "user"), None)
+        if message is not None:
             user = {
                 "id": turn_id,
                 "role": "user",

@@ -100,11 +100,13 @@ class TurnSender:
                 upstream_text = await self._commit(params, request_id, admitted, meeting, ui_action)
             finally:
                 runtime.resumes.release(session_id)
-        # A failure here fails the turn itself: nothing reached the agent.
-        blocks = await self._blocks(session_id, agent_id, upstream_text, attached)
-        await self._prompt(session_id, agent_id, connection, binding, blocks)
+        if upstream_text is not None:
+            # A failure here fails the turn itself: nothing reached the agent.
+            blocks = await self._blocks(session_id, agent_id, upstream_text, attached)
+            await self._prompt(session_id, agent_id, connection, binding, blocks)
         async with runtime.conversations.committing(session_id):
-            runtime.apply_state(session_id, TurnState.STREAMING)
+            if upstream_text is not None:
+                runtime.apply_state(session_id, TurnState.STREAMING)
             # An interrupt that landed while the prompt waited already moved
             # the persisted state to interrupting; apply_state skips the
             # forbidden hop back, and this reply must not claim it either.
@@ -251,7 +253,7 @@ class TurnSender:
 
     async def _commit_turn(
         self, params, request_id, session_id, agent_id, state, meeting, ui_action
-    ) -> str:
+    ) -> str | None:
         runtime = self.runtime
         tracked_input_type = (
             "interface action"
@@ -267,32 +269,38 @@ class TurnSender:
             header += "\n" + _READ_ALOUD
         upstream_text = f"{header}\n{sent}"
         now_ms = round(runtime.now() * 1000)
-        # The conversation keeps what the user sees: a meeting question without
-        # the transcript that went with it.
-        user_message_id = runtime.store.chat.append_message(
-            session_id,
-            "user",
-            meeting.visible if meeting is not None else params.text,
-            now_ms=now_ms,
-            kind="ui_action" if ui_action is not None else ("voice" if params.voice else "text"),
-            duration_ms=params.voice.duration_ms if params.voice is not None else None,
-            client_id=params.client_id,
-            attachments=params.attachments,
-            ui_action=ui_action.details if ui_action is not None else None,
-        )
+        agent_kind = runtime.agents.get(agent_id).kind
+        text = meeting.visible if meeting is not None else params.text
+        if agent_kind == "external":
+            with runtime.store.transaction() as db:
+                user_message_id = self._save_user(session_id, params, text, now_ms, ui_action, db)
+                runtime.store.external_agents.admit(
+                    db,
+                    agent_id,
+                    session_id,
+                    request_id,
+                    {"text": sent, "context": header, "attachments": list(params.attachments)},
+                )
+                submitting = advance(TurnState.IDLE, TurnState.SUBMITTING)
+                db.execute(
+                    "UPDATE sessions SET status=? WHERE id=?",
+                    (advance(submitting, TurnState.STREAMING).value, session_id),
+                )
+        else:
+            user_message_id = self._save_user(session_id, params, text, now_ms, ui_action)
         runtime.events.previews.pop(session_id, None)
         runtime.events.retries.pop(session_id, None)
         runtime.turn_ids[session_id] = request_id
         runtime.work[session_id] = TurnWork(now_ms)
         runtime.commit(request_id)
-        if state is not TurnState.IDLE:
-            # completed, failed and a cut turn first return to idle; the table
-            # has no direct edge back into submitting.
-            runtime.store.chat.set_status(session_id, TurnState.IDLE.value)
-        runtime.store.chat.set_status(
-            session_id, advance(TurnState.IDLE, TurnState.SUBMITTING).value
-        )
-        if runtime.agents.get(agent_id).kind in SUPPORTED_AGENTS:
+        if agent_kind != "external":
+            if state is not TurnState.IDLE:
+                # A closed turn first returns to idle before submitting.
+                runtime.store.chat.set_status(session_id, TurnState.IDLE.value)
+            runtime.store.chat.set_status(
+                session_id, advance(TurnState.IDLE, TurnState.SUBMITTING).value
+            )
+        if agent_kind in SUPPORTED_AGENTS:
             runtime.ui_turns[session_id] = TurnGrant.issue(
                 agent_id, runtime.device, session_id, request_id, user_message_id
             )
@@ -311,7 +319,25 @@ class TurnSender:
                 "warning",
                 f"The previous response from {runtime.agent_name(agent_id)} did not arrive: it was cut and the hub has restarted since then",
             )
+        if agent_kind == "external":
+            runtime.store.external_agents.notify()
+            return None
         return upstream_text
+
+    def _save_user(self, session_id, params, text, now_ms, ui_action, transaction=None):
+        # The visible text of a meeting question excludes its transcript.
+        return self.runtime.store.chat.append_message(
+            session_id,
+            "user",
+            text,
+            now_ms=now_ms,
+            kind="ui_action" if ui_action is not None else ("voice" if params.voice else "text"),
+            duration_ms=params.voice.duration_ms if params.voice is not None else None,
+            client_id=params.client_id,
+            attachments=params.attachments,
+            ui_action=ui_action.details if ui_action is not None else None,
+            transaction=transaction,
+        )
 
     async def _prompt(self, session_id, agent_id, connection, binding, blocks) -> None:
         runtime = self.runtime

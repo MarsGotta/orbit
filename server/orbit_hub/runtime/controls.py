@@ -22,14 +22,26 @@ class Controls:
     async def handle(self, method: str, params) -> tuple[str, dict]:
         runtime = self.runtime
         conversations = runtime.conversations
+        # An external turn already admitted owns its durable mailbox entry.
+        # Its Stop can take the commit lock directly, without waiting behind a
+        # successor that itself needs this turn to stop. A Stop for a queued
+        # send still waits for that send's admission.
+        targets_external = method == "chat.interrupt" and runtime.external_session(
+            params.session_id
+        )
+        current_external = targets_external and (
+            runtime.turn_ids.get(params.session_id) == params.turn_id
+        )
         entered = (
             conversations.controlling(params.session_id, params.turn_id)
-            if method == "chat.interrupt"
+            if method == "chat.interrupt" and not current_external
             else conversations.committing(params.session_id)
         )
         async with entered:
             if not runtime.store.devices.is_active(runtime.device):
                 raise HubError("revoked", "Device revoked")
+            if targets_external:
+                return await self.interrupt_external(params)
             binding, connection = runtime.require_live(params.session_id)
             if method == "chat.interrupt":
                 return await self.interrupt(params, binding, connection)
@@ -54,6 +66,18 @@ class Controls:
             # A send may have started waiting while the agent took the cut,
             # when the turn had no deadline to wake it.
             runtime.wake_waiting_sends()
+        return "chat.interrupted", {"session_id": params.session_id, "status": "requested"}
+
+    async def interrupt_external(self, params) -> tuple[str, dict]:
+        runtime = self.runtime
+        runtime.safety_target("chat.interrupt", params)
+        waiting = runtime.store.external_agents.cancel(
+            runtime.device, params.session_id, params.turn_id, round(runtime.now() * 1000)
+        )
+        if not waiting:
+            await runtime.events.external_complete(
+                params.session_id, params.turn_id, "cancelled", ""
+            )
         return "chat.interrupted", {"session_id": params.session_id, "status": "requested"}
 
     def _pending(self, kind: str, params):

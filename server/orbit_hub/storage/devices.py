@@ -101,6 +101,7 @@ class DeviceRepository:
         with self.store.transaction() as db:
             if not db.execute("UPDATE devices SET revoked=1 WHERE id=?", (device_id,)).rowcount:
                 raise HubError("not_found", "Unknown device")
+            self.store.external_agents.revoke_device(db, device_id, round(time.time() * 1000))
 
     def all(self) -> list[dict]:
         """Every device ever paired, revoked ones too, as the CLI lists them."""

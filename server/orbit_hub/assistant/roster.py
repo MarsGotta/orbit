@@ -145,6 +145,47 @@ def _invalid(field: str, rule: str, message: str, characters: int, ceiling: int)
     )
 
 
+def names_in(db, configured: dict[str, str]) -> dict[str, str]:
+    """Roster names within the transaction that will change the roster."""
+    names = dict(configured)
+    names.update(db.execute("SELECT agent_id,agent_id FROM added_agents"))
+    names.update(db.execute("SELECT agent_id,name FROM external_installations"))
+    for agent_id, name in db.execute("SELECT agent_id,name FROM agent_profiles"):
+        if agent_id in names:
+            names[agent_id] = name
+    return names
+
+
+def check_name(names: dict[str, str], agent_id: str, name: str) -> None:
+    from .agent_kinds import spoken
+
+    said = spoken(name)
+    for existing, label in names.items():
+        if existing != agent_id and spoken(label) == said:
+            raise HubError(
+                "agent_name_taken",
+                "The spoken name already belongs to an agent",
+                409,
+                {"field": "name", "agent_id": existing},
+            )
+
+
+def check_add(db, names: dict[str, str], agent_id: str, name: str) -> None:
+    used = db.execute("SELECT 1 FROM sessions WHERE agent_id=? LIMIT 1", (agent_id,)).fetchone()
+    if agent_id in names or used is not None:
+        raise HubError(
+            "agent_id_taken", "An existing agent or conversation already uses this id", 409
+        )
+    check_name(names, agent_id, name)
+    if len(names) >= MAX_AGENTS:
+        raise HubError(
+            "too_many_agents",
+            "The hub has reached its agent limit",
+            409,
+            {"count": len(names), "max": MAX_AGENTS},
+        )
+
+
 class Roster:
     """The hub's rows for profiles, the primary, added agents and accounts."""
 
@@ -163,8 +204,11 @@ class Roster:
             row = db.execute("SELECT agent_id FROM agent_primary WHERE slot=1").fetchone()
         return None if row is None else row["agent_id"]
 
-    def save_profile(self, agent_id: str, profile: Profile, primary: bool) -> None:
+    def save_profile(
+        self, agent_id: str, profile: Profile, primary: bool, configured: dict[str, str]
+    ) -> None:
         with self.store.transaction() as db:
+            check_name(names_in(db, configured), agent_id, profile.name)
             db.execute(
                 "INSERT INTO agent_profiles(agent_id,name,description,color) VALUES(?,?,?,?)"
                 " ON CONFLICT(agent_id) DO UPDATE SET name=excluded.name,"
@@ -186,8 +230,9 @@ class Roster:
             ).fetchall()
         return [Added(row["agent_id"], row["service"]) for row in rows]
 
-    def add(self, added: Added, profile: Profile, now_ms: int) -> None:
+    def add(self, added: Added, profile: Profile, now_ms: int, configured: dict[str, str]) -> None:
         with self.store.transaction() as db:
+            check_add(db, names_in(db, configured), added.agent_id, profile.name)
             db.execute(
                 "INSERT INTO added_agents(agent_id,service,added_at_ms) VALUES(?,?,?)",
                 (added.agent_id, added.service, now_ms),

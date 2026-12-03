@@ -52,7 +52,7 @@ from dataclasses import dataclass
 from functools import partial
 from typing import TYPE_CHECKING, Any
 
-from . import hermes, openai_settings, tool_settings
+from . import external, hermes, openai_settings, tool_settings
 from .agent_config import AgentAdmin, AgentConfigStore, AgentInstructions, StoredAdmin
 from .backend import AssistantBackend
 from .hermes_panel import HermesPanelAdmin
@@ -111,6 +111,7 @@ def _hermes_admin(settings: Settings, agent: Any, configs: AgentConfigStore) -> 
 
 
 KINDS: dict[str, AgentKind] = {
+    "external": AgentKind(external.parse_external, external.backend, _no_speech, stored_admin),
     # Hermes keeps its own SOUL.md and skills: its panel is where Orbit edits them.
     "hermes": AgentKind(
         hermes.parse_agent, hermes.agent_backend, hermes.agent_speech, _hermes_admin

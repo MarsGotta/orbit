@@ -1,0 +1,365 @@
+"""Transactional turn assignment, claim and publication for agents-v1."""
+
+import asyncio
+import hmac
+import json
+from dataclasses import dataclass
+from uuid import uuid4
+
+from ..errors import HubError
+from ..turns import INTERRUPT_DEADLINE_SECONDS, TurnState, advance
+from . import identity
+from .mailbox import Mailbox, opaque
+from .protocol import EVENTS_READ, MESSAGES_WRITE, OPEN_TURNS, PROGRESS_WRITES, Finished, Message
+
+
+@dataclass(frozen=True)
+class Published:
+    receipt: dict
+    text: str | None = None
+    fresh: bool = False
+    first_text: bool = False
+
+
+class ExternalAgents:
+    def __init__(self, store, key: bytes):
+        self.store = store
+        self.mailbox = Mailbox(store, key)
+        self._changed = None
+
+    def change_event(self) -> asyncio.Event:
+        if self._changed is None:
+            self._changed = asyncio.Event()
+        return self._changed
+
+    def notify(self) -> None:
+        if self._changed is not None:
+            self._changed.set()
+            self._changed = None
+
+    def roster(self):
+        with self.store.reading() as db:
+            return [
+                tuple(row)
+                for row in db.execute(
+                    "SELECT agent_id,name,generation,active FROM external_installations ORDER BY rowid"
+                )
+            ]
+
+    def authenticate(self, digest, permission=None):
+        with self.store.reading() as db:
+            return identity.authenticate(db, digest, permission)
+
+    def event_page(self, digest, cursor, now_ms):
+        return self.mailbox.page(digest, cursor, now_ms)
+
+    def admit(self, db, agent_id, conversation, turn, data):
+        row = db.execute(
+            "SELECT active FROM external_installations WHERE agent_id=?",
+            (agent_id,),
+        ).fetchone()
+        if row is None or not row["active"]:
+            raise HubError(
+                "external_agent_revoked", "The external agent has no active credential", 409
+            )
+        active = db.execute(
+            "SELECT count(*) FROM external_turns WHERE agent_id=? AND closed_ms IS NULL",
+            (agent_id,),
+        ).fetchone()[0]
+        if active >= OPEN_TURNS:
+            raise HubError(
+                "mailbox_full",
+                f"The installation has {active} open turns; maximum {OPEN_TURNS}",
+                429,
+                {"count": active, "max": OPEN_TURNS},
+            )
+        db.execute(
+            "INSERT INTO external_turns(conversation_id,turn_id,agent_id) VALUES(?,?,?)",
+            (conversation, turn, agent_id),
+        )
+        self.mailbox.append(db, agent_id, conversation, turn, "message.received", data)
+
+    def active_turns(self, device: str) -> dict[str, str]:
+        with self.store.reading() as db:
+            return dict(
+                db.execute(
+                    "SELECT t.conversation_id,t.turn_id FROM external_turns t"
+                    " JOIN sessions s ON s.id=t.conversation_id"
+                    " WHERE s.device_id=? AND t.closed_ms IS NULL",
+                    (device,),
+                )
+            )
+
+    def assignment(self, identity_, conversation, turn):
+        with self.store.reading() as db:
+            return _assigned(db, identity_.agent_id, conversation, turn)["device_id"]
+
+    def claim(self, digest, conversation, turn, key):
+        with self.store.transaction() as db:
+            caller = identity.authenticate(db, digest, EVENTS_READ)
+            row = _assigned(db, caller.agent_id, conversation, turn)
+            if row["claim_key"] == key and row["claim_generation"] == caller.generation:
+                return self._claim_receipt(caller, conversation, turn, key)
+            if row["claim_key"] is not None and row["claim_generation"] != caller.generation:
+                raise _substituted(row)
+            _open(row)
+            if row["claim_key"] is not None:
+                raise _substituted(row)
+            db.execute(
+                "UPDATE external_turns SET claim_key=?,claim_generation=?"
+                " WHERE conversation_id=? AND turn_id=?",
+                (key, caller.generation, conversation, turn),
+            )
+            return self._claim_receipt(caller, conversation, turn, key)
+
+    def _claim_receipt(self, caller, conversation, turn, key):
+        return {
+            "grant": self._grant(caller, conversation, turn, key),
+            "generation": caller.generation,
+        }
+
+    def _grant(self, caller, conversation, turn, key):
+        return opaque(
+            self.mailbox.sign(
+                ["grant", caller.installation_id, conversation, turn, caller.generation, key]
+            )
+        )
+
+    def publish(self, digest, conversation, turn, key, output, now_ms: int) -> Published:
+        with self.store.transaction() as db:
+            caller = identity.authenticate(db, digest)
+            if not isinstance(output, Finished):
+                identity.require(caller.permissions, MESSAGES_WRITE)
+            row = _assigned(db, caller.agent_id, conversation, turn)
+            if row["claim_generation"] != caller.generation or not hmac.compare_digest(
+                self._grant(caller, conversation, turn, row["claim_key"]), output.grant
+            ):
+                raise _substituted(row)
+            fingerprint = self.mailbox.sign(
+                ["output", output.model_dump(exclude={"grant"}, exclude_unset=True)]
+            ).hex()
+            old = db.execute(
+                "SELECT digest,body FROM external_receipts WHERE conversation_id=? AND turn_id=?"
+                " AND key=?",
+                (conversation, turn, key),
+            ).fetchone()
+            if old is not None:
+                if not hmac.compare_digest(old["digest"], fingerprint):
+                    raise HubError("idempotency_collision", "The key names a different output", 409)
+                return Published(json.loads(old["body"]))
+            _open(
+                row, allow_cancelled=isinstance(output, Finished) and output.status == "cancelled"
+            )
+            receipt = {"output_id": str(uuid4()), "type": output.type}
+            text = self._apply_output(db, row, output, receipt, now_ms)
+            db.execute(
+                "INSERT INTO external_receipts(conversation_id,turn_id,key,digest,body)"
+                " VALUES(?,?,?,?,?)",
+                (conversation, turn, key, fingerprint, json.dumps(receipt)),
+            )
+            return Published(receipt, text, fresh=True, first_text=row["progress_count"] == 0)
+
+    def _apply_output(self, db, row, output, receipt, now_ms):
+        target = (row["conversation_id"], row["turn_id"])
+        # Reserve even for progress and finish, whose compact receipts otherwise
+        # bypass the same storage ceiling used by chat messages.
+        self.store.ensure_capacity(512)
+        if isinstance(output, Finished):
+            _close(db, row, output.status, now_ms, self._seal_cause(row, output.cause))
+            receipt["status"] = output.status
+            return self._final_text(db, row)
+        if row["message_id"] is not None:
+            raise HubError(
+                "message_already_published", "This turn already has its final message", 409
+            )
+        if isinstance(output, Message):
+            if not output.text:
+                raise HubError("message_empty", "A final message must contain text", 422)
+            message_id = self.store.chat.append_message(
+                target[0],
+                "assistant",
+                output.text,
+                now_ms=now_ms,
+                transaction=db,
+            )
+            db.execute(
+                "UPDATE external_turns SET message_id=? WHERE conversation_id=? AND turn_id=?",
+                (message_id, *target),
+            )
+            receipt["message_id"] = str(message_id)
+            return output.text
+        if output.seq <= row["progress_seq"]:
+            raise HubError(
+                "progress_out_of_order",
+                "Progress sequence must increase",
+                409,
+                {"seq": output.seq, "last_seq": row["progress_seq"]},
+            )
+        if row["progress_count"] >= PROGRESS_WRITES:
+            raise HubError(
+                "progress_limit",
+                "This turn has used its progress writes",
+                429,
+                {"count": row["progress_count"], "max": PROGRESS_WRITES},
+            )
+        db.execute(
+            "UPDATE external_turns SET progress_seq=?,progress_count=progress_count+1"
+            " WHERE conversation_id=? AND turn_id=?",
+            (output.seq, *target),
+        )
+        receipt["seq"] = output.seq
+        return output.text
+
+    def _seal_cause(self, row, cause):
+        if cause is None:
+            return None
+        return self.store.encrypt(
+            cause.encode(),
+            f"external-cause:{row['conversation_id']}:{row['turn_id']}",
+        )
+
+    def _final_text(self, db, row):
+        if row["message_id"] is None:
+            return ""
+        return self.store.chat.answer_text(db, row["conversation_id"], row["message_id"])
+
+    def cancel(self, device, conversation, turn, now_ms) -> bool:
+        """Return whether an executing agent still has to acknowledge Stop."""
+        with self.store.transaction() as db:
+            row = db.execute(
+                "SELECT t.*,s.status FROM external_turns t JOIN sessions s ON s.id=t.conversation_id"
+                " WHERE conversation_id=? AND turn_id=? AND s.device_id=?",
+                (conversation, turn, device),
+            ).fetchone()
+            if row is None:
+                raise HubError("stale_turn", "The turn is no longer active")
+            _open(row, allow_cancelled=True)
+            claimed = row["claim_key"] is not None
+            if row["cancelled_ms"] is not None:
+                return claimed
+            db.execute(
+                "UPDATE external_turns SET cancelled_ms=? WHERE conversation_id=? AND turn_id=?",
+                (now_ms, conversation, turn),
+            )
+            self.mailbox.append(
+                db, row["agent_id"], conversation, turn, "turn.cancel_requested", {}
+            )
+            if claimed:
+                state = TurnState(row["status"])
+                if state in {TurnState.SUBMITTING, TurnState.STREAMING}:
+                    _status(db, conversation, advance(state, TurnState.INTERRUPTING))
+            else:
+                _close(db, row, "cancelled", now_ms)
+        self.notify()
+        return claimed
+
+    def change_credential(self, agent_id, *, rotate, now_ms):
+        with self.store.transaction() as db:
+            current = db.execute(
+                "SELECT generation FROM external_installations WHERE agent_id=?",
+                (agent_id,),
+            ).fetchone()
+            if current is None:
+                raise HubError("agent_not_found", "No external installation has that id", 404)
+            generation = current["generation"] + int(rotate)
+            db.execute(
+                "UPDATE external_installations SET generation=?,active=? WHERE agent_id=?",
+                (generation, rotate, agent_id),
+            )
+            rows = db.execute(
+                "SELECT * FROM external_turns WHERE agent_id=? AND closed_ms IS NULL",
+                (agent_id,),
+            ).fetchall()
+            for row in rows:
+                if row["claim_key"] is not None:
+                    _close(
+                        db, row, "uncertain", now_ms, self._seal_cause(row, "credential_changed")
+                    )
+                elif not rotate:
+                    _close(db, row, "failed", now_ms, self._seal_cause(row, "credential_revoked"))
+            return identity.issue(db, agent_id, generation) if rotate else None
+
+    def expire_stops(self, now_ms) -> bool:
+        cutoff = now_ms - INTERRUPT_DEADLINE_SECONDS * 1000
+        with self.store.reading() as db:
+            if (
+                db.execute(
+                    "SELECT 1 FROM external_turns WHERE closed_ms IS NULL AND cancelled_ms<=? LIMIT 1",
+                    (cutoff,),
+                ).fetchone()
+                is None
+            ):
+                return False
+        with self.store.transaction() as db:
+            rows = db.execute(
+                "SELECT * FROM external_turns WHERE closed_ms IS NULL AND cancelled_ms<=?",
+                (cutoff,),
+            ).fetchall()
+            for row in rows:
+                _close(db, row, "uncertain", now_ms, self._seal_cause(row, "stop_unconfirmed"))
+            return bool(rows)
+
+    def revoke_device(self, db, device, now_ms):
+        rows = db.execute(
+            "SELECT t.* FROM external_turns t JOIN sessions s ON s.id=t.conversation_id"
+            " WHERE s.device_id=? AND t.closed_ms IS NULL",
+            (device,),
+        )
+        for row in rows:
+            outcome = "failed" if row["claim_key"] is None else "uncertain"
+            _close(db, row, outcome, now_ms, self._seal_cause(row, "device_revoked"))
+
+
+def _assigned(db, agent_id, conversation, turn):
+    row = db.execute(
+        "SELECT t.*,s.device_id FROM external_turns t JOIN sessions s ON s.id=t.conversation_id"
+        " JOIN devices d ON d.id=s.device_id"
+        " WHERE t.conversation_id=? AND t.turn_id=? AND t.agent_id=?"
+        " AND s.agent_id=t.agent_id AND d.revoked=0",
+        (conversation, turn, agent_id),
+    ).fetchone()
+    if row is None:
+        raise HubError(
+            "conversation_unassigned", "This turn is outside the installation's assignment", 404
+        )
+    return row
+
+
+def _open(row, *, allow_cancelled=False):
+    if row["cancelled_ms"] is not None and not allow_cancelled:
+        raise HubError("turn_cancelled", "The person stopped this turn", 409)
+    if row["closed_ms"] is not None:
+        raise HubError(
+            "turn_closed", "This turn has already closed", 409, {"state": row["outcome"]}
+        )
+
+
+def _substituted(row):
+    return HubError(
+        "attempt_substituted",
+        "This request does not own the current attempt",
+        409,
+        {"claimed": row["claim_generation"] is not None},
+    )
+
+
+def _status(db, conversation, state):
+    db.execute("UPDATE sessions SET status=? WHERE id=?", (state.value, conversation))
+
+
+def _close(db, row, outcome, now_ms, cause=None):
+    conversation, turn = row["conversation_id"], row["turn_id"]
+    db.execute(
+        "UPDATE external_turns SET closed_ms=?,outcome=?,cause=? WHERE conversation_id=? AND turn_id=?",
+        (now_ms, outcome, cause, conversation, turn),
+    )
+    _status(
+        db,
+        conversation,
+        {
+            "completed": TurnState.COMPLETED,
+            "cancelled": TurnState.COMPLETED,
+            "failed": TurnState.FAILED,
+            "uncertain": TurnState.OUTCOME_UNKNOWN,
+        }[outcome],
+    )

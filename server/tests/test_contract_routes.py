@@ -342,14 +342,15 @@ def compare(app, seen: Seen, keys) -> list[str]:
 def test_every_route_the_hub_serves_is_named_in_the_contract(environment):
     settings, store, adapter = environment
     app = create_app(settings, store=store, assistant=adapter, speech=adapter)
-    named = mentioned(CONTRACT.read_text())
+    agent_contract = CONTRACT.with_name("agents-v1.md")
+    named = mentioned(CONTRACT.read_text()) | mentioned(agent_contract.read_text())
     missing = sorted(
         f"{'/'.join(sorted(methods))} {path}"
         for methods, path, _ in routes_of(app)
         if not any((method, template(path)) in named for method in methods)
     )
     assert not missing, (
-        "contracts/hub-v1.md never names these routes as `METHOD /path` (parameter names"
+        "The hub and agent contracts never name these routes as `METHOD /path` (parameter names"
         " aside; a route that takes several methods needs one of them):\n" + "\n".join(missing)
     )
 

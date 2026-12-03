@@ -19,6 +19,7 @@ from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from ..attachments import AttachmentRepository
+from ..external_agents.repository import ExternalAgents
 from ..group_storage import GroupRepository
 from ..log import report
 from ..protocol import HubError
@@ -119,6 +120,9 @@ class Store:
         self.hub_id = schema.hub_id(self._db)
         self.devices = DeviceRepository(self)
         self.chat = ChatRepository(self)
+        self.external_agents = ExternalAgents(
+            self, hmac.digest(key, b"orbit.external-agents.v1", "sha256")
+        )
         self.operations = OperationRepository(
             self, hmac.digest(key, b"orbit.operation.fingerprint.v1", "sha256")
         )
@@ -138,6 +142,8 @@ class Store:
             db.execute(
                 "UPDATE sessions SET status='outcome_unknown'"
                 " WHERE status IN ('submitting','streaming','interrupting')"
+                " AND NOT EXISTS (SELECT 1 FROM external_turns t"
+                " WHERE t.conversation_id=sessions.id AND t.closed_ms IS NULL)"
             )
             db.execute("UPDATE transcription_jobs SET state='pending' WHERE state='running'")
             db.execute("UPDATE transcription_groups SET state='pending' WHERE state='running'")
