@@ -1,0 +1,16 @@
+{
+  "id": "orbit",
+  "channels": ["orbit"],
+  "contracts": { "tools": ["orbit_tool", "orbit_publish_ui", "orbit_ask"] },
+  "configSchema": { "type": "object", "additionalProperties": false },
+  "channelConfigs": {
+    "orbit": {
+      "label": "Orbit",
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": { "enabled": { "type": "boolean" } }
+      }
+    }
+  }
+}
