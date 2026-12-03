@@ -12,16 +12,21 @@ cannot show the surface.
 |---|---|---|
 | OpenAI-compatible API (`openai`) | `emit_ui` and `ui_components` | Yes |
 | Claude Code (`claude-code`) | `emit_ui` and `ui_components` | Yes |
-| Codex (`codex`) | `ui_turn_binding_codex` on a direct emission attempt | Yes |
+| Codex (`codex`) | `emit_ui` and `ui_components` | Yes |
 | Hermes (`hermes`) | `ui_turn_binding_hermes` on a direct emission attempt | Yes |
 
-API and Claude agents need this hub's Orbit MCP translator
-and the `generated_ui` access group enabled for the agent. The hub binds
-each emission to the agent, device, conversation and current turn. The two
-tools are hidden from Codex and Hermes because those integrations lack that
-authenticated turn binding. The destination of a submitted action is always the
-agent of the conversation that owns the stored surface. See the
-[self-hosting setup](self-hosting.md).
+API, Claude Code and Codex agents need this hub's Orbit MCP translator and
+the `generated_ui` access group enabled for the agent. The hub binds each
+emission to the agent, device, conversation and current turn. Codex supplies
+the app-server's thread and turn identity in MCP request metadata.
+
+In the Hermes profile mode that Orbit uses, MCP calls carry neither
+conversation nor turn identity. Supporting emission would require
+session-scoped MCP for the Orbit source in the gateway, or Orbit sessions
+using ACP.
+
+A submitted action goes to the agent of the conversation that owns the
+stored surface. See the [self-hosting setup](self-hosting.md).
 
 ## Author a surface
 
@@ -98,7 +103,7 @@ See the device opt-in and action receipt in the
 ## Real Mac acceptance
 
 Use a consented, idle Mac running the Orbit Pruebas build from this revision,
-paired to an isolated hub with a real, tool-capable API or Claude Code agent.
+paired to an isolated hub with a real, tool-capable API, Claude Code or Codex agent.
 Give the agent its own fixture configuration and credentials. Use the same
 hub and Mac revisions for the test. See the separate test identity in the
 [test bridge guide](testing/test-bridge.md).

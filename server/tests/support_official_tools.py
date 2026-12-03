@@ -51,7 +51,7 @@ def record(value):
         f.write(json.dumps(value) + "\n")
 
 
-async def orbit_tool(server, name="orbit_devices", arguments=None):
+async def orbit_tool(server, name="orbit_devices", arguments=None, *, meta=None):
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
 
@@ -62,12 +62,12 @@ async def orbit_tool(server, name="orbit_devices", arguments=None):
         ClientSession(read, write) as client,
     ):
         await client.initialize()
-        result = await client.call_tool(name, arguments or {})
+        result = await client.call_tool(name, arguments or {}, meta=meta)
         record({"mcp_result": result.model_dump(mode="json")})
 
 
-async def try_emit_ui(server):
-    await orbit_tool(server, "emit_ui", {**GENUI_SPEC, "fallback": GENUI_FALLBACK})
+async def try_emit_ui(server, *, meta=None):
+    await orbit_tool(server, "emit_ui", {**GENUI_SPEC, "fallback": GENUI_FALLBACK}, meta=meta)
 
 
 def main():
@@ -421,7 +421,7 @@ def claude_tools(server, editing):
 
 def codex():
     thread = str(uuid4())
-    turn = str(uuid4())
+    turn = None
     waiting = None
     server = None
 
@@ -507,6 +507,7 @@ def codex():
             if "RPCERROR" in str(params["input"]):
                 send({"id": msg["id"], "error": {"code": -32602, "message": SECRET}})
                 continue
+            turn = str(uuid4())
             send(
                 {
                     "id": msg["id"],
@@ -516,7 +517,15 @@ def codex():
             text = str(params["input"])
             if GENUI_PROMPT in text or 'UI action "choose_bay"' in text:
                 if GENUI_PROMPT in text:
-                    asyncio.run(try_emit_ui(server))
+                    asyncio.run(
+                        try_emit_ui(
+                            server,
+                            meta={
+                                "threadId": thread,
+                                "x-codex-turn-metadata": {"thread_id": thread, "turn_id": turn},
+                            },
+                        )
+                    )
                 notify("item/agentMessage/delta", itemId="text-1", delta="Bay request received.")
                 end()
                 continue

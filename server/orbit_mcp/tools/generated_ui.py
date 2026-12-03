@@ -9,6 +9,8 @@ from mcp.types import CallToolResult, Tool
 
 from orbit_hub.genui import (
     CATALOG_VERSION,
+    CODEX_LAUNCH_ENV,
+    CODEX_TURN_METADATA,
     COMPONENTS_TOOL,
     PATH,
     SCHEMA,
@@ -182,9 +184,23 @@ def turn_scope(context):
     # their turns over one translator and supply per-invocation MCP metadata.
     if value := os.environ.get(TURN_ENV):
         return json.loads(value)
-    if context is not None:
-        return (context.request_context.meta or {}).get(TURN_METADATA)
-    return None
+    metadata = (context.request_context.meta or {}) if context is not None else {}
+    if not (launch := os.environ.get(CODEX_LAUNCH_ENV)):
+        return metadata.get(TURN_METADATA)
+    thread_id = metadata.get("threadId")
+    turn_metadata = metadata.get(CODEX_TURN_METADATA)
+    if not isinstance(turn_metadata, dict):
+        return None
+    turn_id = turn_metadata.get("turn_id")
+    if (
+        not isinstance(thread_id, str)
+        or not thread_id
+        or thread_id != turn_metadata.get("thread_id")
+        or not isinstance(turn_id, str)
+        or not turn_id
+    ):
+        return None
+    return {"thread_id": thread_id, "turn_id": turn_id, "launch": launch}
 
 
 async def call(hub, arguments, context) -> CallToolResult:

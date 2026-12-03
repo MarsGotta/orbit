@@ -7,6 +7,12 @@ English and Spanish; labels quoted below may use either language.
 
 ## [Unreleased]
 
+### Added
+
+- Codex agents can use `emit_ui` and `ui_components` to put an interface in
+  the chat. The hub binds each emission to the current Codex conversation
+  and turn.
+
 ## [0.17.1] - 2026-12-03
 
 ### Fixed

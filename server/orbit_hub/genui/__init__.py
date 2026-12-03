@@ -15,16 +15,14 @@ ACCESS_GROUP = "generated_ui"
 CAPABILITY_HEADER = "x-orbit-chat-ui"
 TURN_METADATA = "orbit.dev/chat-ui-turn"
 TURN_ENV = "ORBIT_MCP_CHAT_UI_TURN"
+CODEX_LAUNCH_ENV = "ORBIT_MCP_CODEX_LAUNCH"
+CODEX_TURN_METADATA = "x-codex-turn-metadata"
 PATH = "/internal/v1/agent/emit-ui"
 
 TURN_BINDING_REFUSALS = {
-    "codex": (
-        "ui_turn_binding_codex",
-        "Codex app-server reuses its MCP process across turns. Use a text answer.",
-    ),
     "hermes": (
         "ui_turn_binding_hermes",
-        "The Hermes gateway runs MCP by profile without authenticated turn identity. Use a text answer.",
+        "In the profile mode Orbit uses, Hermes MCP calls carry neither conversation nor turn identity.",
     ),
 }
-SUPPORTED_AGENTS = frozenset({"openai", "claude-code"})
+SUPPORTED_AGENTS = frozenset({"openai", "claude-code", "codex"})

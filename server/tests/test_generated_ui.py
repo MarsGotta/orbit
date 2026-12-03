@@ -67,7 +67,7 @@ def ui_hub(environment, tmp_path):
     [
         ("lyra", "ui_turn_missing", 409),
         ("claude-code", "ui_turn_missing", 409),
-        ("codex", "ui_turn_binding_codex", 409),
+        ("codex", "ui_turn_missing", 409),
         ("atlas", "ui_turn_binding_hermes", 409),
     ],
 )
@@ -285,12 +285,12 @@ def test_translator_discovers_only_supported_agents_and_checks_the_access_group(
     for agent, cause in (
         ("lyra", "ui_turn_missing"),
         ("claude-code", "ui_turn_missing"),
-        ("codex", "ui_turn_binding_codex"),
+        ("codex", "ui_turn_missing"),
         ("atlas", "ui_turn_binding_hermes"),
     ):
         listing, refusal = http.portal.call(tools, agent)
-        assert ("emit_ui" in listing) == (agent in {"lyra", "claude-code"})
-        assert ("ui_components" in listing) == (agent in {"lyra", "claude-code"})
+        assert ("emit_ui" in listing) == (agent in {"lyra", "claude-code", "codex"})
+        assert ("ui_components" in listing) == (agent in {"lyra", "claude-code", "codex"})
         if "emit_ui" in listing:
             assert listing["emit_ui"].input_schema["$schema"].endswith("2020-12/schema")
         assert refusal.startswith(f"{cause}:")

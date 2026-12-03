@@ -7,6 +7,8 @@ from uuid import uuid4
 
 from pydantic import Field
 
+from ..assistant.codex_server import CodexProcess
+from ..assistant.official_tools import OfficialConnection
 from ..bridge_outcomes import failure
 from ..errors import HubError, PrivateError, render
 from ..private_auth import PrivateModel
@@ -30,10 +32,16 @@ class Scope(PrivateModel):
     capability: str = Field(pattern=r"^[A-Za-z0-9_-]{43}$", repr=False)
 
 
+class CodexScope(PrivateModel):
+    thread_id: str = Field(min_length=1)
+    turn_id: str = Field(min_length=1)
+    launch: str = Field(pattern=r"^[A-Za-z0-9_-]{43}$", repr=False)
+
+
 class Emission(PrivateModel):
     protocol: Literal["orbit_device_bridge_v1"]
     agent_id: str | None = Field(default=None, pattern=r"^[a-z0-9-]{1,32}$")
-    scope: Scope | None = None
+    scope: Scope | CodexScope | None = None
     spec: dict
     fallback: str | None = None
 
@@ -65,7 +73,30 @@ def _grant(runtime, scope: Scope, agent_id: str):
         or not compare_digest(grant.scope["capability"], scope.capability)
     ):
         raise HubError("ui_turn_scope", "This capability does not belong to this agent and turn")
-    if runtime.turn_state(scope.session_id) not in {TurnState.SUBMITTING, TurnState.STREAMING}:
+    return grant
+
+
+async def _codex_grant(service, scope: CodexScope, agent_id: str):
+    for runtime in service.runtimes.values():
+        session = runtime.bindings.get((agent_id, scope.thread_id))
+        if session is None or runtime.revoked or runtime.closed:
+            continue
+        connection = runtime.connections.get(agent_id)
+        process = (
+            connection.sessions.get(scope.thread_id)
+            if isinstance(connection, OfficialConnection)
+            else None
+        )
+        if isinstance(process, CodexProcess):
+            grant = await process.ui_grant_for(scope.launch, scope.turn_id)
+            if runtime.ui_turns.get(session) is not grant:
+                raise HubError("ui_turn_closed", "This turn has ended; answer in a new turn")
+            return runtime, grant
+    raise HubError("ui_turn_scope", "This pair does not name a live Codex conversation")
+
+
+def _check_live(runtime, session_id, grant):
+    if runtime.turn_state(session_id) not in {TurnState.SUBMITTING, TurnState.STREAMING}:
         raise HubError("ui_turn_closed", "This turn is no longer accepting a surface")
     if monotonic() >= grant.deadline:
         raise HubError(
@@ -73,7 +104,6 @@ def _grant(runtime, scope: Scope, agent_id: str):
             f"The capability expired after {UI_TURN_TTL_SECONDS} seconds; answer in text",
             numbers={"ttl_seconds": UI_TURN_TTL_SECONDS},
         )
-    return grant
 
 
 async def receive(service, headers, body):
@@ -87,6 +117,11 @@ async def receive(service, headers, body):
         return json_response(render(*unsupported, numbers={"kind": agent.kind}), 409)
     service.access.require(agent.id, ACCESS_GROUP)
     try:
+        if request.scope is not None and (
+            (agent.kind == "codex") != isinstance(request.scope, CodexScope)
+            or (agent.kind == "codex" and identity != agent.id)
+        ):
+            raise HubError("ui_turn_scope", "This scope does not belong to the signed agent")
         return await _emit(service, agent.id, request)
     except HubError as exc:
         response = render(exc.code, exc.message, numbers=exc.numbers)
@@ -110,8 +145,13 @@ async def _emit(service, agent_id, request: Emission):
     scope = request.scope
     if scope is None:
         raise HubError("ui_turn_missing", "emit_ui requires an active Orbit chat turn")
-    runtime = service.runtimes.get(scope.device_id)
-    grant = _grant(runtime, scope, agent_id)
+    if isinstance(scope, CodexScope):
+        runtime, grant = await _codex_grant(service, scope, agent_id)
+    else:
+        runtime = service.runtimes.get(scope.device_id)
+        grant = _grant(runtime, scope, agent_id)
+    session_id, turn_id = grant.scope["session_id"], grant.scope["turn_id"]
+    _check_live(runtime, session_id, grant)
     if not runtime.store.devices.is_active(runtime.device):
         raise HubError("ui_turn_closed", "The paired device of this turn was revoked")
     fallback = validate(request.spec, request.fallback)
@@ -123,15 +163,15 @@ async def _emit(service, agent_id, request: Emission):
         "fallback": fallback,
     }
     message_id, saved, inserted = runtime.store.chat.emit_ui(
-        scope.session_id, grant.user_message_id, surface, round(runtime.now() * 1000)
+        session_id, grant.user_message_id, surface, round(runtime.now() * 1000)
     )
     receipt = {"surface_id": saved["id"], "revision": saved["revision"]}
     if inserted:
         await runtime.publish(
             emit(
                 "chat.ui",
-                {**receipt, "session_id": scope.session_id, "message_id": message_id},
-                scope.turn_id,
+                {**receipt, "session_id": session_id, "message_id": message_id},
+                turn_id,
             )
         )
     return receipt

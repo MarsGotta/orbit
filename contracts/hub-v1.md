@@ -1910,18 +1910,26 @@ agent_not_found` with `agent_id` and `agent_ids`. Neither reaches the Mac.
 
 `POST /internal/v1/agent/emit-ui`, signed with the device-bridge key, accepts
 `{protocol, agent_id?, scope, spec, fallback?}`. The `generated_ui` access
-group gates this request. The scope carries an opaque capability issued at
-`chat.send` admission and bound to the agent, device, conversation and turn.
-The API backend sends it as MCP request metadata. Claude Code starts a fresh
-SDK client for each turn and gives it to that turn's translator in its MCP
-environment. The capability expires after 600 seconds or when the turn stops
-accepting UI. It is never part of the model's tool arguments.
+group gates this request. The hub issues a capability for the agent, device,
+conversation and turn at admission. It expires after 600 seconds or when the
+turn stops accepting UI.
 
-Codex configures its translator when opening the thread; Hermes starts MCP
-for a profile independently of `prompt.submit`. Neither supplies trusted
-turn context in Orbit's current integration. Their translators omit the
-tool and refuse direct calls as `ui_turn_binding_codex` and
-`ui_turn_binding_hermes`.
+For API agents and Claude Code, `scope` is
+`{device_id, session_id, turn_id, capability}`. The API backend sends it as MCP
+request metadata. Claude Code starts a fresh SDK client for each turn and
+supplies it in that translator's MCP environment.
+
+For Codex, `scope` is `{thread_id, turn_id, launch}` and the signature must
+identify the specific Codex agent. The translator reads the app-server's
+thread and turn from MCP request metadata. A secret from that translator's
+launch environment authenticates the thread within the agent. The hub checks
+the pair against the acknowledged Codex turn and its live Orbit capability.
+The capability stays on the hub and the launch secret stays out of the model's
+tool arguments, instructions and provider requests.
+
+In the Hermes profile mode used by Orbit, MCP calls carry neither conversation
+nor turn identity. Its translator omits the tool and refuses direct calls
+with `ui_turn_binding_hermes`.
 
 The advertised `emit_ui` schema describes the document and its generic
 nodes. The read-only `ui_components` tool in the same access group accepts

@@ -18,6 +18,10 @@ from websockets.asyncio.client import connect
 
 from orbit_hub.app import create_app
 from orbit_hub.assistant.agent_kinds import KINDS
+from orbit_hub.genui import PATH, route
+from orbit_hub.genui.turn import UI_TURN_TTL_SECONDS
+from orbit_mcp.config import Config
+from orbit_mcp.hub import HubClient, HubClientError
 
 AGENT = "alder"
 
@@ -124,7 +128,7 @@ def received_prompts(kind, records, hermes):
     ("agent_ui_hub", "refusal"),
     [
         ("claude-code", None),
-        ("codex", "ui_turn_binding_codex"),
+        ("codex", None),
         ("hermes", "ui_turn_binding_hermes"),
     ],
     indirect=["agent_ui_hub"],
@@ -151,6 +155,7 @@ async def test_mac_action_reaches_the_vendor_after_the_emission_attempt(agent_ui
             [result] = [row["mcp_result"] for row in records if "mcp_result" in row]
             if refusal:
                 assert result["is_error"] and result["content"][0]["text"].startswith(f"{refusal}:")
+                assert "neither conversation nor turn identity" in result["content"][0]["text"]
                 assert not notices
                 # This agent cannot emit. Give its conversation a different,
                 # already stored reply, and read it through the Mac's history API.
@@ -189,9 +194,102 @@ async def test_mac_action_reaches_the_vendor_after_the_emission_attempt(agent_ui
             assert receipt == {"session_id": session, "message_id": str(user["id"])}
             assert user["ui_action"] == values and user["role"] == "user"
     records = [json.loads(line) for line in record.read_text().splitlines()]
+    if kind == "codex":
+        [start] = [row["params"] for row in records if row.get("method") == "thread/start"]
+        orbit = start["config"]["mcp_servers"]["orbit"]
+        assert start["approvalPolicy"] == "untrusted"
+        assert "default_tools_approval_mode" not in orbit
+        assert orbit.get("tools") == {
+            "emit_ui": {"approval_mode": "approve"},
+            "ui_components": {"approval_mode": "approve"},
+        }
+        assert all(
+            set(row["params"]) == {"threadId", "input"}
+            for row in records
+            if row.get("method") == "turn/start"
+        )
     (original_session, original), (action_session, action) = received_prompts(kind, records, hermes)
     assert GENUI_PROMPT in original
     assert action_session == original_session
     assert action.splitlines()[-1] == (
         f'UI action "choose_bay" on surface {surface["id"]}: {{"bay":"Four"}}'
     )
+
+
+@pytest.mark.parametrize("agent_ui_hub", ["codex"], indirect=True)
+async def test_two_live_codex_conversations_reject_crossed_and_completed_turns(
+    agent_ui_hub, monkeypatch
+):
+    _, app, _, pair, _, record = agent_ui_hub
+    arrived = []
+    checked = asyncio.Event()
+    emit_ui = route._emit
+
+    async def hold_both(service, agent, request):
+        if len(arrived) < 2:
+            arrived.append(request.scope)
+            if len(arrived) == 2:
+                await reject_crossing()
+                checked.set()
+            else:
+                async with asyncio.timeout(DAEMON_E2E_TIMEOUT_SECONDS):
+                    await checked.wait()
+        return await emit_ui(service, agent, request)
+
+    async def reject_crossing():
+        first, second = arrived
+        assert first.thread_id != second.thread_id and first.turn_id != second.turn_id
+        client = codex_bridge(record)
+        for crossed in (
+            first.model_copy(update={"turn_id": second.turn_id}),
+            first.model_copy(update={"launch": second.launch}),
+        ):
+            with pytest.raises(HubClientError) as denied:
+                await client.agent_request(PATH, scope=crossed.model_dump(), spec=GENUI_SPEC)
+            assert denied.value.code == "ui_turn_scope"
+        with monkeypatch.context() as clock:
+            elapsed = route.monotonic() + UI_TURN_TTL_SECONDS
+            clock.setattr(route, "monotonic", lambda: elapsed)
+            with pytest.raises(HubClientError) as denied:
+                await client.agent_request(PATH, scope=first.model_dump(), spec=GENUI_SPEC)
+            assert denied.value.code == "ui_turn_expired"
+
+    monkeypatch.setattr(route, "_emit", hold_both)
+    auth = {"Authorization": f"Bearer {pair['token']}", **HEADER}
+    async with tcp_server(app) as url:
+        write_mcp_config(record.parent, url, bridge_key_file=record.parent / "device-bridge.key")
+        replies = await asyncio.gather(*(receive_codex_surface(url, auth) for _ in range(2)))
+        assert len({notice["session_id"] for notice in replies}) == 2
+        assert len({notice["surface_id"] for notice in replies}) == 2
+        assert checked.is_set()
+        async with httpx.AsyncClient(base_url=url, headers=auth) as http:
+            for notice in replies:
+                path = f"/v1/sessions/{notice['session_id']}/messages"
+                rows = (await http.get(path)).raise_for_status().json()["messages"]
+                assert [row["ui"]["id"] for row in rows if row.get("ui")] == [notice["surface_id"]]
+        client = codex_bridge(record)
+        for scope in arrived:
+            with pytest.raises(HubClientError) as denied:
+                await client.agent_request(PATH, scope=scope.model_dump(), spec=GENUI_SPEC)
+            assert denied.value.code == "ui_turn_closed"
+
+
+def codex_bridge(record):
+    # Use the agent-scoped key the hub provisioned for its translator.
+    records = [json.loads(line) for line in record.read_text().splitlines()]
+    start = next(row["params"] for row in records if row.get("method") == "thread/start")
+    config = Config.load(start["config"]["mcp_servers"]["orbit"]["env"]["ORBIT_MCP_CONFIG"])
+    return HubClient(replace(config, agent_id=AGENT))
+
+
+async def receive_codex_surface(url, auth):
+    async with connect(url.replace("http", "ws", 1) + "/v1/ws", additional_headers=auth) as mac:
+        async with asyncio.timeout(DAEMON_E2E_TIMEOUT_SECONDS):
+            assert json.loads(await mac.recv())["data"]["chat_ui"] is True
+        submission, frames = await turn(
+            mac, "chat.send", "completed", agent_id=AGENT, text=GENUI_PROMPT
+        )
+        [notice] = [frame["data"] for frame in frames if frame["event"] == "chat.ui"]
+        assert notice["session_id"] == frames[-1]["data"]["session_id"]
+        assert all(frame["id"] == submission for frame in frames)
+        return notice

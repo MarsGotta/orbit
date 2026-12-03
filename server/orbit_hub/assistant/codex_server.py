@@ -6,8 +6,11 @@ inside the CLI under CODEX_HOME; no account token is requested or parsed.
 
 import asyncio
 import base64
+from secrets import compare_digest, token_urlsafe
 
 from ..errors import HubError
+from ..genui import CODEX_LAUNCH_ENV, UI_TOOL_NAMES
+from ..genui.turn import TurnGrant, current_grant
 from .agent_config import instructions_text
 from .backend import ActivityItem, ImageBlock, MessageChunk, PlanStep, StatusNotice, TextBlock
 from .codex_policy import thread_config
@@ -21,6 +24,10 @@ class CodexProcess(VendorProcess):
         self.turn_id = None
         self.finished = None
         self.turn_ready = asyncio.Event()
+        # A thread ID names a conversation; this env secret authenticates its
+        # translator even though two processes share the same agent bridge key.
+        self.ui_launch = token_urlsafe(32)
+        self.ui_binding: tuple[str, TurnGrant] | None = None
         self.rate_info = {}
         self.host_items = {}
         self.rpc = CodexRpc(self.backend, self.notification, self.server_request, self.jail_prefix)
@@ -31,6 +38,12 @@ class CodexProcess(VendorProcess):
             account = await self.rpc.call("account/read", {"refreshToken": False})
             if "account" in account:
                 self.account(account["account"])
+            orbit_mcp = self.backend.mcp_server()
+            orbit_mcp["env"][CODEX_LAUNCH_ENV] = self.ui_launch
+            # Codex's default MCP prompt treats unannotated tools as effects.
+            # These tools only describe or publish chat presentation. The
+            # route still checks access, turn identity and surface limits.
+            orbit_mcp["tools"] = {name: {"approval_mode": "approve"} for name in UI_TOOL_NAMES}
             params = {
                 "cwd": str(self.workspace),
                 "approvalPolicy": "untrusted",
@@ -42,7 +55,7 @@ class CodexProcess(VendorProcess):
                     # The outer jail is the only kernel sandbox. Codex cannot
                     # create a nested bubblewrap namespace under Ubuntu AppArmor.
                     # Replace the map, including any servers in CODEX_HOME.
-                    "mcp_servers": {"orbit": {**self.backend.mcp_server(), "required": True}},
+                    "mcp_servers": {"orbit": {**orbit_mcp, "required": True}},
                 },
             }
             if self.resuming:
@@ -85,7 +98,12 @@ class CodexProcess(VendorProcess):
             answer = await self.rpc.call(
                 "turn/start", {"threadId": self.session_id, "input": content}
             )
-            self.turn_id = answer["turn"]["id"]
+            turn_id = answer["turn"]["id"]
+            if not isinstance(turn_id, str) or not turn_id:
+                raise self.refusal("agent_protocol", "did not return its turn ID")
+            self.turn_id = turn_id
+            grant = current_grant.get()
+            self.ui_binding = (turn_id, grant) if grant is not None else None
             self.turn_ready.set()
             return self.result(await self.finished)
         except RpcError as exc:
@@ -94,6 +112,20 @@ class CodexProcess(VendorProcess):
             self.turn_ready.set()
             if not self.finished.done():
                 self.finished.cancel()
+
+    async def ui_grant_for(self, launch: str, turn_id: str) -> TurnGrant:
+        if not compare_digest(self.ui_launch, launch):
+            raise HubError("ui_turn_scope", "This translator does not belong to the Codex thread")
+        # A tool may reach Orbit before its turn/start reply. Only the RPC
+        # reply binds the turn, and transport failure also releases this wait.
+        if self.turn is not None:
+            await self.turn_ready.wait()
+        binding = self.ui_binding
+        if binding is None or binding[0] != turn_id:
+            raise HubError("ui_turn_scope", "This turn does not belong to the live Codex thread")
+        if self.turn_id != turn_id or self.turn is None or self.finished.done():
+            raise HubError("ui_turn_closed", "This turn has ended; answer in a new turn")
+        return binding[1]
 
     def rpc_failure(self, error):
         info = error.data if isinstance(error.data, dict) else {}
