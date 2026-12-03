@@ -53,6 +53,8 @@ _IN_PROGRESS = {
     "note_generating",
     "note_waiting_transcript",
     "too_many_waiting_turns",
+    "mailbox_full",
+    "poll_in_progress",
 }
 _AFTER_FIX = {
     "invalid_parameters",

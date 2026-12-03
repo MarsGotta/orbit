@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 from orbit_hub import background, lifespan, log
 
-LOOPS = ("enforce_revocations", "expire_attachments", "watch_storage")
+LOOPS = ("enforce_revocations", "expire_attachments", "watch_storage", "external_agents")
 
 
 async def test_every_background_loop_that_raises_is_logged_and_relaunched(monkeypatch):
@@ -27,7 +27,10 @@ async def test_every_background_loop_that_raises_is_logged_and_relaunched(monkey
         return run
 
     for name in LOOPS:
-        monkeypatch.setattr(background, name, loop(name))
+        if name == "external_agents":
+            monkeypatch.setattr(lifespan, "maintain", loop(name))
+        else:
+            monkeypatch.setattr(background, name, loop(name))
     hub = SimpleNamespace(store=None, runtimes=None, store_executor=None, now=lambda: 0.0)
     tasks = lifespan.start_loops(hub)
     try:

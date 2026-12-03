@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 
 from . import background, error_reports
 from .composition import Hub
+from .external_agents.maintenance import maintain
 from .log import supervised
 
 
@@ -51,6 +52,7 @@ def lifespan(hub: Hub, owned_store: bool, release: str):
 def start_loops(hub: Hub) -> list[asyncio.Task]:
     store, runtimes = hub.store, hub.runtimes
     return [
+        asyncio.create_task(supervised("external_agents", lambda: maintain(hub))),
         asyncio.create_task(
             supervised(
                 "enforce_revocations", lambda: background.enforce_revocations(runtimes, store)

@@ -1,0 +1,41 @@
+# Write an external Orbit agent
+
+An external agent runs wherever you host it. It makes outbound HTTPS requests
+to Orbit Hub, receives the text of the conversations assigned to it, and
+publishes replies using [agents-v1](../contracts/agents-v1.md).
+
+1. Ask the hub owner to register your installation with `orbit-hub agents
+   add-external`. Save the credential in your runtime's secret store. Check
+   the connection and permissions with `GET /v1/agents/me`.
+2. Run one mailbox poller. Record the event ID, the conversation and turn IDs,
+   and your claim key before claiming. Keep a separate execution record per
+   turn, even when your process can work on several conversations.
+3. Start work only after obtaining the grant. Publish complete text snapshots
+   while answering, send one final message, then finish the turn. Reuse an
+   output key when recovering its receipt and retain the original body.
+4. Stop work on `turn.cancel_requested`. Report cancellation on the original
+   attempt. When an execution is uncertain after a restart, recover the original
+   attempt using your record and report its known outcome or `uncertain`.
+
+## Try with the echo consumer
+
+Run the standard-library Python example against an isolated hub. For local
+testing, put the credential into the process environment as
+`ORBIT_AGENT_TOKEN` through your shell or secret manager, then run:
+
+```sh
+python3 integrations/example-agent/echo.py https://hub.example
+```
+
+Open Orbit, select the registered assistant and send a short message. The
+example echoes it into the conversation. The example exits on a connection
+failure. Starting it again picks up unclaimed turns. It keeps its cursor in
+memory and does not reconcile a claimed attempt after losing its connection.
+
+For a Mac acceptance check, use Orbit Pruebas and an isolated hub. Open two
+conversations with the installation, check that each reply lands in the right
+history, and reconnect the Mac and read both histories again. With a consumer
+that waits after claiming, press Stop in one conversation and check that its
+cancel event names that turn, late text is refused, and the other conversation
+still answers. Rotate the test credential while a poll waits and check that the
+previous credential is rejected.

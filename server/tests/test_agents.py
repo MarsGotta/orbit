@@ -255,7 +255,12 @@ def test_agents_load_from_toml(tmp_path):
         (
             ({**TWO_AGENTS[0], "kind": "telepathy"},),
             "",
-            r'\[\[agents\]\] entry 1 \(id "deimos"\): unknown kind "telepathy"; known kinds: claude-code, codex, hermes, openai',
+            r'\[\[agents\]\] entry 1 \(id "deimos"\): unknown kind "telepathy"; known kinds: claude-code, codex, external, hermes, openai',
+        ),
+        (
+            ({"id": "birch", "name": "Birch", "kind": "external"},),
+            "",
+            r'\[\[agents\]\] entry 1 \(id "birch"\): use orbit-hub agents add-external',
         ),
         (
             ({"id": "deimos", "name": "Deimos", "kind": "hermes"},),
@@ -317,6 +322,7 @@ def test_agents_load_from_toml(tmp_path):
         "duplicate-id",
         "duplicate-spoken-name",
         "unknown-kind",
+        "external-requires-owner-cli",
         "missing-kind-setting",
         "unknown-kind-setting",
         "invalid-profile",

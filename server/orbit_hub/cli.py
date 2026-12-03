@@ -29,6 +29,9 @@ def parser() -> argparse.ArgumentParser:
     revoke = commands.add_parser("revoke", help="Revoke a device")
     revoke.add_argument("device_id")
     commands.add_parser("devices", help="List device identities and revocation")
+    from .external_agents.admin import commands as agent_commands
+
+    agent_commands(commands.add_parser("agents", help="Manage external agent credentials"))
     backup = commands.add_parser(
         "backup", help="Copy the database into a directory, keeping 7 daily and 4 weekly copies"
     )
@@ -129,7 +132,11 @@ def administer(settings: Settings, args) -> None:
 
     store = Store(settings.data_dir, settings.key_file)
     try:
-        if args.command == "pair-code":
+        if args.command == "agents":
+            from .external_agents.admin import administer as manage_agents
+
+            manage_agents(store, settings, args)
+        elif args.command == "pair-code":
             print(store.devices.create_code(time.time(), args.ttl))
         elif args.command == "revoke":
             store.devices.revoke(args.device_id)

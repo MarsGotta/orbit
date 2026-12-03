@@ -34,7 +34,7 @@ from ..interactions import pending_data
 from ..log import logger, report
 from ..protocol import HubError, emit
 from ..turns import TurnState
-from .observation import remember_preview
+from .observation import observe, remember_preview, set_preview
 
 _IN_FLIGHT = {TurnState.SUBMITTING, TurnState.STREAMING, TurnState.INTERRUPTING}
 
@@ -100,6 +100,49 @@ class TurnEvents:
                 work.record(item)
             await runtime.publish(emit("chat.item", {"session_id": session_id, **item}, turn_id))
         return False
+
+    async def external_text(self, session_id: str, turn_id: str, text: str, *, first: bool) -> None:
+        runtime = self.runtime
+        previous = self.previews.get(session_id, "" if first else None)
+        set_preview(self.previews, session_id, text)
+        current = self.previews[session_id]
+        if current == previous:
+            return
+        if previous is not None and current.startswith(previous):
+            data = {"session_id": session_id, "text": current[len(previous) :]}
+            await runtime.publish(emit("chat.delta", data, turn_id))
+        else:
+            # A replacement or a lost preview uses the Mac's authoritative turn view.
+            runtime.touched()
+            await runtime.publish(emit("state.snapshot", observe(runtime, session_id)))
+
+    async def external_complete(self, session_id, turn_id, status, text, cause=None) -> None:
+        runtime = self.runtime
+        self.previews.pop(session_id, None)
+        runtime.work.pop(session_id, None)
+        if status in {"failed", "uncertain"}:
+            code = "external_turn_failed" if status == "failed" else "outcome_unknown"
+            detail = (
+                "The external agent reported a failed turn"
+                if status == "failed"
+                else "The turn's outcome is uncertain"
+            )
+            data = render(
+                code,
+                detail,
+                payload={"session_id": session_id},
+                numbers={"cause": cause} if cause else None,
+            )
+            await runtime.publish(emit("error", data, turn_id))
+        else:
+            data = {
+                "session_id": session_id,
+                "text": text,
+                "status": "success" if status == "completed" else "cancelled",
+                "persisted": True,
+            }
+            await runtime.publish(emit("chat.completed", data, turn_id))
+        await runtime.changed()
 
     def _stream(self, session_id: str, turn_id: str) -> MarkerStream:
         """The turn's stream; a new turn's replaces what an earlier one left."""

@@ -183,9 +183,11 @@ class Agents:
                 agent.kind,
                 agent.settings,
                 backend
-                if backend is not None
+                if backend is not None and agent.kind != "external"
                 else KINDS[agent.kind].backend(settings, agent, instructions(agent.id)),
-                speech if speech is not None else KINDS[agent.kind].speech(settings, agent),
+                speech
+                if speech is not None and agent.kind != "external"
+                else KINDS[agent.kind].speech(settings, agent),
             )
 
             if agent.kind in SERVICE_NAMES and hasattr(built.backend, "workspaces"):
@@ -213,11 +215,36 @@ class Agents:
                 build(AgentConfiguration(entry.agent_id, name, entry.service, tools[entry.service]))
             )
         registry = cls(agents, default_id, roster=roster, tools=tools, build=build)
+        registry.configured_names = {agent.id: agent.name for agent in configured}
         registry.added = {entry.agent_id for entry in added}
+        registry.sync_external()
         return registry
+
+    def sync_external(self) -> bool:
+        """Load installations written by the local CLI, including at startup."""
+        if self.roster is None or self.build is None:
+            return False
+        changed = False
+        for agent_id, name, _, _ in self.roster.store.external_agents.roster():
+            if agent_id not in self.by_id:
+                agent = self.build(AgentConfiguration(agent_id, name, "external", None))
+                if (profile := self.profiles.get(agent_id)) is not None:
+                    self._rename(agent, profile.name)
+                self.by_id[agent_id] = agent
+                self._listen(agent)
+                changed = True
+            elif self.by_id[agent_id].kind != "external":
+                raise ValueError(
+                    f"agent {agent_id!r} is already registered as an external installation"
+                )
+        if len(self.by_id) > MAX_AGENTS:
+            raise ValueError(f"the hub has {len(self.by_id)} agents; maximum {MAX_AGENTS}")
+        return changed
 
     def get(self, agent_id: str) -> Agent:
         agent = self.by_id.get(agent_id)
+        if agent is None and self.sync_external():
+            agent = self.by_id.get(agent_id)
         if agent is None:
             ids = list(self.by_id)
             raise HubError(
@@ -253,6 +280,7 @@ class Agents:
 
     def public(self) -> list[dict]:
         """The agents as `ready` and `agents.changed` list them to the Mac."""
+        self.sync_external()
         return [self.public_agent(agent, position) for position, agent in enumerate(self.by_id.values())]  # fmt: skip
 
     def public_agent(self, agent: Agent, position: int) -> dict:
@@ -340,7 +368,7 @@ class Agents:
                 http_status=409,
                 numbers={"agent_id": agent.id},
             )
-        self._roster().save_profile(agent.id, profile, primary)
+        self._roster().save_profile(agent.id, profile, primary, self.configured_names)
         self.profiles[agent.id] = profile
         if primary:
             self.stored_primary = agent.id
@@ -356,6 +384,7 @@ class Agents:
                 http_status=409,
                 numbers={"service": service},
             )
+        self.sync_external()
         if len(self.by_id) >= MAX_AGENTS:
             raise HubError(
                 "too_many_agents",
@@ -380,7 +409,7 @@ class Agents:
                 cause,
                 exc.cause_code if isinstance(exc, ToolUnavailable) else "adapter_unavailable",
             ) from None
-        self._roster().add(Added(agent_id, service), profile, now_ms)
+        self._roster().add(Added(agent_id, service), profile, now_ms, self.configured_names)
         self.by_id[agent_id] = agent
         self.added.add(agent_id)
         self.profiles[agent_id] = profile

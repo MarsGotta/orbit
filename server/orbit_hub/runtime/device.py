@@ -65,7 +65,7 @@ class DeviceRuntime:
         # Live sessions to the Orbit sessions they carry.
         self.bindings: dict[LiveKey, str] = {}
         self.resumed_message_counts: dict[LiveKey, int | None] = {}
-        self.turn_ids: dict[str, str] = {}
+        self.turn_ids: dict[str, str] = store.external_agents.active_turns(device)
         self.ui_turns: dict[str, TurnGrant] = {}
         # Duplicate action frames share the pending answer and its durable receipt.
         self.ui_action_waiters: dict[str, dict[asyncio.Queue, int]] = {}
@@ -121,7 +121,7 @@ class DeviceRuntime:
         # not limit a turn's length, the stored history or one frame's size.
         queue: asyncio.Queue = asyncio.Queue(maxsize=256)
         self.listeners.add(queue)
-        if self.bindings:
+        if self.bindings or self.turn_ids:
             queue.put_nowait(emit("state.snapshot", self.snapshot()))
         return queue
 
@@ -286,7 +286,8 @@ class DeviceRuntime:
             # checked again here once that send has left the admission. Before
             # the live check: a send that reopens its session is not live yet.
             return target_key(method, params.session_id, params.turn_id, ""), params.turn_id
-        self.require_live(params.session_id)
+        if method != "chat.interrupt" or not self.external_session(params.session_id):
+            self.require_live(params.session_id)
         turn_id = self.turn_ids.get(params.session_id)
         if not turn_id or params.turn_id != turn_id:
             raise HubError("stale_turn", "The control does not belong to the current turn")
@@ -305,6 +306,11 @@ class DeviceRuntime:
                 )
         request = getattr(params, "request_id", "")
         return target_key(method, params.session_id, turn_id, request), turn_id
+
+    def external_session(self, session_id: str) -> bool:
+        binding = self.store.chat.session(self.device, session_id)
+        agent = self.agents.by_id.get(self.agents.owner(binding))
+        return agent is not None and agent.kind == "external"
 
     async def fail_turn(
         self, agent_id: str, session_id: str, turn_id: str, failure: TurnFailed | None = None

@@ -836,6 +836,27 @@ those labels unless already known. Both vendors report usage windows and
 reset times when available. A refusal, rather than an inferred percentage,
 marks the account as at its plan limit.
 
+## External agents
+
+Register an installation from the hub host, as the owner of the hub's data:
+
+```sh
+orbit-hub --config orbit.toml agents add-external --id birch --name Birch
+```
+
+The command prints the credential once. Give it to the agent through a secret
+store. The installation appears alongside other assistants in Orbit and uses
+the same name, wake phrase and access-group settings. Use
+`orbit-hub --config orbit.toml agents rotate birch` to replace the credential or
+`orbit-hub --config orbit.toml agents revoke birch` to disable it. These
+commands work while the hub serves. A revoked installation's conversations
+remain in history.
+
+Agents reach the hub over HTTPS. If you put a proxy in front of it, allow the
+25-second mailbox wait and keep request bodies and Authorization headers out
+of proxy logs. See the [integration guide](external-agents.md) and
+[agents-v1 contract](../contracts/agents-v1.md).
+
 ## Personality, skills and access of each agent
 
 In Orbit, Ajustes › Agentes shows each agent's personality, its skills and its

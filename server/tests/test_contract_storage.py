@@ -50,6 +50,8 @@ from orbit_hub.ai.registry import Registry
 from orbit_hub.app import create_app
 from orbit_hub.assistant.agent_config import AgentConfigStore
 from orbit_hub.assistant.skills import Skill
+from orbit_hub.external_agents import identity as external_identity
+from orbit_hub.external_agents.protocol import PERMISSIONS
 from orbit_hub.storage import Store
 from orbit_hub.transcription_preferences import Preferences
 
@@ -706,6 +708,48 @@ def write_chat(app, owner, attachment):
     return session, (submission, action)
 
 
+def write_external_chat(app, owner):
+    store = app.state.store
+    with store.transaction() as db:
+        token = external_identity.add(db, "birch", "Birch", PERMISSIONS)
+    agent = {"Authorization": f"Bearer {token}"}
+    mac = {"Authorization": f"Bearer {owner['token']}"}
+    turn = str(uuid4())
+    http = TestClient(app, base_url="https://localhost")
+    with http.websocket_connect("wss://localhost/v1/ws", headers=mac) as ws:
+        ws.receive_json()
+        ws.send_json(
+            {
+                "v": 1,
+                "id": turn,
+                "method": "chat.send",
+                "params": {"agent_id": "birch", "text": "The invented Birch meeting"},
+            }
+        )
+        while True:
+            frame = ws.receive_json()
+            assert frame["event"] != "error", frame
+            if frame["event"] == "chat.session" and frame["id"] == turn:
+                conversation = frame["data"]["session_id"]
+                break
+        route = f"/v1/agents/conversations/{conversation}/turns/{turn}"
+        claim = http.post(
+            route + "/claim", headers={**agent, "Idempotency-Key": str(uuid4())}, json={}
+        )
+        assert claim.status_code == 200
+        result = http.post(
+            route + "/outputs",
+            headers={**agent, "Idempotency-Key": str(uuid4())},
+            json={
+                "grant": claim.json()["grant"],
+                "type": "turn.finished",
+                "status": "failed",
+                "cause": "synthetic_model_deadline",
+            },
+        )
+        assert result.status_code == 200
+
+
 async def write_everything(distillation_client) -> Written:
     """A row in every sealed column, each written by the hub's own code.
 
@@ -756,6 +800,7 @@ async def write_everything(distillation_client) -> Written:
     configs.set_working_folder("default", "/home/example/project")
     Preferences(store).save("whisper", "invented-transcription-key")
     session, ui_action = await asyncio.to_thread(write_chat, app, owner, attachment)
+    await asyncio.to_thread(write_external_chat, app, owner)
     operation = (str(uuid4()), {"method": "chat.send", "session_id": session, "text": "Hello"})
     store.operations.reserve(device, *operation)
     store.operations.finish(device, operation[0], {"id": operation[0], "status": "accepted"})

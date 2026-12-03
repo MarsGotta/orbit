@@ -1,6 +1,7 @@
 """Conversations and their messages: what the hub keeps of every chat."""
 
 import json
+from contextlib import nullcontext
 from uuid import uuid4
 
 from ..genui.validation import MAX_UI_SURFACES
@@ -149,15 +150,17 @@ class ChatRepository:
         attachments: list[str] | tuple[str, ...] = (),
         work: dict | None = None,
         ui_action: dict | None = None,
+        transaction=None,
     ) -> int:
         """Append one message; `attachments`, the ids its turn named, are bound
         to it in the same transaction (`AttachmentRepository.bind`). `work` is
         an answer's summary of its turn (`runtime.work`), encrypted beside it:
-        what a tool used can name the user's things."""
+        what a tool used can name the user's things. An existing transaction
+        can also commit a dispatch or output receipt with this message."""
         encoded = text.encode()
         summary = None if work is None else json.dumps(work, ensure_ascii=False).encode()
         action = None if ui_action is None else canonical(ui_action)
-        with self.store.transaction() as db:
+        with self.store.transaction() if transaction is None else nullcontext(transaction) as db:
             self.store.ensure_capacity(
                 len(encoded) + len(summary or b"") + len(action or b"") + 256
             )
@@ -186,6 +189,16 @@ class ChatRepository:
 
     def _seal_text(self, session_id: str, role: str, body: bytes) -> bytes:
         return self.store.encrypt(body, f"message:{session_id}:{role}")
+
+    def _open_text(self, session_id: str, role: str, body: bytes) -> str:
+        return self.store.decrypt(body, f"message:{session_id}:{role}").decode()
+
+    def answer_text(self, db, session_id: str, message_id: int) -> str:
+        row = db.execute(
+            "SELECT body,role FROM messages WHERE session_id=? AND id=?",
+            (session_id, message_id),
+        ).fetchone()
+        return self._open_text(session_id, row["role"], row["body"])
 
     def emit_ui(self, session_id: str, user_message_id: int, surface: dict, now_ms: int):
         """Keep the surface before publishing. The admitted user row names one answer."""
@@ -343,7 +356,7 @@ class ChatRepository:
         message = {
             "id": row["id"],
             "role": row["role"],
-            "text": self.store.decrypt(body, f"message:{session_id}:{row['role']}").decode(),
+            "text": self._open_text(session_id, row["role"], body),
             "at_ms": row["created_at_ms"],
             "kind": row["kind"],
         }

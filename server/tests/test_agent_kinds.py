@@ -92,7 +92,7 @@ def hub(settings, store):
 
 
 def test_every_kind_is_registered():
-    assert sorted(KINDS) == ["claude-code", "codex", "hermes", "openai"]
+    assert sorted(KINDS) == ["claude-code", "codex", "external", "hermes", "openai"]
 
 
 def test_one_file_configures_every_kind_without_reading_any_file(environment, tmp_path):

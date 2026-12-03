@@ -2726,5 +2726,196 @@
     "source": "python",
     "unit": "bytes",
     "value": 32768
+  },
+  {
+    "copies": [
+      {
+        "file": "server/orbit_hub/external_agents/protocol.py",
+        "name": "BODY_BYTES",
+        "unit": "bytes"
+      },
+      {
+        "file": "contracts/agents-v1.md",
+        "name": "request-wide limit",
+        "unit": "bytes",
+        "pattern": "request-wide limit is \\*\\*(\\d+) bytes"
+      }
+    ],
+    "name": "AGENT_REQUEST_BODY_BYTES",
+    "resource": "agent request JSON",
+    "source": "python",
+    "unit": "bytes",
+    "value": 262144
+  },
+  {
+    "copies": [
+      {
+        "file": "server/orbit_hub/external_agents/protocol.py",
+        "name": "PAGE_BYTES",
+        "unit": "bytes"
+      },
+      {
+        "file": "contracts/agents-v1.md",
+        "name": "mailbox page bytes",
+        "unit": "bytes",
+        "pattern": "at most \\*\\*(\\d+) bytes"
+      }
+    ],
+    "name": "AGENT_EVENT_PAGE_BYTES",
+    "resource": "encoded agent mailbox page",
+    "source": "python",
+    "unit": "bytes",
+    "value": 262144
+  },
+  {
+    "copies": [
+      {
+        "file": "server/orbit_hub/external_agents/protocol.py",
+        "name": "PAGE_EVENTS",
+        "unit": "events"
+      },
+      {
+        "file": "contracts/agents-v1.md",
+        "name": "mailbox page events",
+        "unit": "events",
+        "pattern": "at most \\*\\*(\\d+) events"
+      }
+    ],
+    "name": "AGENT_EVENT_PAGE_EVENTS",
+    "resource": "event count in one agent mailbox page",
+    "source": "python",
+    "unit": "events",
+    "value": 8
+  },
+  {
+    "copies": [
+      {
+        "file": "server/orbit_hub/external_agents/protocol.py",
+        "name": "OPEN_TURNS",
+        "unit": "turns"
+      },
+      {
+        "file": "contracts/agents-v1.md",
+        "name": "installation quota",
+        "unit": "turns",
+        "pattern": "installation has \\*\\*(\\d+)\\*\\* open turns"
+      }
+    ],
+    "name": "AGENT_OPEN_TURNS",
+    "resource": "open turns in one installation",
+    "source": "python",
+    "unit": "turns",
+    "value": 64
+  },
+  {
+    "copies": [
+      {
+        "file": "server/orbit_hub/external_agents/protocol.py",
+        "name": "WAIT_SECONDS",
+        "unit": "seconds"
+      },
+      {
+        "file": "contracts/agents-v1.md",
+        "name": "poll limit",
+        "unit": "seconds",
+        "pattern": "up to \\*\\*(\\d+) seconds"
+      },
+      {
+        "file": "docs/self-hosting.md",
+        "name": "proxy wait",
+        "unit": "seconds",
+        "pattern": "(\\d+)-second mailbox wait"
+      }
+    ],
+    "name": "AGENT_WAIT_SECONDS",
+    "resource": "agent mailbox poll wait",
+    "source": "python",
+    "unit": "seconds",
+    "value": 25
+  },
+  {
+    "copies": [
+      {
+        "file": "server/orbit_hub/external_agents/protocol.py",
+        "name": "TEXT_CHARS",
+        "unit": "characters"
+      },
+      {
+        "file": "contracts/agents-v1.md",
+        "name": "agent output text length",
+        "unit": "characters",
+        "pattern": "each allow \\*\\*(\\d+)\\s+characters"
+      },
+      {
+        "file": "integrations/example-agent/echo.py",
+        "name": "TEXT_CHARS",
+        "unit": "characters"
+      }
+    ],
+    "name": "AGENT_TEXT_CHARS",
+    "resource": "agent progress or final text",
+    "source": "python",
+    "unit": "characters",
+    "value": 32000
+  },
+  {
+    "copies": [
+      {
+        "file": "server/orbit_hub/external_agents/protocol.py",
+        "name": "PROGRESS_WRITES",
+        "unit": "writes"
+      },
+      {
+        "file": "contracts/agents-v1.md",
+        "name": "agent progress update count",
+        "unit": "writes",
+        "pattern": "up to (\\d+) progress updates"
+      }
+    ],
+    "name": "AGENT_PROGRESS_WRITES",
+    "resource": "durable progress receipts per external turn",
+    "source": "python",
+    "unit": "writes",
+    "value": 4096
+  },
+  {
+    "copies": [
+      {
+        "file": "server/orbit_hub/external_agents/protocol.py",
+        "name": "RETENTION_SECONDS",
+        "unit": "seconds"
+      },
+      {
+        "file": "contracts/agents-v1.md",
+        "name": "cursor retention",
+        "pattern": "cursor expires after (\\d+) seconds",
+        "unit": "seconds"
+      }
+    ],
+    "name": "AGENT_RETENTION_SECONDS",
+    "resource": "external agent cursor and closed turn retention",
+    "source": "python",
+    "unit": "seconds",
+    "value": 86400
+  },
+  {
+    "copies": [
+      {
+        "file": "server/orbit_hub/turns.py",
+        "name": "INTERRUPT_DEADLINE_SECONDS",
+        "unit": "seconds"
+      },
+      {
+        "file": "contracts/agents-v1.md",
+        "name": "external turn Stop acknowledgement",
+        "pattern": "(\\d+) seconds closes as uncertain",
+        "unit": "seconds"
+      }
+    ],
+    "name": "AGENT_INTERRUPT_DEADLINE_SECONDS",
+    "resource": "turn stop acknowledgement deadline",
+    "source": "python",
+    "unit": "seconds",
+    "value": 30
   }
 ]

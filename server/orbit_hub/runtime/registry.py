@@ -34,17 +34,16 @@ class Runtimes(dict[str, DeviceRuntime]):
 
     def of(self, device: str) -> DeviceRuntime:
         """The device's runtime, whichever authenticated socket asks first."""
-        return self.setdefault(
-            device,
-            DeviceRuntime(
+        if device not in self:
+            self[device] = DeviceRuntime(
                 device,
                 self.store,
                 self.agents,
                 self.now,
                 store_executor=self.store_executor,
                 input_tracker=self.inputs,
-            ),
-        )
+            )
+        return self[device]
 
     def offer_all(self, frame: dict) -> None:
         """Every connected Mac gets `frame`."""

@@ -65,6 +65,8 @@ database without the lock, also while the hub serves:
   id) and closes it.
 - `pair-code`, `revoke` and `devices` open the store, with its schema step,
   write a pairing code or a revocation or read the devices, and close it.
+- `agents add-external`, `agents rotate` and `agents revoke` manage installation
+  credentials through the same writer.
 - `backup <directory>` copies the database with SQLite's online backup API
   from a query-only connection of its own, without the key. A copy is a single
   file in rollback-journal mode (`journal_mode=DELETE`), 0600.
@@ -88,8 +90,9 @@ serving hub through the database.
   own connection: read-only (`mode=ro` URI), `PRAGMA query_only=ON`, then
   `BEGIN`, so they see one snapshot of the WAL. Other reads use the writer's
   connection under its lock.
-- **References** have no `ON DELETE` action. With `foreign_keys` on, whoever
-  deletes removes the children first (see
+- **References** use the default `ON DELETE` action except for the events and
+  receipts of an external turn. With `foreign_keys` on, deletes remove the
+  other children first (see
   [Deleting a recording](#deleting-a-recording)).
 - **Text** is UTF-8. The hub's clock is Unix time in seconds, kept in `REAL`
   columns. A column whose name ends in `_ms` holds milliseconds: a Unix time,
@@ -1121,6 +1124,132 @@ sealed.
 
 Written by: `assistant/agent_config.py`; deleted with the agent by
 `assistant/roster.py`.
+
+#### `external_installations`
+
+One locally registered installation per external agent. Permissions are a JSON
+array of scope names. Rotation increments the generation, and revocation
+clears `active`. The current `seq` is the high-water mark of the installation's
+event stream.
+
+| column | type | null | key | default | sealed |
+|---|---|---|---|---|---|
+| `agent_id` | `TEXT` | yes | 1 |  |  |
+| `installation_id` | `TEXT` | no |  |  |  |
+| `name` | `TEXT` | no |  |  |  |
+| `permissions` | `TEXT` | no |  |  |  |
+| `generation` | `INTEGER` | no |  |  |  |
+| `active` | `INTEGER` | no |  |  |  |
+| `seq` | `INTEGER` | no |  | `0` |  |
+
+| constraint | columns |
+|---|---|
+| unique | `installation_id` |
+
+Written by: `external_agents/identity.py`, `external_agents/repository.py` and
+`external_agents/mailbox.py`.
+
+#### `external_credentials`
+
+Lowercase SHA-256 hex of the opaque bearer credential's UTF-8 bytes.
+A hash for a retired generation lets the hub identify a revoked credential.
+The credential's plaintext is returned once by the administrator's command.
+
+| column | type | null | key | default | sealed |
+|---|---|---|---|---|---|
+| `digest` | `TEXT` | yes | 1 |  |  |
+| `agent_id` | `TEXT` | no |  |  |  |
+| `generation` | `INTEGER` | no |  |  |  |
+
+| constraint | columns | target |
+|---|---|---|
+| references | `agent_id` | `external_installations(agent_id)` |
+
+Written by: `external_agents/identity.py`.
+
+#### `external_turns`
+
+A durable assignment made in the transaction that appends the user message.
+The claim key and generation identify the sole executing attempt. A separate
+progress sequence and write count bound replacement previews and their
+durable receipts. The final message, when published, is a row of `messages`.
+
+| column | type | null | key | default | sealed |
+|---|---|---|---|---|---|
+| `conversation_id` | `TEXT` | no | 1 |  |  |
+| `turn_id` | `TEXT` | no | 2 |  |  |
+| `agent_id` | `TEXT` | no |  |  |  |
+| `claim_key` | `TEXT` | yes |  |  |  |
+| `claim_generation` | `INTEGER` | yes |  |  |  |
+| `cancelled_ms` | `INTEGER` | yes |  |  |  |
+| `message_id` | `INTEGER` | yes |  |  |  |
+| `progress_seq` | `INTEGER` | no |  | `0` |  |
+| `progress_count` | `INTEGER` | no |  | `0` |  |
+| `closed_ms` | `INTEGER` | yes |  |  |  |
+| `outcome` | `TEXT` | yes |  |  |  |
+| `cause` | `BLOB` | yes |  |  | text `external-cause:{conversation_id}:{turn_id}` |
+
+| constraint | columns | target |
+|---|---|---|
+| references | `conversation_id` | `sessions(id)` |
+| references | `agent_id` | `external_installations(agent_id)` |
+| references | `message_id` | `messages(id)` |
+| index `external_turns_mailbox` | `agent_id, closed_ms` |  |
+| index `external_turns_retention` | `closed_ms` |  |
+
+Written by: `external_agents/repository.py`.
+
+#### `external_events`
+
+The ordered mailbox. Body contains the complete event envelope. Deleting a
+closed turn cascades to its events.
+
+| column | type | null | key | default | sealed |
+|---|---|---|---|---|---|
+| `agent_id` | `TEXT` | no | 1 |  |  |
+| `seq` | `INTEGER` | no | 2 |  |  |
+| `event_id` | `TEXT` | no |  |  |  |
+| `type` | `TEXT` | no |  |  |  |
+| `conversation_id` | `TEXT` | no |  |  |  |
+| `turn_id` | `TEXT` | no |  |  |  |
+| `body` | `BLOB` | no |  |  | json `external-event:{event_id}` |
+
+| constraint | columns | target |
+|---|---|---|
+| references | `agent_id` | `external_installations(agent_id)` |
+| references | `conversation_id, turn_id` | `external_turns(conversation_id, turn_id)` |
+| unique | `event_id` |  |
+
+Written by: `external_agents/mailbox.py`.
+
+#### `external_receipts`
+
+One receipt per output key and turn. The body is JSON with IDs and status
+metadata. The digest is lowercase hex of HMAC-SHA256 with a derived key over
+the compact UTF-8 JSON array `["output", normalized_output_without_grant]`
+with sorted keys. Deleting a closed turn cascades to its receipts.
+
+| column | type | null | key | default | sealed |
+|---|---|---|---|---|---|
+| `conversation_id` | `TEXT` | no | 1 |  |  |
+| `turn_id` | `TEXT` | no | 2 |  |  |
+| `key` | `TEXT` | no | 3 |  |  |
+| `digest` | `TEXT` | no |  |  |  |
+| `body` | `TEXT` | no |  |  |  |
+
+| constraint | columns | target |
+|---|---|---|
+| references | `conversation_id, turn_id` | `external_turns(conversation_id, turn_id)` |
+
+Written by: `external_agents/repository.py`.
+
+The external-agent signing key is HMAC-SHA256 of the UTF-8 label
+`orbit.external-agents.v1` under the storage key. Attempt grants and cursors
+are also derived with this key and different input labels. Closing a turn
+starts its receipt and event retention; the sweeper deletes the assignment
+and its dependent rows after the [agents-v1 retention window](agents-v1.md#read-the-mailbox). The hub's startup recovery preserves
+open external turns and their claims, while recovering interrupted turns of
+other kinds as before.
 
 ### Settings
 
