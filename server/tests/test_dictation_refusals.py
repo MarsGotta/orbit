@@ -1,6 +1,6 @@
 """What the hub answers when the speech-to-text behind Hermes refuses a clip.
 
-Synthetic WAVs only; the provider is a double raising what HermesSpeech
+Synthetic WAVs only; the provider is a double raising what the transcription service
 raises for an HTTP status (`from_provider`).
 """
 

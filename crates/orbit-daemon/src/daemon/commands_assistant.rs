@@ -41,7 +41,11 @@ impl Runtime {
                 answer,
                 question_id,
             } => self.clarify_command(answer, question_id).await?,
-            Command::Speak { message_id, text } => self.speak(message_id, text)?,
+            Command::Speak {
+                message_id,
+                text,
+                agent_id,
+            } => self.speak(message_id, text, agent_id)?,
             Command::SpeakStop => self.stop_speaking().await?,
             Command::MeetingAsk { question, minutes } => {
                 self.meeting_ask_command(question, minutes).await?

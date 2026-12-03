@@ -1303,8 +1303,10 @@ other kinds as before.
 
 #### `ai_settings`
 
-One row, `id` 1: the provider registry, `{"providers", "functions"}`, API keys
-included. Inserted by position.
+One row, `id` 1: the provider registry, including API keys, function choices,
+and the optional `voices` map and `default_voice_id`. Each voice maps its ID
+to a provider ID, model and provider voice name. Older documents read with
+no saved voices or default. Inserted by position.
 
 | column | type | null | key | default | sealed |
 |---|---|---|---|---|---|
@@ -1316,6 +1318,19 @@ included. Inserted by position.
 | check | `id = 1` | |
 
 Written by: `ai/registry.py`.
+
+#### `agent_voice_choices`
+
+An optional profile choice for any agent kind. An agent without a row
+inherits the default Orbit voice in `ai_settings`. The table is created on
+upgrade and existing agent profiles need no backfill.
+
+| column | type | null | key | default | sealed |
+|---|---|---|---|---|---|
+| `agent_id` | `TEXT` | yes | 1 |  |  |
+| `voice_id` | `TEXT` | no |  |  |  |
+
+Written by: `assistant/agent_config.py`.
 
 #### `transcription_preferences`
 
@@ -1419,9 +1434,9 @@ keep the recording for as long as they are kept.
 ## Removing an agent
 
 Removing an agent added from Orbit (`assistant/roster.py`) deletes, in one
-transaction, its rows from 8 tables: `added_agents`, `agent_profiles`,
+transaction, its rows from 9 tables: `added_agents`, `agent_profiles`,
 `agent_accounts`, `agent_access`, `agent_workspaces`, `agent_personalities`,
-`agent_skills` and `agent_primary`. Its conversations stay, with its id. The
+`agent_skills`, `agent_voice_choices` and `agent_primary`. Its conversations stay, with its id. The
 route that removes it also deletes its folder under `agents/` in the data
 directory. As with a recording, the tables are named in a variable: a new
 table with rows of an agent has to join the list.

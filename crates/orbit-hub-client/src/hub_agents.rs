@@ -118,7 +118,9 @@ impl Answer {
         match call {
             AgentCall::AiSettings
             | AgentCall::AiProviderSave { .. }
-            | AgentCall::AiFunctionSave { .. } => Some(Self::AiSettings),
+            | AgentCall::AiFunctionSave { .. }
+            | AgentCall::AiVoiceSave { .. }
+            | AgentCall::AiDefaultVoice { .. } => Some(Self::AiSettings),
             AgentCall::TranscriptionSettings | AgentCall::TranscriptionSave { .. } => {
                 Some(Self::TranscriptionSettings)
             }
@@ -129,7 +131,8 @@ impl Answer {
             | AgentCall::SignInStatus { .. }
             | AgentCall::SignInCode { .. }
             | AgentCall::SignInCancel { .. } => Some(Self::SignIn),
-            AgentCall::WorkingFolder { .. }
+            AgentCall::Voice { .. }
+            | AgentCall::WorkingFolder { .. }
             | AgentCall::Personality { .. }
             | AgentCall::Access { .. }
             | AgentCall::SkillSave { .. }

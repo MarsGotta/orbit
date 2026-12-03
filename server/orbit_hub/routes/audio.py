@@ -4,6 +4,7 @@ from fastapi import Request
 from fastapi.responses import Response
 from pydantic import ValidationError
 
+from ..ai.speech import synthesize
 from ..errors import HubError
 from ..log import current_op, get_logger
 from ..protocol import SpeechRequest
@@ -12,17 +13,9 @@ from ..transcription_failure import dictation_refusal, wav_duration_ms
 logger = get_logger(__name__)
 
 
-def mount(
-    app, store, identity, bounded_body, validate_wav, settings, agents, transcriptions, turn_inputs
-):
-    """Dictation is the hub's: it is the user's input to whichever agent they
-    talk to, not anyone's voice. Settings › AI's `listening` hears it when
-    chosen; otherwise the default agent's own dictation (Hermes), or the hub's
-    `[meeting_transcription]` for an agent without one
-    (`Transcriber.interactive`). Read-aloud is the voice of the agent the
-    request names, or the default agent's when it names none or that agent has
-    no voice of its own. Without any voice, the refusal names the agent and the
-    cause before any audio is made."""
+def mount(app, hub, identity, bounded_body, validate_wav):
+    """Dictation and synthesis are hub services shared by all agents."""
+    store, settings, agents = hub.store, hub.settings, hub.agents
 
     @app.post("/v1/audio/transcribe")
     async def transcribe(request: Request):
@@ -30,7 +23,7 @@ def mount(
         body = await bounded_body(request, settings.max_audio_bytes, "audio")
         validate_wav(body)
         try:
-            text = await transcriptions.transcribe(device, body)
+            text = await hub.transcriptions.transcribe(device, body)
         except HubError as error:
             refusal = dictation_refusal(error, wav_duration_ms(body))
             if refusal is not None:
@@ -55,7 +48,7 @@ def mount(
         if not store.devices.is_active(device):
             raise HubError("revoked", "Device revoked")
         if text:
-            turn_inputs.mark_transcribed(device, text)
+            hub.turn_inputs.mark_transcribed(device, text)
         return {"text": text}
 
     @app.post("/v1/audio/speech")
@@ -73,20 +66,15 @@ def mount(
         except ValidationError as exc:
             raise HubError("invalid_request", "Invalid synthesis text") from exc
         agent = agents.default if payload.agent_id is None else agents.get(payload.agent_id)
+        agent_id = agent.id
         try:
-            audio = await agent.voice().synthesize(payload.text)
+            voice = hub.ai.voice(agent_id, agent.name)
         except HubError as refusal:
-            # An agent without a voice of its own (Claude Code, Codex, a generic
-            # model without `[agents.speech]`) is read in the default agent's:
-            # the person asked to hear its answer. Without that one either, the
-            # refusal names the agent asked for.
-            if refusal.code != "speech_not_configured" or agent is agents.default:
+            if refusal.code != "speech_not_configured" or hub.speech is None:
                 raise
-            try:
-                audio = await agents.default.voice().synthesize(payload.text)
-            except HubError as fallback:
-                unvoiced = fallback.code == "speech_not_configured"
-                raise (refusal if unvoiced else fallback) from None
+            audio = await hub.speech.synthesize(payload.text)
+        else:
+            audio = await synthesize(voice, payload.text)
         if not store.devices.is_active(device):
             raise HubError("revoked", "Device revoked")
         return Response(

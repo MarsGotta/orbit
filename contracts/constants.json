@@ -2917,5 +2917,24 @@
     "source": "python",
     "unit": "seconds",
     "value": 30
+  },
+  {
+    "copies": [
+      {
+        "file": "server/orbit_hub/ai/types.py",
+        "name": "MAX_ORBIT_VOICE_NAME_CHARS",
+        "unit": "characters"
+      },
+      {
+        "file": "packages/orbit-ui/features/settings/OrbitVoices.tsx",
+        "name": "MAX_ORBIT_VOICE_NAME_CHARS",
+        "unit": "characters"
+      }
+    ],
+    "name": "MAX_ORBIT_VOICE_NAME_CHARS",
+    "resource": "configured provider voice name",
+    "source": "python",
+    "unit": "characters",
+    "value": 64
   }
 ]

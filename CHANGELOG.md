@@ -22,6 +22,12 @@ English and Spanish; labels quoted below may use either language.
   Mac actions keep a durable outcome that the assistant can check after a
   lost response.
 
+### Changed
+
+- Orbit manages dictation and read-aloud for every assistant. Settings › AI
+  sets the listening provider and default voice. Each assistant can select and
+  preview an Orbit voice. The hub reports retired voice settings at startup.
+
 ## [0.17.2] - 2026-12-03
 
 ### Added

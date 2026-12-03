@@ -1,13 +1,9 @@
 """Resolve app overrides at request boundaries; operator defaults stay intact."""
 
 from contextlib import asynccontextmanager
-from types import SimpleNamespace
 
 from pydantic import SecretStr
 
-from ..assistant.openai_settings import SpeechSettings
-from ..assistant.openai_speech import OpenAISpeech
-from ..errors import HubError
 from ..meeting_transcription import MeetingTranscriber
 from ..processing import ProcessingClient, ProcessingConfiguration, ProcessingError
 from .discovery import api_root
@@ -23,45 +19,6 @@ def transcriber(provider, configuration, **options):
         credential=provider.get("api_key"),
         **options,
     )
-
-
-class FunctionSpeech:
-    def __init__(self, registry, fallback):
-        self.registry, self.fallback = registry, fallback
-
-    @property
-    def no_dictation(self):
-        return self.fallback is None
-
-    @property
-    def unvoiced(self):
-        return self.fallback is None and not self.overridden
-
-    @property
-    def overridden(self):
-        return self.registry.selected("speech") is not None
-
-    async def transcribe(self, audio):
-        if self.fallback is None:
-            raise HubError(
-                "speech_not_configured", "Listening is not configured for this assistant"
-            )
-        return await self.fallback.transcribe(audio)
-
-    async def synthesize(self, text):
-        provider = self.registry.selected("speech")
-        if provider is None:
-            if self.fallback is None:
-                raise HubError("speech_not_configured", "This assistant has no configured voice")
-            return await self.fallback.synthesize(text)
-        # The voice name is the operator's when configured; otherwise OpenAI's
-        # standard voice. Credentials remain in memory on the hub, never a file.
-        voice = getattr(
-            getattr(getattr(self.fallback, "settings", None), "speech", None), "voice", "alloy"
-        )
-        speech = SpeechSettings(api_root(provider["base_url"]), provider["model"], voice, None)
-        agent = SimpleNamespace(id="speech", name="Speech", settings=SimpleNamespace(speech=speech))
-        return await OpenAISpeech(agent, None, credential=provider.get("api_key")).synthesize(text)
 
 
 class FunctionProcessing:
@@ -142,7 +99,6 @@ def assistant_model(registry, settings):
 
 def wire_agents(hub):
     for agent in hub.agents.by_id.values():
-        agent.speech = FunctionSpeech(hub.ai, agent.speech)
         if agent.kind == "openai" and hasattr(agent.backend, "model_choice"):
             agent.backend.model_choice = lambda settings=agent.settings: assistant_model(
                 hub.ai, settings

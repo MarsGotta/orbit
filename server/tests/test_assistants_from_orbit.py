@@ -261,7 +261,7 @@ def test_an_agent_added_from_orbit_runs_the_hubs_adapter(environment, tmp_path):
     with hub(settings, store, adapter) as http:
         listing = http.get("/v1/agents", headers=auth(paired)).json()
     assert [agent["id"] for agent in listing["agents"]] == ["deimos", "lyra", added]
-    registry = Agents.from_settings(settings, adapter, adapter, None, Roster(store))
+    registry = Agents.from_settings(settings, adapter, None, Roster(store))
     assert registry.by_id[added].settings.command == (sys.executable,)
 
 
@@ -302,7 +302,7 @@ def test_an_adapter_that_cannot_start_is_refused_naming_the_service(environment,
             }
         },
     )
-    registry = Agents.from_settings(settings, None, None, None, Roster(store))
+    registry = Agents.from_settings(settings, None, None, Roster(store))
     with pytest.raises(Exception) as refused:
         registry.add("codex", registry_profile("Phobos"), 1)
     assert refused.value.code == "agent_adapter_missing"
@@ -516,7 +516,7 @@ def test_the_hub_refuses_to_start_when_added_agents_pass_the_ceiling(environment
 
     settings, store, adapter = environment
     settings = with_adapters(settings, tmp_path, "codex")
-    registry = Agents.from_settings(settings, adapter, adapter, None, Roster(store))
+    registry = Agents.from_settings(settings, adapter, None, Roster(store))
     for number in range(MAX_AGENTS - len(TWO_AGENTS)):
         registry.add("codex", Profile(f"Agente {number}", "", "c1"), number)
     # The operator lists one more in orbit.toml: 33 together.
@@ -525,4 +525,4 @@ def test_the_hub_refuses_to_start_when_added_agents_pass_the_ceiling(environment
         agents=(*TWO_AGENTS, {"id": "vega", "name": "Vega", "kind": "hermes", "profile": "vega"}),
     )
     with pytest.raises(ValueError, match=r"3 agents in its configuration and 30 added from Orbit"):
-        Agents.from_settings(more, adapter, adapter, None, Roster(store))
+        Agents.from_settings(more, adapter, None, Roster(store))

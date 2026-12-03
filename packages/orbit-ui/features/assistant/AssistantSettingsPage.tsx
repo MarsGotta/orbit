@@ -201,7 +201,7 @@ export function AssistantSettingsPage({
           {port === undefined ? (
             <p className={styles.removeNote}>{es.agents.unavailable}</p>
           ) : (
-            <AgentCards agent={port} key={agent.id} target={agent} />
+            <AgentCards agent={port} key={agent.id} target={agent} send={send} />
           )}
           <InOrbit agent={agent} snapshot={snapshot} />
           <Group help={copy.historyShared} label={copy.history}>

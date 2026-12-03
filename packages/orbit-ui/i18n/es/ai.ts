@@ -2,6 +2,18 @@ import { formatQuantity } from "../locale";
 export const aiCopy = {
   title: "IA",
   lead: "Tus proveedores y el modelo que hace cada cosa. Las claves se guardan cifradas en el hub.",
+  voices: "Voces de Orbit",
+  defaultVoice: "Voz por defecto",
+  noVoice: "Sin voz",
+  addVoice: "Añadir voz",
+  noSpeechProvider: "Añade un proveedor con un modelo de voz.",
+  speechProvider: "Proveedor y modelo de voz",
+  voiceName: "Nombre de la voz en el proveedor",
+  voice: "Voz",
+  agentVoice: "Voz de este agente",
+  useDefaultVoice: "Usar la voz por defecto",
+  previewVoice: "Oír la voz",
+  voiceSample: "Hola. Así suena mi voz en Orbit.",
   functions: {
     meeting_transcription: "Transcripción de reuniones",
     listening: "Notas de voz y llamadas: escuchar",
@@ -38,6 +50,8 @@ export const aiCopy = {
 };
 
 const aiRefusals: Record<string, string> = {
+  ai_voice_missing: "La voz de Orbit ya no está disponible",
+  ai_voice_invalid: "El identificador de la voz no es válido",
   ai_key_invalid: "El proveedor rechazó la clave",
   ai_key_missing: "Introduce la clave de OpenRouter",
   ai_provider_unreachable: "No se pudo conectar con el proveedor; comprueba su URL",
@@ -70,6 +84,8 @@ export function aiRefusalText(
       return `El catálogo tiene ${formatQuantity(n.count)} modelos; debe tener entre 1 y ${formatQuantity(n.max_count)}.`;
     case "ai_providers_full":
       return `Hay ${formatQuantity(n.count)} proveedores; el máximo es ${formatQuantity(n.max_count)}.`;
+    case "ai_voices_full":
+      return `Hay ${formatQuantity(n.count)} voces de Orbit; el máximo es ${formatQuantity(n.max_count)}.`;
     case "ai_response_too_large":
     case "ai_registry_full":
       return `La configuración o respuesta ocupa ${formatQuantity(n.bytes)} bytes; el máximo es ${formatQuantity(n.max_bytes)}.`;

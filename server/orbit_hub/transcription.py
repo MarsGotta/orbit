@@ -16,7 +16,7 @@ from .transcription_failure import durable_code
 
 PREPARE_TICK_SECONDS = 5.0
 # Protects one interactive request while it waits in the bounded queue and
-# then uses Hermes's 180 s provider call. The extra 60 s is queue allowance,
+# then uses the 180 s interactive provider budget. The extra 60 s is queue allowance,
 # and the daemon's 250 s outer request budget expires after this refusal can
 # be returned. It is not the provider timeout or permission to retry audio.
 INTERACTIVE_TRANSCRIPTION_TIMEOUT_SECONDS = 240
@@ -141,7 +141,7 @@ class TranscriptionWorker:
                     if not self.store.devices.is_active(request.device):
                         raise HubError("revoked", "Device revoked")
                     text = (
-                        await self.meetings.interactive(self.speech, request.body)
+                        await self.meetings.interactive(request.body, self.speech)
                         if hasattr(self.meetings, "interactive")
                         else await self.speech.transcribe(request.body)
                     )

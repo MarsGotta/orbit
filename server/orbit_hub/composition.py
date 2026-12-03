@@ -16,10 +16,12 @@ from .assistant.agent_config import AgentConfigStore
 from .assistant.agents import Agents
 from .assistant.roster import Roster
 from .assistant.sign_in import SignIns
+from .assistant.speech import SpeechBackend
 from .bridge_route import BridgeService
 from .captures import CaptureStore
 from .config import Settings
 from .device_bridge import Bridge as DeviceBridge
+from .log import get_logger
 from .meeting_final_pass import FinalPassWorker
 from .meetings_bridge.service import MeetingsBridgeService
 from .notes import NoteRepository, NotesWorker
@@ -64,6 +66,7 @@ class Hub:
     prepare_signal: asyncio.Event
     meeting_language: str | None = None
     meetings_bridge: MeetingsBridgeService | None = None
+    speech: SpeechBackend | None = None
     notes: NotesWorker | None = None
     final_passes: FinalPassWorker | None = None
     transcriptions: TranscriptionWorker | None = None
@@ -81,7 +84,7 @@ def build(settings: Settings, store: Store, assistant, speech, now, processing_c
     # Each agent's personality, skills and access groups (Settings › Agents).
     configs = AgentConfigStore(store)
     # Each agent's profile, the primary, and the agents added from Orbit.
-    agents = Agents.from_settings(settings, assistant, speech, configs, Roster(store))
+    agents = Agents.from_settings(settings, assistant, configs, Roster(store))
     access = AgentAccess(agents, configs)
     store_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="orbit-store")
     turn_inputs = TurnInputTracker(now)
@@ -118,6 +121,9 @@ def build(settings: Settings, store: Store, assistant, speech, now, processing_c
     hub.plugins = plugins
     hub.ai = Registry(store, settings)
     hub.ai.migrate()
+    hub.speech = speech
+    agents.voiced = lambda ids: _voiced(hub, ids)
+    _report_voices(hub)
     from .ai.consumers import wire_agents
 
     wire_agents(hub)
@@ -125,10 +131,56 @@ def build(settings: Settings, store: Store, assistant, speech, now, processing_c
     return hub
 
 
+def _voiced(hub, ids):
+    document = hub.ai.read()
+    assigned = hub.configs.voices()
+    default = document.get("default_voice_id")
+    voices = document.get("voices", {})
+    return {
+        agent_id
+        for agent_id in ids
+        if assigned.get(agent_id, default) in voices or hub.speech is not None
+    }
+
+
+def _report_voices(hub):
+    document = hub.ai.read()
+    assigned = hub.configs.voices()
+    voices = document.get("voices", {})
+    legacy = {agent["id"] for agent in hub.settings.agents or () if "speech" in agent}
+    legacy_function = "speech" in document["functions"]
+    logger = get_logger(__name__)
+    for agent in hub.agents.by_id.values():
+        voice_id = assigned.get(agent.id, document.get("default_voice_id"))
+        voice = voices.get(voice_id)
+        if agent.id in legacy:
+            cause = "legacy_agent_speech_retired"
+        elif legacy_function:
+            cause = "legacy_ai_speech_retired"
+        elif agent.kind == "hermes":
+            cause = "hermes_voice_retired"
+        elif voice is None:
+            cause = "orbit_voice_not_configured"
+        else:
+            continue
+        logger.warning(
+            "orbit_voice_startup",
+            extra={
+                "event": "orbit_voice_startup",
+                "code": cause,
+                "numbers": {
+                    "agent_id": agent.id,
+                    "voice_id": voice_id,
+                    "voice": voice["voice"] if voice is not None else None,
+                    "provider_id": voice["provider_id"] if voice is not None else None,
+                },
+            },
+        )
+
+
 def _meetings(hub: Hub, processing_client) -> None:
     """The meetings' transcription, final pass and notes, and their bridge."""
     settings, store, now = hub.settings, hub.store, hub.now
-    # Durable meetings use hub-owned STT; Hermes remains interactive-only.
     meeting_transcriber = Transcriber(store, settings.meeting_transcription)
     # What a transcript group stored without a language reads as.
     hub.meeting_language = meeting_transcriber.configuration.language
@@ -166,13 +218,9 @@ def _meetings(hub: Hub, processing_client) -> None:
     hub.final_passes = FinalPassWorker(
         store, meeting_transcriber, settings.diarization, notes_signal, changed, hub.store_executor
     )
-    # Dictation is the hub's: input for any agent, and the route names none
-    # (contracts/hub-v1.md). Without a `listening` choice the default agent's
-    # own dictation hears it, or `[meeting_transcription]` for one without
-    # (`Transcriber.interactive`).
     hub.transcriptions = TranscriptionWorker(
         store,
-        hub.agents.default.speech,
+        hub.speech,
         now,
         meetings=meeting_transcriber,
         prepare_signal=hub.prepare_signal,

@@ -257,6 +257,7 @@ class Roster:
                 "agent_accounts",
                 "agent_access",
                 "agent_workspaces",
+                "agent_voice_choices",
                 "agent_personalities",
                 "agent_skills",
             ):

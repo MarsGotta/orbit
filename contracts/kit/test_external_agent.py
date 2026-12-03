@@ -3,11 +3,23 @@
 import importlib.util
 import json
 import secrets
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from uuid import uuid4
 
 import pytest
-from kit_hub import GENUI_SPEC, TURN_SECONDS, device_client, pair_device, prepare, run, serving
+from kit_hub import (
+    GENUI_SPEC,
+    TURN_SECONDS,
+    _service,
+    device_client,
+    pair_device,
+    prepare,
+    run,
+    serving,
+    tone_wav,
+    transcription_service,
+)
 from websockets.sync.client import connect
 
 pytest_plugins = ("kit_hub",)
@@ -273,3 +285,108 @@ def test_card_waits_for_the_agents_receipt(ui_clients, kind):
         assert resolved.get("remaining", []) == remaining
     output(agent, path, grant, "turn.finished", status="completed")
     receive(mac, "chat.completed", turn)
+
+
+class VoiceProvider(BaseHTTPRequestHandler):
+    MODEL = "kit-voice"
+    VOICE = "cedar-fixture"
+    CLIP = b"ID3synthetic-orbit-clip"
+
+    def do_GET(self):
+        if self.path != "/v1/models":
+            self.send_error(404)
+            return
+        self.answer("application/json", json.dumps({"data": [{"id": self.MODEL}]}).encode())
+
+    def do_POST(self):
+        request = json.loads(self.rfile.read(int(self.headers["content-length"])))
+        expected = {
+            "model": self.MODEL,
+            "voice": self.VOICE,
+            "input": "Echo: " + self.server.text,
+            "response_format": "mp3",
+        }
+        if self.path != "/v1/audio/speech" or request != expected:
+            self.send_error(422)
+            return
+        self.answer("audio/mpeg", self.CLIP)
+
+    def answer(self, mime, body):
+        self.send_response(200)
+        self.send_header("Content-Type", mime)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *_):
+        pass
+
+
+@pytest.mark.parametrize("call", [True, False], ids=["call", "voice-note"])
+def test_mac_0171_audio_with_the_external_echo(tmp_path, call):
+    phrase = "Ada Vale booked the Birch Workshop."
+    with transcription_service(phrase) as stt, _service(VoiceProvider, phrase) as tts:
+        configuration = prepare(tmp_path / "hub", secrets.token_bytes(32), transcription=stt)
+        code = run(configuration, "pair-code").strip()
+        with serving(configuration) as url:
+            paired = pair_device(url, code, "Birch Workshop Mac")
+            echo = echo_consumer(configuration, url, permissions=("events:read", "messages:write"))
+            with device_client(url, paired["token"]) as http:
+                provision_voice(http, tts)
+                echo_voice_turn(http, url, echo, phrase, call)
+
+
+def provision_voice(http, provider_url):
+    result = http.put(
+        "/v1/settings/ai/providers/cedar",
+        json={
+            "name": "Cedar Fixture",
+            "kind": "api",
+            "base_url": provider_url,
+            "models": [{"id": VoiceProvider.MODEL, "capabilities": ["speech"]}],
+        },
+    )
+    assert result.status_code == 200, result.text
+    result = http.put(
+        "/v1/settings/ai/voices/cedar",
+        json={
+            "provider_id": "cedar",
+            "model": VoiceProvider.MODEL,
+            "voice": VoiceProvider.VOICE,
+        },
+    )
+    assert result.status_code == 200, result.text
+    result = http.put("/v1/settings/ai/default-voice", json={"voice_id": "cedar"})
+    assert result.status_code == 200, result.text
+
+
+def echo_voice_turn(http, url, echo, phrase, call):
+    heard = http.post("/v1/audio/transcribe", content=tone_wav())
+    assert heard.status_code == 200, heard.text
+    assert heard.json() == {"text": phrase}
+    options = {"call_active": True} if call else {"voice": {"duration_ms": 1500}}
+    with connect(
+        url.replace("http", "ws", 1) + "/v1/ws",
+        additional_headers={"Authorization": http.headers["authorization"]},
+        open_timeout=TURN_SECONDS,
+    ) as mac:
+        ready = json.loads(mac.recv(timeout=TURN_SECONDS))
+        [agent] = [entry for entry in ready["data"]["agents"] if entry["id"] == "birch"]
+        assert "voice" in agent["capabilities"]
+        turn = send(mac, "chat.send", agent_id="birch", text=phrase, **options)
+        session = receive(mac, "chat.session", turn)["session_id"]
+        [event] = echo.request("/events?wait=0")["events"]
+        assert (event["conversation_id"], event["turn_id"]) == (session, turn)
+        assert event["data"]["text"] == phrase
+        context = "ongoing voice call" if call else "transcribed voice note"
+        assert event["data"]["context"].startswith(f"[Orbit · Birch Workshop Mac · {context}]")
+        assert echo.step() == 1
+        completed = receive(mac, "chat.completed", turn)
+        assert completed["persisted"]
+        assert completed["text"] == "Echo: " + phrase
+    audio = http.post("/v1/audio/speech", json={"agent_id": "birch", "text": completed["text"]})
+    assert audio.status_code == 200, audio.text
+    assert audio.headers["Content-Type"] == "audio/mpeg"
+    assert audio.headers["X-Orbit-Speech-Kind"] == "clip"
+    assert audio.headers["X-Orbit-Speech-Provider"] == VoiceProvider.MODEL
+    assert audio.content == VoiceProvider.CLIP

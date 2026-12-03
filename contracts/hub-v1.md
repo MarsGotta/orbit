@@ -221,8 +221,8 @@ disturbing the engine or its activity. Messages are read later through
 the transcript detail. Retired `activity`/`activity_revert` are unknown commands.
 
 `speak` («Escuchar» on an answer) fetches `text` through `POST /v1/audio/speech`,
-in the voice of the open conversation's agent (the default agent's when it
-has none of its own), and plays it on the Mac; a new
+in the voice of the open conversation's agent (the default Orbit voice when the agent
+has no selection), and plays it on the Mac; a new
 one replaces the one being read. The assistant topic names the answer as
 `speaking` until the helper reports that playback played or cancelled, or
 `speak_stop` stops it. It is refused with its cause while privacy is stopped,
@@ -585,33 +585,34 @@ document to its real handler, so a change of type on either side fails a test
 instead of shipping a capability that refuses every call, as `calendar_read`
 did throughout 0.3.11.
 
-`POST /v1/audio/transcribe` accepts bounded WAV binary, returns `{text}`.
-An empty `text` is no speech, not a failure: the Mac drops the clip without a
-note. A clip under 3 s (`NO_SPEECH_REFUSAL_MAX_MS`) that the speech-to-text
-behind Hermes refuses (HTTP 400) is answered that way too. A longer clip it
-refuses yields `502 transcription_provider_refused` with `provider_status` and
-`duration_ms`, which the Mac does not offer to retry; any other provider
-status keeps `transcription_http_error` with `provider_status`.
-`POST /v1/audio/speech` accepts `{text, agent_id?}` and returns the complete clip
-(at most 4 MiB), retaining `Content-Type` and declaring
-`X-Orbit-Speech-Kind: clip`/`X-Orbit-Speech-Provider`. Failures yield
-`speech_unavailable`; oversize yields `speech_too_large` with `bytes` and
-`max_bytes` (the 4 MiB clip, or Hermes's 6 MiB answer around it). The server profile
-selects voice, format and provider; credentials stay server-side. Read-aloud
-uses the voice of the agent `agent_id` names (one of `ready.agents`): the Mac
-sends the open conversation's agent, for «Escuchar» and for spoken replies,
-to a hub that listed its agents. Without the field (a 0.9.0 Mac) it is the
-default agent's voice. An unknown id yields `404 agent_not_found` with
-`agent_id` and `agent_ids`. Dictation (`/v1/audio/transcribe`) is the hub's:
-it is the user's input to whichever agent they talk to, not an agent's voice.
-The `listening` model chosen in Settings › AI hears it; without a choice, the
-default agent's own dictation (a `hermes` agent's profile), or the hub's
-`[meeting_transcription]` for a default agent without one (`claude-code`,
-`codex`, `openai`). It is never refused for want of a voice. An agent
-without a voice of its own (`voice` absent from its `capabilities` in `ready`)
-is read aloud in the default agent's voice. When neither has one, read-aloud
-yields `503 speech_not_configured` naming the agent asked for (`agent_id` among
-the refusal's numbers).
+`POST /v1/audio/transcribe` accepts bounded WAV binary and returns `{text}`.
+The `listening` model in Settings › AI hears it. With no choice, the hub uses
+`[meeting_transcription]`. An empty `text` means the Mac drops the clip. A
+provider HTTP 400 for audio under 3 s (`NO_SPEECH_REFUSAL_MAX_MS`) is treated
+that way too. A longer clip refused with HTTP 400 yields
+`502 transcription_provider_refused` with `provider_status` and `duration_ms`.
+Other HTTP statuses keep `transcription_http_error` and `provider_status`.
+
+`POST /v1/audio/speech` accepts `{text, agent_id?}` and returns a complete
+clip of at most 4 MiB, with `Content-Type`, `X-Orbit-Speech-Kind: clip` and
+`X-Orbit-Speech-Provider`. The hub reads in the Orbit voice chosen for
+`agent_id`, or the default Orbit voice if that agent has no choice. A Mac
+that omits the field selects the configured default agent's identity.
+An unknown ID yields `404 agent_not_found` with `agent_id` and `agent_ids`.
+Without a selected or default voice, `503 speech_not_configured` names the
+agent. Provider failures keep their cause, including its HTTP status when
+available. An oversized clip yields `speech_too_large` with `bytes` and
+`max_bytes`. Credentials stay on the hub.
+
+The paired Mac reads `voices` and `default_voice_id` from AI settings.
+`PUT /v1/settings/ai/voices/{voice_id}` saves `{provider_id, model, voice}`
+for a provider model with the `speech` capability.
+`PUT /v1/settings/ai/default-voice` saves `{voice_id}` (or null for no
+default). Both return updated AI settings.
+`PUT /v1/agents/{agent_id}/voice` saves `{voice_id}` (or null to inherit)
+and returns `204`. The agent's config includes the selection and available
+voices. `ready` and `agents.changed` include `voice` when the agent has an
+effective Orbit voice.
 
 ### Device groups
 

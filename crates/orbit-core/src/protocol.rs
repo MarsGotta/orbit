@@ -1,7 +1,5 @@
-use crate::{
-    reads::ReadRequest,
-    topics::{TopicFrame, TopicId},
-};
+use crate::reads::ReadRequest;
+use crate::topics::{TopicFrame, TopicId};
 use serde::{Deserialize, Serialize};
 
 pub use crate::features::FeatureId;
@@ -298,6 +296,10 @@ pub enum Command {
     Speak {
         message_id: String,
         text: String,
+        /// Agent selected in Settings for a preview. An answer uses its turn.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "ts", ts(optional))]
+        agent_id: Option<String>,
     },
     /// «Parar»: the answer being read aloud stops. Nothing being read is
     /// not an error.

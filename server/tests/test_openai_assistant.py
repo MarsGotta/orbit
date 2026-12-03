@@ -13,7 +13,6 @@ import base64
 import json
 import logging
 import os
-from dataclasses import replace
 from uuid import uuid4
 
 import pytest
@@ -60,9 +59,7 @@ from orbit_hub.assistant.openai import (
     KIND,
     OrbitTools,
     build_backend,
-    build_speech,
 )
-from orbit_hub.meeting_transcription import MeetingTranscriber
 from orbit_hub.protocol import HubError
 
 # The secret the provider must receive and nothing else may ever show.
@@ -829,53 +826,54 @@ async def test_a_refusal_after_the_model_answered_is_not_blamed_on_the_image(
 # ---------------------------------------------------------------- voice
 
 
-async def test_dictation_uses_the_hub_meeting_transcriber(environment, mcp_toml):
-    settings, _, _ = environment
+async def test_dictation_uses_the_hub_meeting_transcriber(environment):
+    from orbit_hub.transcription_preferences import Transcriber
+
+    _, store, _ = environment
     stt = SyntheticStt("Apunta la excursión")
     with serve(stt.app) as stt_url:
-        hub_settings = replace(settings, meeting_transcription=stt.configuration(stt_url))
-        speech = build_speech(hub_settings, configured(entry("https://ia.example", mcp_toml)))
-        text = await speech.transcribe(wav_bytes(b"\x10\x00" * 1600))
+        transcriber = Transcriber(store, stt.configuration(stt_url))
+        text = await transcriber.interactive(wav_bytes(b"\x10\x00" * 1600))
     assert text == "Apunta la excursión"
-    assert isinstance(speech.transcriber, MeetingTranscriber) and len(stt.audio) == 1
+    assert len(stt.audio) == 1
 
 
-async def test_without_a_speech_service_there_is_no_voice_and_reading_aloud_says_why(
-    environment, mcp_toml
-):
-    settings, _, _ = environment
-    agent = configured(entry("https://ia.example", mcp_toml))
-    assert build_backend(settings, agent).capabilities.voice is False
+async def test_without_a_speech_service_there_is_no_voice_and_reading_aloud_says_why(environment):
+    from orbit_hub.ai.registry import Registry
+
+    settings, store, _ = environment
     with pytest.raises(HubError) as refused:
-        await build_speech(settings, agent).synthesize("Hola")
+        Registry(store, settings).voice("lyra", "Lyra")
     assert refused.value.code == "speech_not_configured"
-    assert "Lyra" in refused.value.message and "[agents.speech]" in refused.value.message
+    assert "Lyra" in refused.value.message and "no default voice" in refused.value.message
+    assert refused.value.numbers == {"agent_id": "lyra"}
 
 
-async def test_an_unreachable_speech_service_is_named(environment, mcp_toml):
-    settings, _, _ = environment
+async def test_an_unreachable_speech_service_is_named():
+    from orbit_hub.ai.speech import synthesize
+
     nowhere = f"http://127.0.0.1:{closed_port()}/v1"
-    speech_entry = {"base_url": nowhere, "model": "voz-sintetica", "voice": "alloy"}
-    agent = configured(entry("https://ia.example", mcp_toml, speech=speech_entry))
+    voice = {"base_url": nowhere, "model": "voz-sintetica", "voice": "fixture", "api_key": None}
     with pytest.raises(HubError) as refused:
-        await build_speech(settings, agent).synthesize("Hola")
+        await synthesize(voice, "Hola")
     assert refused.value.code == "speech_unreachable"
     assert nowhere in refused.value.message
 
 
-async def test_a_speech_service_reads_aloud(environment, mcp_toml):
-    settings, _, _ = environment
+async def test_a_speech_service_reads_aloud():
+    from orbit_hub.ai.speech import synthesize
+
     provider = FakeProvider(Text(("",)), speech=b"ID3 clip sintetico")
     with serve(provider.app) as provider_url:
-        speech_entry = {
-            "base_url": provider_url + "/v1",
-            "model": "voz-sintetica",
-            "voice": "alloy",
-            "api_key_file": str(api_key_file(settings.data_dir)),
-        }
-        agent = configured(entry("https://ia.example", mcp_toml, speech=speech_entry))
-        assert build_backend(settings, agent).capabilities.voice is True
-        clip = await build_speech(settings, agent).synthesize("Hola, Lyra al habla")
+        clip = await synthesize(
+            {
+                "base_url": provider_url,
+                "model": "voz-sintetica",
+                "voice": "fixture",
+                "api_key": API_KEY,
+            },
+            "Hola, Lyra al habla",
+        )
     assert (clip.mime_type, clip.provider, clip.body) == (
         "audio/mpeg",
         "voz-sintetica",
@@ -884,7 +882,7 @@ async def test_a_speech_service_reads_aloud(environment, mcp_toml):
     assert provider.speech_requests == [
         {
             "model": "voz-sintetica",
-            "voice": "alloy",
+            "voice": "fixture",
             "input": "Hola, Lyra al habla",
             "response_format": "mp3",
         }
@@ -909,8 +907,8 @@ async def test_a_speech_service_reads_aloud(environment, mcp_toml):
         ({"images": "sí"}, "images: must be true or false"),
         ({"orbit_mcp_config": "mcp.toml"}, "orbit_mcp_config: must be an absolute path"),
         (
-            {"speech": {"base_url": "https://voz.example/v1", "model": "tts"}},
-            "speech: missing keys (1): voice",
+            {"api_key_file": "relative.key"},
+            "api_key_file: must be an absolute path",
         ),
         ({"provider": "anthropic"}, "missing keys (1): api_key_file"),
     ],
@@ -937,15 +935,8 @@ def test_an_invalid_entry_is_refused_naming_the_key_and_why(mcp_toml, change, re
             'agent "lyra".orbit_mcp_config: /no/existe/mcp.toml does not exist',
         ),
         (
-            {
-                "speech": {
-                    "base_url": "https://voz.example/v1",
-                    "model": "tts",
-                    "voice": "alloy",
-                    "api_key_file": "/no/existe.key",
-                }
-            },
-            'agent "lyra".speech.api_key_file: /no/existe.key does not exist',
+            {"api_key_file": "/no/existe.key"},
+            'agent "lyra".api_key_file: /no/existe.key does not exist',
         ),
     ],
 )

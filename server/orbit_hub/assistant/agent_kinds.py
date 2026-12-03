@@ -7,11 +7,11 @@ agent unless `default_agent` names another. Without `[[agents]]` the hub is
 one implicit agent, `default`, made of `assistant_name` and `profile` as
 before agents existed, so a 0.9.0 `orbit.toml` loads as it did.
 
-Adding a kind is one entry in `KINDS`, an `AgentKind` with four functions:
+Adding a kind is one entry in `KINDS`, an `AgentKind` with three functions:
 
     KINDS = {
-        "hermes": AgentKind(hermes.parse_agent, hermes.agent_backend, hermes.agent_speech, …),
-        "openai": AgentKind(openai_settings.parse_settings, _openai_backend, _openai_speech, …),
+        "hermes": AgentKind(hermes.parse_agent, hermes.agent_backend, …),
+        "openai": AgentKind(openai_settings.parse_settings, _openai_backend, …),
     }
 
 - `parse(keys: dict[str, Any]) -> S` receives the entry's own keys (all but
@@ -29,9 +29,6 @@ Adding a kind is one entry in `KINDS`, an `AgentKind` with four functions:
   `instructions()` reads the personality and enabled skills the hub keeps for
   the agent (`agent_config.AgentInstructions`) when the kind takes them from
   the hub; a kind that keeps its own (Hermes) ignores it.
-- `speech(settings: Settings, agent: AgentConfiguration) -> SpeechBackend | None`
-  is the agent's dictation and read-aloud, or None for a kind without a voice;
-  its backend's `capabilities.voice` then says False.
 - `admin(settings: Settings, agent, configs: AgentConfigStore) -> AgentAdmin`
   is where the agent's personality and skills are read and changed from
   Orbit (`agent_config.AgentAdmin`): the hub's database, or the kind's own
@@ -57,7 +54,6 @@ from .agent_config import AgentAdmin, AgentConfigStore, AgentInstructions, Store
 from .backend import AssistantBackend
 from .hermes_panel import HermesPanelAdmin
 from .roster import MAX_AGENTS
-from .speech import SpeechBackend
 
 if TYPE_CHECKING:
     from ..config import Settings
@@ -70,12 +66,7 @@ InstructionSource = Callable[[], AgentInstructions]
 class AgentKind:
     parse: Callable[[dict[str, Any]], Any]
     backend: Callable[[Settings, AgentConfiguration, InstructionSource], AssistantBackend]
-    speech: Callable[[Settings, AgentConfiguration], SpeechBackend | None]
     admin: Callable[[Settings, Any, AgentConfigStore], AgentAdmin]
-
-
-def _no_speech(settings: Settings, agent: AgentConfiguration) -> None:
-    return None
 
 
 # The generic backend imports pydantic-ai and both providers' SDKs, over a
@@ -87,12 +78,6 @@ def _openai_backend(
     from . import openai
 
     return openai.build_backend(settings, agent, instructions)
-
-
-def _openai_speech(settings: Settings, agent: AgentConfiguration) -> SpeechBackend:
-    from . import openai
-
-    return openai.build_speech(settings, agent)
 
 
 # Vendor SDK imports belong only to a hub that actually builds these agents.
@@ -111,23 +96,16 @@ def _hermes_admin(settings: Settings, agent: Any, configs: AgentConfigStore) -> 
 
 
 KINDS: dict[str, AgentKind] = {
-    "external": AgentKind(external.parse_external, external.backend, _no_speech, stored_admin),
+    "external": AgentKind(external.parse_external, external.backend, stored_admin),
     # Hermes keeps its own SOUL.md and skills: its panel is where Orbit edits them.
-    "hermes": AgentKind(
-        hermes.parse_agent, hermes.agent_backend, hermes.agent_speech, _hermes_admin
-    ),
-    "openai": AgentKind(
-        openai_settings.parse_settings, _openai_backend, _openai_speech, stored_admin
-    ),
+    "hermes": AgentKind(hermes.parse_agent, hermes.agent_backend, _hermes_admin),
+    "openai": AgentKind(openai_settings.parse_settings, _openai_backend, stored_admin),
     "claude-code": AgentKind(
         partial(tool_settings.parse_tool, "claude-code"),
         _official_backend,
-        _no_speech,
         stored_admin,
     ),
-    "codex": AgentKind(
-        partial(tool_settings.parse_tool, "codex"), _official_backend, _no_speech, stored_admin
-    ),
+    "codex": AgentKind(partial(tool_settings.parse_tool, "codex"), _official_backend, stored_admin),
 }
 
 # The id of the one agent a configuration without `[[agents]]` has. Sessions
@@ -252,6 +230,9 @@ def _entries(entries: Sequence[dict[str, Any]]) -> tuple[AgentConfiguration, ...
             raise ValueError(
                 f"{where}: unknown kind {_shown(kind)}; known kinds: {', '.join(sorted(KINDS))}"
             )
+        if kind == "openai":
+            # Accept older TOML without building a synthesis client or reading its key.
+            keys.pop("speech", None)
         try:
             settings = KINDS[kind].parse(keys)
         except ValueError as exc:

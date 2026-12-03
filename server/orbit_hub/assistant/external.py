@@ -15,7 +15,7 @@ def backend(_settings, _agent, _instructions):
 
 
 class ExternalBackend:
-    capabilities = Capabilities(images=False, resume=True, history=True, voice=False)
+    capabilities = Capabilities(images=False, resume=True, history=True)
 
     def connection(self, device, device_name, on_event):
         return ExternalConnection()

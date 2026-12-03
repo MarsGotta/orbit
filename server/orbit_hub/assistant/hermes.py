@@ -1,10 +1,9 @@
-"""Hermes as the hub's assistant and voice. Device credentials never reach Hermes.
+"""Hermes as the hub's assistant. Device credentials never reach Hermes.
 
 The chat goes over Hermes's gateway WebSocket (`/api/ws`, JSON-RPC); this
 module calls its methods (`hermes_refusals` names their refusals),
 `hermes_events` turns its events into the typed interface of `backend`, and
-`hermes_requests` shows or refuses the questions it asks as requests. Dictation and read-aloud go
-over the same Hermes's HTTP audio endpoints (`hermes_speech`).
+`hermes_requests` shows or refuses the questions it asks as requests.
 Each agent of kind `hermes` is one Hermes profile on the hub's one Hermes
 (`hermes_url`, `hermes_credential_file`).
 """
@@ -42,7 +41,6 @@ from .hermes_credential import credential
 from .hermes_events import HermesEvents
 from .hermes_refusals import HERMES_IMAGE_REFUSALS, METHOD_NOT_FOUND, rpc_failure
 from .hermes_requests import HermesRequests, remaining_question_ids
-from .hermes_speech import HermesSpeech
 
 if TYPE_CHECKING:
     from ..config import Settings
@@ -102,11 +100,6 @@ def agent_backend(
     """The profile answers with its own SOUL.md and skills: the hub's
     `instructions` are not Hermes's (they are edited through its panel)."""
     return HermesBackend(settings, agent.settings.profile)
-
-
-def agent_speech(settings: Settings, agent: AgentConfiguration) -> HermesSpeech:
-    """Dictation and read-aloud by the agent's own profile."""
-    return HermesSpeech(settings, agent.settings.profile)
 
 
 class HermesConnection:
@@ -427,7 +420,7 @@ class HermesBackend:
     """The assistant is the Hermes profile `profile`."""
 
     # Images go through `image.attach_bytes` before the prompt.
-    capabilities = Capabilities(images=True, resume=True, history=True, voice=True)
+    capabilities = Capabilities(images=True, resume=True, history=True)
 
     def __init__(self, settings: Settings, profile: str):
         self.settings, self.profile = settings, profile

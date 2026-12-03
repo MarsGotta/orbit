@@ -11,8 +11,6 @@ session, so a resumed session continues from what the Mac reads. The agent's
 personality and enabled skills, which the hub keeps (`agent_config`), are
 told to the model at every turn; orbit-mcp's `orbit_skill` hands it a
 skill's instructions when it asks.
-Dictation goes through the hub's meeting transcriber; read-aloud only through
-an OpenAI-compatible `/audio/speech` when `[agents.speech]` names one.
 
 The API key is read from a 0600 file and never logged, nor is any message.
 """
@@ -57,7 +55,6 @@ from pydantic_ai.providers.openai import OpenAIProvider
 from pydantic_ai.usage import UsageLimits
 
 from ..log import clear_op, report
-from ..meeting_transcription import MeetingTranscriber
 from ..protocol import HubError
 from .agent_config import instructions_text, no_instructions
 from .backend import (
@@ -77,7 +74,6 @@ from .backend import (
     TurnFailed,
 )
 from .openai_settings import OpenAIAgentSettings, read_api_key
-from .openai_speech import OpenAISpeech
 from .openai_steps import TurnSteps
 from .openai_tools import OrbitTools, ToolTransportFailed
 
@@ -540,12 +536,11 @@ class OpenAIBackend:
         self.model_choice = lambda: None
         # Images: the turn's own and the tools' screenshots, when
         # `settings.images` says the model reads them. History: the hub's own
-        # (see the module). Voice: read-aloud configured.
+        # (see the module).
         self.capabilities = Capabilities(
             images=self.settings.images,
             resume=True,
             history=False,
-            voice=self.settings.speech is not None,
         )
         self.agent_loop = Agent(
             model, instructions=INSTRUCTIONS.format(name=agent.name), output_type=str
@@ -563,8 +558,6 @@ def _check_files(agent: "AgentConfiguration") -> str | None:
         raise ValueError(
             f"{label}.orbit_mcp_config: {settings.orbit_mcp_config} does not exist or is not a file"
         )
-    if settings.speech is not None and settings.speech.api_key_file is not None:
-        read_api_key(f"{label}.speech", "api_key_file", settings.speech.api_key_file)
     if settings.api_key_file is None:
         return None
     return read_api_key(label, "api_key_file", settings.api_key_file)
@@ -595,10 +588,3 @@ def build_backend(
 
 
 # ---------------------------------------------------------------- voice
-
-
-def build_speech(hub: "Settings", agent: "AgentConfiguration") -> OpenAISpeech:
-    """The agent's speech (`agents.KINDS`): dictation always (the meeting
-    transcriber is mandatory); read-aloud only with `[agents.speech]`, which
-    `capabilities.voice` reports."""
-    return OpenAISpeech(agent, MeetingTranscriber(hub.meeting_transcription))

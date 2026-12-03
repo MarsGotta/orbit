@@ -1,6 +1,6 @@
 # Continuous voice: policy and boundaries
 
-See the [overview](README.md#voice-note-and-call) for the hub/Hermes flow.
+See the [overview](README.md#voice-note-and-call) for the hub and agent flow.
 
 ## Authorization and processing
 
@@ -35,11 +35,12 @@ authorization or proof of echo cancellation. `VoicePolicy::default` sets:
 - Integer RMS 500/32768, still uncalibrated on real microphones.
 - Silence questions use these observations, separately from segmentation.
 
-Hermes transcribes turns through `POST /v1/audio/transcribe`. Their encrypted
-audio stays local (`upload_allowed:false`). Text travels as `chat.send` with
-`call_active:true`; `POST /v1/audio/speech` and native playback speak the reply,
-in the voice of the call's agent (`agent_id`), or the default agent's when that
-agent has no voice of its own. Transcription stays the default agent's.
+Orbit transcribes turns through `POST /v1/audio/transcribe` using the
+listening provider in Settings › AI, or the hub's meeting transcriber.
+Encrypted audio stays local (`upload_allowed:false`). Text travels as
+`chat.send` with `call_active:true`. The hub synthesizes the reply for
+`agent_id` in the agent's selected Orbit voice or in the default Orbit
+voice, and the Mac plays the clip natively.
 
 ## Automatic stops
 
@@ -92,7 +93,7 @@ its own PCM and any joined prefix to `carried`; discarding it used to leave
 When the user's own previous turn is still transcribing,
 `prepare_call_frame`/`joinable_turn` decide what happens to it:
 
-- If it is still transcribing and has not reached Hermes, cancel its old STT
+- If it is still transcribing and has not reached the agent, cancel its old STT
   with `CallTurnJoined` and prepend its audio to the new turn
   (`prepend_joined_call_turn`). Frames already counted are not counted twice.
   Its own note leaves the conversation: the new turn carries its audio.

@@ -40,6 +40,8 @@ CREATE TABLE IF NOT EXISTS agent_skills (
     PRIMARY KEY(agent_id,name));
 CREATE TABLE IF NOT EXISTS agent_workspaces (
     agent_id TEXT PRIMARY KEY, body BLOB NOT NULL);
+CREATE TABLE IF NOT EXISTS agent_voice_choices (
+    agent_id TEXT PRIMARY KEY, voice_id TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS agent_access (
     agent_id TEXT PRIMARY KEY, groups TEXT NOT NULL);
 """
@@ -133,6 +135,28 @@ class AgentConfigStore:
 
     def __init__(self, store: Store):
         self.store = store
+
+    def voices(self) -> dict[str, str]:
+        with self.store.read_snapshot() as db:
+            return dict(db.execute("SELECT agent_id,voice_id FROM agent_voice_choices").fetchall())
+
+    def voice(self, agent_id: str) -> str | None:
+        with self.store.read_snapshot() as db:
+            row = db.execute(
+                "SELECT voice_id FROM agent_voice_choices WHERE agent_id=?", (agent_id,)
+            ).fetchone()
+        return row[0] if row is not None else None
+
+    def choose_voice(self, agent_id: str, voice_id: str | None) -> None:
+        with self.store.transaction() as db:
+            if voice_id is None:
+                db.execute("DELETE FROM agent_voice_choices WHERE agent_id=?", (agent_id,))
+            else:
+                db.execute(
+                    "INSERT INTO agent_voice_choices(agent_id,voice_id) VALUES(?,?)"
+                    " ON CONFLICT(agent_id) DO UPDATE SET voice_id=excluded.voice_id",
+                    (agent_id, voice_id),
+                )
 
     def working_folder(self, agent_id: str) -> str | None:
         with self.store.read_snapshot() as db:

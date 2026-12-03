@@ -51,7 +51,7 @@ def build_backend(hub, agent, instructions=no_instructions):
 
 
 class OfficialBackend:
-    capabilities = Capabilities(images=True, resume=True, history=True, voice=False)
+    capabilities = Capabilities(images=True, resume=True, history=True)
 
     def __init__(self, hub, agent, instructions):
         self.hub, self.agent = hub, agent

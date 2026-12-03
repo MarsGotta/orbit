@@ -6,10 +6,7 @@ its cause and carries its numbers). Codes and existing keys are unchanged;
 only fields are added and the body's resource is named truly.
 """
 
-import base64
 import hashlib
-import os
-from dataclasses import replace
 from uuid import uuid4
 
 import httpx
@@ -17,8 +14,9 @@ import pytest
 from conftest import device
 from support_app import client
 from support_transcription import wav_fixture
+from test_speech import VOICE, install_http
 
-from orbit_hub.assistant.hermes_speech import MAX_SPEECH_RESPONSE_BYTES, HermesSpeech
+from orbit_hub.ai.speech import synthesize
 from orbit_hub.assistant.speech import MAX_SPEECH_CLIP_BYTES
 from orbit_hub.captures import MAX_CAPTURE_BYTES
 from orbit_hub.protocol import HubError
@@ -154,66 +152,20 @@ def test_an_http_body_over_its_ceiling_names_what_it_was(
     assert refusal["bytes"] > maximum
 
 
-def _credential(tmp_path):
-    path = tmp_path / "synthetic-speech-credential"
-    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    try:
-        os.write(descriptor, b"synthetic-token-only")
-    finally:
-        os.close(descriptor)
-    return path
+@pytest.mark.parametrize("excess", [1, 3, 2 * 1024 * 1024])
+async def test_a_voice_clip_over_its_ceiling_says_its_size(monkeypatch, excess):
+    maximum = MAX_SPEECH_CLIP_BYTES
 
+    def reply(_request):
+        return httpx.Response(
+            200, content=b"x" * (maximum + excess), headers={"content-type": "audio/mp4"}
+        )
 
-def _clip_reply(encoded: str):
-    return {
-        "ok": True,
-        "data_url": "data:audio/mp4;base64," + encoded,
-        "mime_type": "audio/mp4",
-        "provider": "synthetic-large",
-    }
-
-
-@pytest.mark.parametrize(
-    ("reply", "maximum"),
-    [
-        # Decoded: 4 MiB + 1 encodes to exactly the largest base64 admitted.
-        (
-            lambda: httpx.Response(
-                200,
-                json=_clip_reply(base64.b64encode(b"x" * (MAX_SPEECH_CLIP_BYTES + 1)).decode()),
-            ),
-            MAX_SPEECH_CLIP_BYTES,
-        ),
-        # Encoded: longer base64 than any 4 MiB clip, refused before decoding.
-        (
-            lambda: httpx.Response(
-                200,
-                json=_clip_reply(base64.b64encode(b"x" * (MAX_SPEECH_CLIP_BYTES + 3)).decode()),
-            ),
-            MAX_SPEECH_CLIP_BYTES,
-        ),
-        # Hermes's whole answer, cut while it streams.
-        (
-            lambda: httpx.Response(200, content=b"x" * (MAX_SPEECH_RESPONSE_BYTES + 1)),
-            MAX_SPEECH_RESPONSE_BYTES,
-        ),
-    ],
-)
-async def test_a_voice_clip_over_its_ceiling_says_its_size(
-    environment, tmp_path, monkeypatch, reply, maximum
-):
-    settings, _, _ = environment
-    original = httpx.AsyncClient
-    monkeypatch.setattr(
-        "orbit_hub.assistant.hermes_speech.httpx.AsyncClient",
-        lambda **kwargs: original(transport=httpx.MockTransport(lambda _r: reply()), **kwargs),
-    )
-    configured = replace(settings, hermes_credential_file=_credential(tmp_path))
+    install_http(monkeypatch, reply)
     with pytest.raises(HubError) as refused:
-        await HermesSpeech(configured, configured.profile).synthesize("frase sintética")
+        await synthesize(VOICE, "frase sintética")
     assert refused.value.code == "speech_too_large"
-    assert refused.value.numbers["max_bytes"] == maximum
-    assert refused.value.numbers["bytes"] > maximum
+    assert refused.value.numbers == {"max_bytes": maximum, "bytes": maximum + excess}
 
 
 def test_the_assistant_reads_the_quota_rule_that_fired():
