@@ -1,6 +1,6 @@
 import { cleanup, render } from "@testing-library/react";
 import { page, userEvent } from "@vitest/browser/context";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 import { useState } from "react";
 import { Button } from "orbit-ui/design/Button";
 import { Dialog } from "orbit-ui/design/Dialog";
@@ -66,15 +66,34 @@ function DialogFixture({
   );
 }
 
-it.each(["light", "dark"] as const)(
+function deferAnimationFrames() {
+  const pendingFrames: FrameRequestCallback[] = [];
+  const frames = vi.spyOn(window, "requestAnimationFrame");
+  frames.mockImplementation((callback) => pendingFrames.push(callback));
+  const resume = () => {
+    frames.mockRestore();
+    for (const callback of pendingFrames.splice(0)) requestAnimationFrame(callback);
+  };
+  onTestFinished(resume);
+  return resume;
+}
+
+it.each([
+  ["light with a deferred footer render", "light", true],
+  ["light", "light", false],
+  ["dark", "dark", false],
+] as const)(
   "submits through the dialog and restores focus in %s",
-  async (theme) => {
+  async (_name, theme, deferFooter) => {
     chooseTheme(theme);
+    const resumeFrames = deferFooter ? deferAnimationFrames() : undefined;
     const submitted = vi.fn();
     render(<DialogFixture onSubmit={submitted} />);
     const opener = page.getByRole("button", { name: "Open recording" });
     (opener.element() as HTMLElement).focus();
     await userEvent.keyboard("{Enter}");
+    // Let the pending footer render finish once Orbit defers entry focus.
+    if (resumeFrames && document.activeElement === opener.element()) resumeFrames();
     const dialog = page.getByRole("dialog", { name: "New recording" });
     await expect.element(dialog).toBeVisible();
     expect(dialog.element().matches(":modal")).toBe(true);
@@ -93,6 +112,7 @@ it.each(["light", "dark"] as const)(
     await expect.element(close).toHaveFocus();
     await userEvent.tab({ shift: true });
     await expect.element(record).toHaveFocus();
+    resumeFrames?.();
     await userEvent.tab();
     await expect.element(close).toHaveFocus();
 

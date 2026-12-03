@@ -27,7 +27,6 @@ export function Dialog({ title, subtitle, children, footer, onClose }: DialogPro
   const es = useCopy();
   const content = useRef<HTMLDivElement>(null);
   const previous = useRef<Element | null>(null);
-  const surface = useDialogDescription(subtitle);
   useLayoutEffect(() => {
     previous.current = document.activeElement;
     // Keep the close button first in Tab order while entering at the first field.
@@ -36,6 +35,7 @@ export function Dialog({ title, subtitle, children, footer, onClose }: DialogPro
     field.setAttribute("autofocus", "");
     return () => field.removeAttribute("autofocus");
   }, []);
+  const surface = useDialogSurface(subtitle, Boolean(footer));
   useEffect(() => {
     return () => {
       const opener = previous.current;
@@ -50,7 +50,6 @@ export function Dialog({ title, subtitle, children, footer, onClose }: DialogPro
       onKiClose={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
-      open
       ref={surface}
     >
       <div className={styles.content} ref={content}>
@@ -75,27 +74,34 @@ export function Dialog({ title, subtitle, children, footer, onClose }: DialogPro
   );
 }
 
-function useDialogDescription(subtitle: string | undefined) {
+function useDialogSurface(subtitle: string | undefined, hasFooter: boolean) {
   const host = useRef<ComponentRef<typeof KiDialog>>(null);
+  const showRequested = useRef(false);
   useLayoutEffect(() => {
-    const shadow = host.current?.shadowRoot;
-    if (!shadow) return;
+    const element = host.current;
+    const shadow = element?.shadowRoot;
+    if (!element || !shadow) return;
 
-    // The title is a Kimen prop. Associate the subtitle with the native
-    // dialog once its public surface part is present.
-    const describe = () => {
+    const prepare = () => {
       const dialog = shadow.querySelector('[part="dialog"]');
       if (!dialog) return false;
       if (subtitle) dialog.setAttribute("aria-description", subtitle);
       else dialog.removeAttribute("aria-description");
+      if (showRequested.current) return true;
+
+      // Kimen reveals the footer in a later render. Opening sooner lets its
+      // Shift+Tab handler consume the key while the last action is still hidden.
+      if (hasFooter && !dialog.querySelector('[part="footer"]:not([hidden])')) return false;
+      showRequested.current = true;
+      void element.show();
       return true;
     };
-    if (describe()) return;
+    if (prepare()) return;
     const rendered = new MutationObserver(() => {
-      if (describe()) rendered.disconnect();
+      if (prepare()) rendered.disconnect();
     });
-    rendered.observe(shadow, { childList: true });
+    rendered.observe(shadow, { childList: true, subtree: true, attributeFilter: ["hidden"] });
     return () => rendered.disconnect();
-  }, [subtitle]);
+  }, [subtitle, hasFooter]);
   return host;
 }
