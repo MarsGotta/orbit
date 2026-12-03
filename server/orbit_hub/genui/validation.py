@@ -1,12 +1,13 @@
 """Bound the literal Kimen tree before validating its generated shape."""
 
 import json
+from uuid import uuid4
 
 from jsonschema import Draft202012Validator, validators
 from jsonschema.exceptions import best_match
 
 from ..errors import HubError
-from . import SCHEMA
+from . import CATALOG_VERSION, SCHEMA
 
 # Keep one form comfortably inside a 512 KiB history page. Count canonical
 # UTF-8 bytes of the tool document, including a supplied fallback. Transport
@@ -53,12 +54,13 @@ def validate(spec: dict, fallback: str | None) -> str:
         )
     except (ValueError, RecursionError):
         raise HubError(
-            "ui_schema", "Use a JSON UI document with finite values and valid text"
+            "ui_schema", "Use a JSON UI document with finite values and valid text", 422
         ) from None
     if size > MAX_UI_BYTES:
         raise HubError(
             "ui_bytes",
             f"Shorten the UI document from {size} to at most {MAX_UI_BYTES} bytes",
+            422,
             numbers={"bytes": size, "max_bytes": MAX_UI_BYTES},
         )
     texts = _inspect_tree(spec.get("root"))
@@ -70,6 +72,7 @@ def validate(spec: dict, fallback: str | None) -> str:
         raise HubError(
             "ui_schema",
             f"Correct {path}: the UI document fails the {error.validator} rule",
+            422,
             numbers={"path": path, "rule": error.validator},
         )
     return (
@@ -77,6 +80,16 @@ def validate(spec: dict, fallback: str | None) -> str:
         or "\n".join(texts)
         or "The assistant shared an interactive response."
     )
+
+
+def make_surface(spec: dict, fallback: str | None) -> dict:
+    return {
+        "id": str(uuid4()),
+        "catalog_version": CATALOG_VERSION,
+        "revision": 1,
+        "spec": spec,
+        "fallback": validate(spec, fallback),
+    }
 
 
 def _inspect_tree(root) -> list[str]:
@@ -105,6 +118,7 @@ def _inspect_tree(root) -> list[str]:
             raise HubError(
                 "ui_component",
                 f"Replace the component {name!r} at {path} with an allowed component",
+                422,
                 numbers={"path": path, "component": name},
             )
         props = node.get("props")
@@ -113,6 +127,7 @@ def _inspect_tree(root) -> list[str]:
             raise HubError(
                 "ui_property",
                 f"Remove {name} from {component} at {path}; chat UI cannot open destinations or control dialogs",
+                422,
                 numbers={"path": path, "component": component or "", "property": name},
             )
         slots = node.get("slots")
@@ -127,12 +142,14 @@ def _inspect_tree(root) -> list[str]:
         raise HubError(
             "ui_depth",
             f"Flatten the node at {deepest}: depth {depth}, maximum {MAX_UI_DEPTH}, across {nodes} nodes",
+            422,
             numbers={"path": deepest, "depth": depth, "max_depth": MAX_UI_DEPTH, "nodes": nodes},
         )
     if nodes > MAX_UI_NODES:
         raise HubError(
             "ui_nodes",
             f"Reduce the UI tree from {nodes} to at most {MAX_UI_NODES} nodes (depth {depth})",
+            422,
             numbers={"nodes": nodes, "max_nodes": MAX_UI_NODES, "depth": depth},
         )
     return texts

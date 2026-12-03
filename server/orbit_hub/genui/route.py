@@ -3,7 +3,6 @@
 from secrets import compare_digest
 from time import monotonic
 from typing import Literal
-from uuid import uuid4
 
 from pydantic import Field
 
@@ -15,9 +14,9 @@ from ..private_auth import PrivateModel
 from ..private_route import json_response
 from ..protocol import emit
 from ..turns import TurnState
-from . import ACCESS_GROUP, CATALOG_VERSION, TURN_BINDING_REFUSALS
+from . import ACCESS_GROUP, TURN_BINDING_REFUSALS
 from .turn import UI_TURN_TTL_SECONDS
-from .validation import MAX_UI_BYTES, validate
+from .validation import MAX_UI_BYTES, make_surface
 
 # The signed envelope is only a few hundred bytes. Room for a second
 # document's worth of bytes lets us diagnose moderately oversized specs.
@@ -154,14 +153,7 @@ async def _emit(service, agent_id, request: Emission):
     _check_live(runtime, session_id, grant)
     if not runtime.store.devices.is_active(runtime.device):
         raise HubError("ui_turn_closed", "The paired device of this turn was revoked")
-    fallback = validate(request.spec, request.fallback)
-    surface = {
-        "id": str(uuid4()),
-        "catalog_version": CATALOG_VERSION,
-        "revision": 1,
-        "spec": request.spec,
-        "fallback": fallback,
-    }
+    surface = make_surface(request.spec, request.fallback)
     message_id, saved, inserted = runtime.store.chat.emit_ui(
         session_id, grant.user_message_id, surface, round(runtime.now() * 1000)
     )

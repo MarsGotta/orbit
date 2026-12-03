@@ -12,6 +12,10 @@ English and Spanish; labels quoted below may use either language.
 - Hub owners can register external assistants with `orbit-hub agents`. The
   agents-v1 API delivers conversation turns and Stop requests and accepts live
   text and durable replies.
+- External assistants with the relevant permissions can publish Kimen
+  surfaces, receive validated clicks as new turns, and use Orbit's native
+  approval and clarification cards. The card reflects the assistant's
+  receipt for the person's decision.
 
 ## [0.17.2] - 2026-12-03
 

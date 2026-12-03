@@ -147,6 +147,144 @@ a write with the same key and JSON values returns the same receipt, even
 after closure or cancellation, while the grant and credential remain valid.
 Changing any value with the same key is a collision.
 
+## F1b — Kimen surfaces and native cards
+
+Grant `ui:write` for surfaces and `interactions:request` for native approval
+and clarification cards. These are opt-in permissions. For example, register
+an installation with `--permission events:read --permission messages:write
+--permission ui:write --permission interactions:request`. The hub's
+`generated_ui` access group must also be enabled for surface publication.
+
+### Publish a surface
+
+Send a `ui.publish` output before the final `message`. The UI publication
+window is 600 seconds from turn admission. A turn admitted before surface
+publication was supported can still answer in text. Use a Kimen document
+matching the [chat schema](../server/orbit_hub/genui/artifacts/ui-spec.schema.json)
+and optionally provide plain text for clients without Kimen support.
+
+```json
+{
+  "type": "ui.publish",
+  "grant": "<grant>",
+  "spec": {
+    "version": 1,
+    "actions": ["reserve"],
+    "root": {
+      "component": "ki-button",
+      "id": "reserve",
+      "action": "reserve",
+      "slots": {"": ["Reserve a seat"]}
+    }
+  },
+  "fallback": "You can reserve a seat for the Birch Workshop."
+}
+```
+
+The same `emit_ui` validator and encrypted chat store apply. One response can
+have one surface, at most 16384 UTF-8 bytes including a supplied fallback,
+64 nodes and depth 12. The receipt includes `surface_id`, `revision` and
+`message_id`. The final `message` adds its text to that same message ID,
+keeping the fallback. A successful finish without a `message` uses the
+surface's fallback. Replay the original publication with its original
+idempotency key to recover its receipt.
+
+A validated click produces a `ui.action` event with a new `turn_id` in the
+same conversation. Claim it as you would a text turn. Its `data` carries
+the source message and surface, the revision, the action, the control's
+`node_id` or `path`, and the collected `values` of the control:
+
+```json
+{
+  "message_id": "42",
+  "surface_id": "330fc03f-362e-4372-9dcf-5926ddbc1bc7",
+  "revision": 1,
+  "action": "reserve",
+  "node_id": "reserve",
+  "values": {}
+}
+```
+
+KIM-4 checks the stored revision, control, action and declared values before
+admission. The action parameters are limited to 4096 bytes. Repeating the same
+Mac submission does not open a second turn. Like text turns, actions can be
+redelivered until claimed.
+
+### Ask the person and acknowledge their decision
+
+Use `approval.request` to show a native card offering allow once and deny.
+Use `clarification.request` to collect free text with optional suggestions.
+
+```json
+{"type": "approval.request", "grant": "<grant>", "description": "Reserve a seat for Ada Vale?"}
+```
+
+```json
+{
+  "type": "clarification.request",
+  "grant": "<grant>",
+  "questions": [
+    {"qid": "bay", "question": "Which bay?", "choices": ["Bay four", "Bay six"]},
+    {"qid": "time", "question": "What time?"}
+  ]
+}
+```
+
+For a single clarification, send `question` and optionally `choices` instead
+of `questions`. A question in a batch can also supply `multi_select`.
+Descriptions and questions allow up to 2048 characters. Up to 32 suggestions
+of 256 characters each fit per question. A batch accepts up to 16 unique
+question IDs of 160 characters each and 8192 bytes using the native card's
+JSON encoding. Each turn allows up to 16 card requests.
+
+A card receipt includes the hub's `request_id`. The person's decision
+arrives in the same claimed turn as `approval.responded` with
+`data: {"request_id":"<id>","choice":"once"}` (or `"deny"`), or
+`clarification.responded` with
+`data: {"request_id":"<id>","question_id":"bay","answer":"Bay four"}`.
+For a single clarification, `question_id` is null. A Kimen action carries
+no consent authority.
+
+Record the decision event by `event_id` before applying it. After applying
+the decision, publish `interaction.receipt` with the original grant and
+request ID, and the same question ID when answering part of a batch.
+`applied: true` confirms handling the person's decision, including a denial.
+Send `applied: false` if it could no longer be applied, which expires the
+card. An agent credential can request a card and acknowledge a real
+decision. The Mac supplies the decision.
+
+```json
+{
+  "type": "interaction.receipt",
+  "grant": "<grant>",
+  "request_id": "e3af7617-7bcb-4b8d-81df-ba5437cd1b36",
+  "question_id": "bay",
+  "applied": true
+}
+```
+
+The receipt includes `request_id`, `applied` and `remaining` question IDs.
+The next question can be answered after the preceding receipt. A decision
+remains available in the encrypted mailbox until acknowledged, or until its
+turn is stopped or closed. Repeating a read without a newer cursor can
+return the same unacknowledged decision. Reconcile any uncertain application
+before sending the receipt. Replay a lost receipt response with its original
+idempotency key. A Mac awaiting confirmation reports uncertainty after
+30 seconds. A late receipt on a still-live turn updates its card.
+
+Along with the common refusals below, F1b returns:
+
+| HTTP | Code | Meaning or fields |
+|---|---|---|
+| 403 | `agent_access_disabled` | `agent_id` and disabled `group` |
+| 409 | `ui_turn_origin_missing`, `ui_turn_expired` | Turn predates F1b or publication window elapsed. Expiry includes `age_ms` and `ttl_seconds` |
+| 409 | `ui_surfaces`, `ui_already_published` | Turn already has a surface. Count and maximum |
+| 422 | `ui_schema`, `ui_component`, `ui_property`, `ui_bytes`, `ui_nodes`, `ui_depth` | Correct the Kimen document. Validation returns its diagnostic fields |
+| 409 | `interaction_expired`, `interaction_decision_missing`, `interaction_question_mismatch` | The request is no longer pending, has no decision, or has a decision for a different question |
+| 413 | `interaction_questions_too_large` | Measured batch `bytes` and `max_bytes` |
+| 422 | `interaction_questions` | Use one question or a batch with unique IDs and per-question choices |
+| 429 | `interaction_request_limit` | Request `count` and `max` for the turn |
+
 ## Refusals
 
 The JSON contains `code`, `message`, an operation ID and `refusal` with

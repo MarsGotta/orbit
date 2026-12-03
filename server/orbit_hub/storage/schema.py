@@ -159,6 +159,8 @@ def migrate(db, encrypt: Callable[[bytes, str], bytes]) -> None:
     # their accounts, and which conversation another was handed over from.
     db.executescript(ROSTER_SCHEMA)
     db.executescript(EXTERNAL_AGENTS_SCHEMA)
+    if "remaining_questions" not in _columns(db, "external_receipts"):
+        db.execute("ALTER TABLE external_receipts ADD COLUMN remaining_questions BLOB")
     db.executescript(HANDOVER_SCHEMA)
     db.executescript(ATTACHMENTS_SCHEMA)
     # «Recordatorio personal», the owner's on every Mac.

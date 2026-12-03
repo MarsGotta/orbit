@@ -119,6 +119,7 @@ class TurnEvents:
     async def external_complete(self, session_id, turn_id, status, text, cause=None) -> None:
         runtime = self.runtime
         self.previews.pop(session_id, None)
+        runtime.controls.retire_external(session_id, "turn_" + status)
         runtime.work.pop(session_id, None)
         if status in {"failed", "uncertain"}:
             code = "external_turn_failed" if status == "failed" else "outcome_unknown"
@@ -337,7 +338,7 @@ class TurnEvents:
                     else None
                 )
                 if visible is not None:
-                    text = visible
+                    _, text = visible
                 elif text:
                     runtime.store.chat.append_message(
                         session_id, "assistant", text, now_ms=now_ms, work=summary

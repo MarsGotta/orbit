@@ -45,6 +45,7 @@ _CHECK_OUTCOME = {
     "device_unavailable",
     "transcription_pending",
     "device_reply_timeout",
+    "interaction_receipt_timeout",
 }
 # Work that is under way: asking again later succeeds without anyone fixing
 # anything, so the advice is a wait, never "do not retry".
@@ -84,6 +85,16 @@ _AFTER_FIX = {
     "attachment_unreadable",
     "attachment_refused",
     "invalid_attachment",
+    # Correctable input for Kimen and native cards.
+    "ui_schema",
+    "ui_bytes",
+    "ui_component",
+    "ui_property",
+    "ui_nodes",
+    "ui_depth",
+    "interaction_question_unknown",
+    "interaction_question_mismatch",
+    "interaction_questions",
     # The hub's storage: the same write is admitted once someone frees room
     # or raises `storage_quota_bytes`; the Mac keeps its copy until then.
     "quota_exceeded",

@@ -9,6 +9,9 @@ from .assistant.backend import (
     PermissionRequest,
 )
 
+# This fits a short form in each pending item in a device observation.
+QUESTIONS_BYTES = 8192
+
 
 def pending_data(
     kind: str, request: PermissionRequest | ClarificationRequest, request_id: str
@@ -28,7 +31,7 @@ def pending_data(
     else:
         result["question"] = request.question[:2048]
         questions = request.questions
-        if questions is not None and len(json.dumps(questions).encode()) <= 8192:
+        if questions is not None and len(json.dumps(questions).encode()) <= QUESTIONS_BYTES:
             result["questions"] = list(questions[:16])
     if request.choices is not None:
         result["choices"] = [choice[:256] for choice in request.choices[:32]]

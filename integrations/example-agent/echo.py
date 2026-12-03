@@ -64,7 +64,7 @@ class EchoAgent:
         page = self.request("/events?" + urlencode(query), timeout=wait + 5)
         answered = 0
         for event in page["events"]:
-            if event["type"] == "message.received":
+            if event["type"] in {"message.received", "ui.action"}:
                 answered += self.answer(event)
         self.cursor = page["cursor"]
         return answered
@@ -78,7 +78,8 @@ class EchoAgent:
             if error.code in {"turn_cancelled", "turn_closed", "attempt_substituted"}:
                 return 0
             raise
-        text = ("Echo: " + event["data"]["text"])[:TEXT_CHARS]
+        data = event["data"]
+        text = ("Echo: " + (data["action"] if event["type"] == "ui.action" else data["text"]))[:TEXT_CHARS]
         try:
             for output in (
                 {"type": "text.progress", "seq": 1, "text": text},

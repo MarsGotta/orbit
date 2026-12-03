@@ -286,7 +286,7 @@ class DeviceRuntime:
             # checked again here once that send has left the admission. Before
             # the live check: a send that reopens its session is not live yet.
             return target_key(method, params.session_id, params.turn_id, ""), params.turn_id
-        if method != "chat.interrupt" or not self.external_session(params.session_id):
+        if not self.external_session(params.session_id):
             self.require_live(params.session_id)
         turn_id = self.turn_ids.get(params.session_id)
         if not turn_id or params.turn_id != turn_id:
@@ -458,6 +458,8 @@ class DeviceRuntime:
 
     async def close(self) -> None:
         self.closed = True
+        for session, _ in self.controls.external_waiters:
+            self.controls.retire_external(session, "device_closed")
         self.wake_waiting_sends()
         self.resumes.end("closed")
         for task in list(self.reconciliations.values()):

@@ -200,10 +200,12 @@ class ChatRepository:
         ).fetchone()
         return self._open_text(session_id, row["role"], row["body"])
 
-    def emit_ui(self, session_id: str, user_message_id: int, surface: dict, now_ms: int):
+    def emit_ui(
+        self, session_id: str, user_message_id: int, surface: dict, now_ms: int, *, transaction=None
+    ):
         """Keep the surface before publishing. The admitted user row names one answer."""
         fallback = surface["fallback"].encode()
-        with self.store.transaction() as db:
+        with self.store.transaction() if transaction is None else nullcontext(transaction) as db:
             prior = db.execute(
                 "SELECT id, ui FROM messages WHERE session_id=? AND ui_turn=?",
                 (session_id, user_message_id),
@@ -218,6 +220,7 @@ class ChatRepository:
                     raise HubError(
                         "ui_surfaces",
                         f"The response would have {MAX_UI_SURFACES + 1} surfaces, maximum {MAX_UI_SURFACES}; keep the accepted surface and answer in text",
+                        409,
                         numbers={"surfaces": MAX_UI_SURFACES + 1, "max_surfaces": MAX_UI_SURFACES},
                     )
                 return prior["id"], saved, False
@@ -259,9 +262,17 @@ class ChatRepository:
             ).fetchone()
         return None if row is None else {"session_id": session_id, "message_id": str(row["id"])}
 
-    def finish_ui_answer(self, session_id: str, user_message_id: int, text: str, work: dict | None):
+    def finish_ui_answer(
+        self,
+        session_id: str,
+        user_message_id: int,
+        text: str,
+        work: dict | None,
+        *,
+        transaction=None,
+    ):
         """Finish the durable UI message with the text and work of the same turn."""
-        with self.store.transaction() as db:
+        with self.store.transaction() if transaction is None else nullcontext(transaction) as db:
             row = db.execute(
                 "SELECT id, ui FROM messages WHERE session_id=? AND ui_turn=?",
                 (session_id, user_message_id),
@@ -285,7 +296,7 @@ class ChatRepository:
                         row["id"],
                     ),
                 )
-            return visible
+            return row["id"], visible
 
     def session_messages(
         self,

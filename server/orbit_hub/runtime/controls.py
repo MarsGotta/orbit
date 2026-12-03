@@ -7,6 +7,7 @@ the turn it names. An answer names a question of a turn already sent: waiting
 for a send queued behind that turn would wait for the answer itself.
 """
 
+import asyncio
 from dataclasses import replace
 
 from ..assistant.backend import UnreadableReceipt
@@ -14,10 +15,18 @@ from ..interactions import public_receipt
 from ..protocol import HubError
 from ..turns import INTERRUPT_DEADLINE_SECONDS, TurnState, advance
 
+# A Mac response lane may wait through a 25-second long poll and leave five
+# seconds to send back the receipt. The decision stays in the mailbox if the
+# confirmation arrives later. This does not limit time to answer the card.
+RECEIPT_WAIT_SECONDS = 30
+
 
 class Controls:
     def __init__(self, runtime):
         self.runtime = runtime
+        self.external_waiters: dict[tuple[str, int], tuple] = {}
+        for session, card in runtime.store.external_agents.interactions.pending(runtime.device):
+            runtime.pending[card.request.request_id] = (session, card.kind, card.request)
 
     async def handle(self, method: str, params) -> tuple[str, dict]:
         runtime = self.runtime
@@ -26,9 +35,10 @@ class Controls:
         # Its Stop can take the commit lock directly, without waiting behind a
         # successor that itself needs this turn to stop. A Stop for a queued
         # send still waits for that send's admission.
-        targets_external = method == "chat.interrupt" and runtime.external_session(
-            params.session_id
-        )
+        external = runtime.external_session(params.session_id)
+        if external and method != "chat.interrupt":
+            return await self.answer_external(method, params)
+        targets_external = external and method == "chat.interrupt"
         current_external = targets_external and (
             runtime.turn_ids.get(params.session_id) == params.turn_id
         )
@@ -74,7 +84,10 @@ class Controls:
         waiting = runtime.store.external_agents.cancel(
             runtime.device, params.session_id, params.turn_id, round(runtime.now() * 1000)
         )
-        if not waiting:
+        self.retire_external(params.session_id, "turn_cancelled")
+        if waiting:
+            runtime.touched()
+        else:
             await runtime.events.external_complete(
                 params.session_id, params.turn_id, "cancelled", ""
             )
@@ -104,6 +117,74 @@ class Controls:
                     f"The agent does not offer «{params.answer()[:64]}» in this request; it offers {len(allowed)}: {', '.join(choice[:64] for choice in allowed[:8])}",
                 )
         return pending
+
+    async def answer_external(self, method, params):
+        runtime = self.runtime
+        session = params.session_id
+        repo = runtime.store.external_agents
+        kind = "approval" if method == "approval.respond" else "clarify"
+        async with runtime.conversations.committing(session):
+            pending = self._pending(kind, params)
+            turn = runtime.turn_ids.get(session)
+            question_id = None if kind == "approval" else params.question_id
+            value = params.answer() if kind == "approval" else params.answer
+            sequence = repo.interactions.decide(
+                runtime.device,
+                session,
+                turn,
+                pending[2].request_id,
+                kind,
+                value,
+                question_id,
+            )
+            waiter = asyncio.get_running_loop().create_future()
+            key = (session, sequence)
+            self.external_waiters[key] = (waiter, kind, params, pending)
+            repo.notify()
+        # The receipt is another caller's output on this turn. Holding its
+        # commit lock here would keep that caller (and Stop) from entering.
+        try:
+            async with asyncio.timeout(RECEIPT_WAIT_SECONDS):
+                return await waiter
+        except TimeoutError:
+            raise HubError(
+                "interaction_receipt_timeout",
+                "The agent has not confirmed applying the decision",
+                numbers={"seconds": RECEIPT_WAIT_SECONDS, "request_id": params.request_id},
+            ) from None
+        finally:
+            self.external_waiters.pop(key, None)
+
+    async def external_receipt(self, session, turn, request_id, applied):
+        runtime = self.runtime
+        waiting = self.external_waiters.get((session, applied.sequence))
+        if waiting is not None and not waiting[0].done():
+            waiter, kind, params, pending = waiting
+            current = runtime.pending.get(params.request_id) is pending
+            response = self._resolved(kind, params, pending, turn, current, applied.answer)
+            waiter.set_result(response)
+            return
+        # A receipt can outlive the Mac's response lane or the hub process.
+        # The next snapshot still reflects the committed result.
+        key = runtime.request_key(session, request_id) or request_id
+        if applied.remaining is None:
+            runtime.pending.pop(key, None)
+        else:
+            card = applied.remaining
+            runtime.pending[key] = (session, card.kind, card.request)
+        await runtime.changed()
+
+    def retire_external(self, session, cause):
+        self.runtime.forget_requests({session})
+        for (owner, _), (waiter, _, params, _) in self.external_waiters.items():
+            if owner == session and not waiter.done():
+                waiter.set_exception(
+                    HubError(
+                        "outcome_unknown",
+                        "The turn stopped before the agent confirmed the decision",
+                        numbers={"cause": cause, "request_id": params.request_id},
+                    )
+                )
 
     async def answer(self, method, params, binding: dict, connection) -> tuple[str, dict]:
         runtime = self.runtime

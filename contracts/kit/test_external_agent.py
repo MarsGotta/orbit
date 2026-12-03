@@ -7,7 +7,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
-from kit_hub import TURN_SECONDS, device_client, pair_device, prepare, run, serving
+from kit_hub import GENUI_SPEC, TURN_SECONDS, device_client, pair_device, prepare, run, serving
 from websockets.sync.client import connect
 
 pytest_plugins = ("kit_hub",)
@@ -22,6 +22,17 @@ def external_hub(tmp_path):
         paired = pair_device(url, code, "Birch Workshop Mac")
         with device_client(url, paired["token"]) as mac:
             yield configuration, mac
+
+
+def echo_consumer(configuration, url, *, permissions):
+    spec = importlib.util.spec_from_file_location("example_echo", EXAMPLE)
+    echo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(echo)
+    flags = [part for permission in permissions for part in ("--permission", permission)]
+    token = run(
+        configuration, "agents", "add-external", "--id", "birch", "--name", "Birch", *flags
+    ).strip()
+    return echo.EchoAgent(url, token)
 
 
 def test_external_echo_reaches_the_mac_and_history(external_hub):
@@ -74,3 +85,191 @@ def test_external_echo_reaches_the_mac_and_history(external_hub):
         ("user", text),
         ("assistant", "Echo: " + text),
     ]
+
+
+def send(mac, method, **params):
+    turn = str(uuid4())
+    mac.send(json.dumps({"v": 1, "id": turn, "method": method, "params": params}))
+    return turn
+
+
+def receive(mac, event, turn):
+    while True:
+        frame = json.loads(mac.recv(timeout=TURN_SECONDS))
+        if frame["id"] == turn:
+            assert frame["event"] != "error", frame
+            if frame["event"] == event:
+                return frame["data"]
+
+
+def start(mac, agent):
+    turn = send(mac, "chat.send", agent_id="birch", text="Find Ada Vale's workshop.")
+    session = receive(mac, "chat.session", turn)["session_id"]
+    [event] = agent.request("/events?wait=0")["events"]
+    assert (event["conversation_id"], event["turn_id"]) == (session, turn)
+    path = f"/conversations/{session}/turns/{turn}"
+    grant = agent.request(path + "/claim", {}, str(uuid4()))["grant"]
+    return session, turn, path, grant
+
+
+def output(agent, path, grant, kind, key=None, **data):
+    return agent.request(
+        path + "/outputs", {"grant": grant, "type": kind, **data}, key or str(uuid4())
+    )
+
+
+@pytest.fixture
+def ui_clients(external_hub):
+    configuration, http = external_hub
+    url = str(http.base_url).rstrip("/")
+    agent = echo_consumer(
+        configuration,
+        url,
+        permissions=("events:read", "messages:write", "ui:write", "interactions:request"),
+    )
+    capable = {"Authorization": http.headers["authorization"], "X-Orbit-Chat-UI": "1"}
+    with connect(
+        url.replace("http", "ws", 1) + "/v1/ws",
+        additional_headers=capable,
+        open_timeout=TURN_SECONDS,
+    ) as mac:
+        assert json.loads(mac.recv(timeout=TURN_SECONDS))["event"] == "ready"
+        yield http, mac, agent
+
+
+def test_surface_and_validated_click_start_one_new_turn(ui_clients):
+    http, mac, agent = ui_clients
+    session, turn, path, grant = start(mac, agent)
+    key = str(uuid4())
+    surface = output(
+        agent, path, grant, "ui.publish", key, spec=GENUI_SPEC, fallback="Use bay four."
+    )
+    assert (
+        output(agent, path, grant, "ui.publish", key, spec=GENUI_SPEC, fallback="Use bay four.")
+        == surface
+    )
+    notice = receive(mac, "chat.ui", turn)
+    assert notice["surface_id"] == surface["surface_id"]
+    text = output(agent, path, grant, "message", text="Ada Vale's workshop is ready.")
+    assert text["message_id"] == str(notice["message_id"])
+    output(agent, path, grant, "turn.finished", status="completed")
+    assert (
+        receive(mac, "chat.completed", turn)["text"]
+        == "Ada Vale's workshop is ready.\n\nUse bay four."
+    )
+    [_, answer] = http.get(
+        f"/v1/sessions/{session}/messages", headers={"X-Orbit-Chat-UI": "1"}
+    ).json()["messages"]
+    assert answer["ui"]["spec"] == GENUI_SPEC
+    action = {
+        "message_id": str(notice["message_id"]),
+        "surface_id": surface["surface_id"],
+        "revision": surface["revision"],
+        "action": "reserve",
+        "node_id": "reserve",
+        "values": {},
+    }
+    stale = send(mac, "chat.ui.action", session_id=session, **{**action, "revision": 0})
+    while True:
+        frame = json.loads(mac.recv(timeout=TURN_SECONDS))
+        if frame["id"] == stale:
+            assert frame["data"]["code"] == "ui_action_revision"
+            break
+    assert agent.request("/events")["events"] == []
+    click = send(mac, "chat.ui.action", session_id=session, **action)
+    receive(mac, "chat.ui.action.accepted", click)
+    mac.send(
+        json.dumps(
+            {
+                "v": 1,
+                "id": click,
+                "method": "chat.ui.action",
+                "params": {"session_id": session, **action},
+            }
+        )
+    )
+    receive(mac, "chat.ui.action.accepted", click)
+    [event] = agent.request("/events")["events"]
+    assert (event["type"], event["turn_id"], event["conversation_id"]) == (
+        "ui.action",
+        click,
+        session,
+    )
+    assert event["data"] == action
+    assert agent.step(wait=0) == 1
+    assert receive(mac, "chat.completed", click)["text"] == "Echo: reserve"
+
+
+@pytest.mark.parametrize("kind", ["approval", "clarification"])
+def test_card_waits_for_the_agents_receipt(ui_clients, kind):
+    _, mac, agent = ui_clients
+    session, turn, path, grant = start(mac, agent)
+    approval = kind == "approval"
+    data = (
+        {"description": "Reserve a seat for Ada Vale?"}
+        if approval
+        else {
+            "questions": [
+                {"qid": "bay", "question": "Which bay?"},
+                {"qid": "time", "question": "What time?"},
+            ],
+        }
+    )
+    key = str(uuid4())
+    request = output(agent, path, grant, kind + ".request", key, **data)
+    assert output(agent, path, grant, kind + ".request", key, **data) == request
+    card = receive(mac, "approval.required" if approval else "clarify.required", turn)
+    expected = (
+        [({"approved": True}, {"choice": "once"}, [])]
+        if approval
+        else [
+            (
+                {"question_id": "bay", "answer": "Bay four"},
+                {"question_id": "bay", "answer": "Bay four"},
+                ["time"],
+            ),
+            (
+                {"question_id": "time", "answer": "10:00"},
+                {"question_id": "time", "answer": "10:00"},
+                [],
+            ),
+        ]
+    )
+    cursor = None
+    for params, answer, remaining in expected:
+        decision = send(
+            mac,
+            "approval.respond" if approval else "clarify.respond",
+            session_id=session,
+            request_id=card["request_id"],
+            **params,
+        )
+        event_query = "/events?wait=5" + (f"&after={cursor}" if cursor else "")
+        page = agent.request(event_query)
+        cursor = page["cursor"]
+        [event] = page["events"]
+        assert (event["type"], event["turn_id"], event["conversation_id"]) == (
+            kind + ".responded",
+            turn,
+            session,
+        )
+        assert event["data"] == {"request_id": request["request_id"], **answer}
+        observation = send(mac, "chat.observe", session_id=session)
+        while True:
+            frame = json.loads(mac.recv(timeout=TURN_SECONDS))
+            assert frame["id"] != decision, frame
+            if frame["id"] == observation:
+                assert (
+                    frame["data"]["sessions"][0]["pending"][0]["request_id"] == card["request_id"]
+                )
+                break
+        receipt = {"request_id": request["request_id"], "applied": True}
+        if "question_id" in answer:
+            receipt["question_id"] = answer["question_id"]
+        accepted = output(agent, path, grant, "interaction.receipt", **receipt)
+        assert accepted["applied"] is True and accepted["remaining"] == remaining
+        resolved = receive(mac, "interaction.resolved", decision)
+        assert resolved["applied"] is True
+        assert resolved.get("remaining", []) == remaining
+    output(agent, path, grant, "turn.finished", status="completed")
+    receive(mac, "chat.completed", turn)

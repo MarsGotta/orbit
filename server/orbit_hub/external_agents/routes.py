@@ -7,22 +7,27 @@ from fastapi import Request
 from fastapi.responses import Response
 from pydantic import ValidationError
 
-from ..errors import HubError
+from ..assistant.backend import ClarificationRequested, PermissionRequested
+from ..errors import HubError, PrivateError
+from ..genui import ACCESS_GROUP
 from ..http_boundary import bounded_body
+from ..protocol import emit
 from .identity import credential, require
+from .interactions import Applied, Card
 from .mailbox import Mailbox
 from .protocol import (
     BODY_BYTES,
     CAUSE,
     EVENTS_READ,
     KEY,
-    MESSAGES_WRITE,
     OPAQUE,
     OUTPUT,
     VERSION,
     WAIT_SECONDS,
     Claim,
     Finished,
+    UiPublish,
+    output_permission,
 )
 
 # Check a parked poll for local CLI revocation or a disconnected client within
@@ -144,28 +149,62 @@ class AgentRoutes:
         key = _key(request)
         output = await _body(request, OUTPUT.validate_json)
         _validate(output)
-        if not isinstance(output, Finished):
-            require(caller.permissions, MESSAGES_WRITE)
+        require(caller.permissions, output_permission(output))
         device = self.repository.assignment(caller, conversation, turn)
+        args = (caller.agent_id, digest, conversation, turn, key, output)
         runtime = self.hub.runtimes.get(device)
         if runtime is None:
-            return self.repository.publish(
-                digest, conversation, turn, key, output, self.now_ms()
-            ).receipt
+            return self.publish(*args).receipt
         async with runtime.conversations.committing(conversation):
-            accepted = self.repository.publish(
-                digest, conversation, turn, key, output, self.now_ms()
-            )
+            accepted = self.publish(*args)
             if accepted.fresh and runtime.turn_ids.get(conversation) == turn:
-                if isinstance(output, Finished):
-                    await runtime.events.external_complete(
-                        conversation, turn, output.status, accepted.text or "", output.cause
-                    )
-                elif accepted.text is not None:
-                    await runtime.events.external_text(
-                        conversation, turn, accepted.text, first=accepted.first_text
-                    )
+                await self.deliver(runtime, conversation, turn, output, accepted)
             return accepted.receipt
+
+    def publish(self, agent_id, digest, conversation, turn, key, output):
+        if isinstance(output, UiPublish):
+            try:
+                self.hub.access.require(agent_id, ACCESS_GROUP)
+            except PrivateError as error:
+                raise HubError(
+                    error.code, "The agent cannot publish generated UI", error.status, error.numbers
+                ) from None
+        return self.repository.publish(digest, conversation, turn, key, output, self.now_ms())
+
+    async def deliver(self, runtime, conversation, turn, output, accepted):
+        if isinstance(output, Finished):
+            await runtime.events.external_complete(
+                conversation, turn, output.status, accepted.text or "", output.cause
+            )
+        elif accepted.text is not None:
+            await runtime.events.external_text(
+                conversation, turn, accepted.text, first=accepted.first_text
+            )
+        elif accepted.ui_message_id is not None:
+            await runtime.publish(
+                emit(
+                    "chat.ui",
+                    {
+                        "session_id": conversation,
+                        "message_id": accepted.ui_message_id,
+                        "surface_id": accepted.receipt["surface_id"],
+                        "revision": accepted.receipt["revision"],
+                    },
+                    turn,
+                )
+            )
+        elif isinstance(accepted.interaction, Card):
+            card = accepted.interaction
+            event = (
+                PermissionRequested(conversation, card.request)
+                if card.kind == "approval"
+                else ClarificationRequested(conversation, card.request)
+            )
+            await runtime.events.requested(conversation, turn, event)
+        elif isinstance(accepted.interaction, Applied):
+            await runtime.controls.external_receipt(
+                conversation, turn, accepted.receipt["request_id"], accepted.interaction
+            )
 
 
 def mount(app, hub):

@@ -26,8 +26,21 @@ CREATE TABLE IF NOT EXISTS external_events (
         REFERENCES external_turns(conversation_id, turn_id) ON DELETE CASCADE);
 CREATE TABLE IF NOT EXISTS external_receipts (
     conversation_id TEXT NOT NULL, turn_id TEXT NOT NULL, key TEXT NOT NULL,
-    digest TEXT NOT NULL, body TEXT NOT NULL,
+    digest TEXT NOT NULL, body TEXT NOT NULL, remaining_questions BLOB,
     PRIMARY KEY (conversation_id, turn_id, key),
+    FOREIGN KEY (conversation_id, turn_id)
+        REFERENCES external_turns(conversation_id, turn_id) ON DELETE CASCADE);
+CREATE TABLE IF NOT EXISTS external_turn_origins (
+    conversation_id TEXT NOT NULL, turn_id TEXT NOT NULL,
+    user_message_id INTEGER NOT NULL REFERENCES messages(id),
+    admitted_ms INTEGER NOT NULL,
+    PRIMARY KEY (conversation_id, turn_id),
+    FOREIGN KEY (conversation_id, turn_id)
+        REFERENCES external_turns(conversation_id, turn_id) ON DELETE CASCADE);
+CREATE TABLE IF NOT EXISTS external_interactions (
+    conversation_id TEXT NOT NULL, turn_id TEXT NOT NULL,
+    request_id TEXT NOT NULL, body BLOB, decision_seq INTEGER,
+    PRIMARY KEY (conversation_id, turn_id, request_id),
     FOREIGN KEY (conversation_id, turn_id)
         REFERENCES external_turns(conversation_id, turn_id) ON DELETE CASCADE);
 """
