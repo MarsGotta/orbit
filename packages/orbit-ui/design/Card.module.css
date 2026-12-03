@@ -1,11 +1,22 @@
 /* No shadow and never one inside another: parts of a card are separated by a line and space. */
 .card {
+  --ki-card-padding-block: 0px;
+
+  display: block;
   min-width: 0;
+}
+
+.card::part(card) {
   padding: 0;
   overflow: hidden;
   border: 1px solid var(--o-line);
   border-radius: var(--o-radius-xl);
   background: var(--o-surface);
+  box-shadow: none;
+}
+
+.card::part(body) {
+  padding: 0;
 }
 
 .content {

@@ -115,12 +115,12 @@ input.title:focus-visible {
   color: var(--o-ink);
 }
 
-.whenButton > svg {
+.whenButton > :is(svg, ki-icon) {
   color: var(--o-ink3);
   transition: transform var(--o-dur-fast);
 }
 
-.whenButton[aria-expanded="true"] > svg {
+.whenButton[aria-expanded="true"] > :is(svg, ki-icon) {
   transform: rotate(180deg);
 }
 

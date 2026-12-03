@@ -1,11 +1,11 @@
 import { getCopy } from "../../i18n";
 import { useCopy } from "../../i18n/CopyProvider";
-import { useEffect, useId, useState, type KeyboardEvent } from "react";
+import { useEffect, useState, type KeyboardEvent } from "react";
 import type { Attachment } from "../../bridge/generated/Attachment";
 import { Button } from "../../design/Button";
 import { Icon } from "../../design/Icon";
 import { Loading } from "../../design/Spinner";
-import { useModalFocus } from "../../design/use-modal-focus";
+import { DialogSurface } from "../../design/Dialog";
 
 import { useAttachmentUrl } from "./use-attachment-url";
 import { CopyImage, OpenButtons } from "./ViewerActions";
@@ -102,19 +102,17 @@ function ViewerHeader({
   bytes,
   onClose,
   position,
-  titleId,
 }: {
   attachment: Attachment;
   bytes: ArrayBuffer | null;
   onClose: () => void;
   position: string;
-  titleId: string;
 }) {
   const es = useCopy();
   return (
     <header className={styles.header}>
       <div className={styles.title}>
-        <h2 id={titleId}>{attachment.name}</h2>
+        <h2>{attachment.name}</h2>
         <span>
           {kindName(attachment)} · {fileFacts(attachment)} · {position}
         </span>
@@ -152,45 +150,39 @@ export function AttachmentViewer({
   onMove: (index: number) => void;
 }) {
   const es = useCopy();
-  const panel = useModalFocus(true);
-  const titleId = useId();
   const [bytes, setBytes] = useState<ArrayBuffer | null>(null);
   const attachment = items[index];
   if (attachment === undefined) return null;
   const previous = index > 0 ? index - 1 : null;
   const next = index < items.length - 1 ? index + 1 : null;
   const keyDown = (event: KeyboardEvent) => {
-    if (event.key === "Escape") {
-      event.stopPropagation();
-      onClose();
-    } else if (event.key === "ArrowLeft" && previous !== null) onMove(previous);
+    if (event.key === "ArrowLeft" && previous !== null) onMove(previous);
     else if (event.key === "ArrowRight" && next !== null) onMove(next);
   };
   const several = items.length > 1;
   return (
-    <section
-      aria-labelledby={titleId}
-      aria-modal="true"
+    <DialogSurface
+      backdropDismiss={false}
       className={styles.viewer}
-      onKeyDown={keyDown}
-      ref={panel}
-      role="dialog"
+      onClose={onClose}
+      title={attachment.name}
     >
-      <ViewerHeader
-        attachment={attachment}
-        bytes={bytes}
-        onClose={onClose}
-        position={es.attachments.position(index + 1, items.length)}
-        titleId={titleId}
-      />
-      <div className={styles.body}>
-        {several && <Arrow onMove={onMove} side="previous" to={previous} />}
-        <div className={styles.stage}>
-          <Stage attachment={attachment} key={attachment.id} onBytes={setBytes} />
+      <div className={styles.layout} onKeyDown={keyDown}>
+        <ViewerHeader
+          attachment={attachment}
+          bytes={bytes}
+          onClose={onClose}
+          position={es.attachments.position(index + 1, items.length)}
+        />
+        <div className={styles.body}>
+          {several && <Arrow onMove={onMove} side="previous" to={previous} />}
+          <div className={styles.stage}>
+            <Stage attachment={attachment} key={attachment.id} onBytes={setBytes} />
+          </div>
+          {several && <Arrow onMove={onMove} side="next" to={next} />}
         </div>
-        {several && <Arrow onMove={onMove} side="next" to={next} />}
+        {several && <Dots index={index} items={items} onMove={onMove} />}
       </div>
-      {several && <Dots index={index} items={items} onMove={onMove} />}
-    </section>
+    </DialogSurface>
   );
 }

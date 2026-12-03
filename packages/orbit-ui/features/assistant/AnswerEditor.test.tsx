@@ -1,4 +1,6 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { overlayContent } from "../../design/test-overlay-dom";
+import { shadowScreen } from "../../test-shadow-screen";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { AppCommand } from "../../bridge/generated";
@@ -52,7 +54,7 @@ type Sender = (command: AppCommand) => unknown;
 async function openEditor(text: string, send: Sender = () => true) {
   render(<MessageList messages={[answer(text)]} send={send} />);
   await userEvent.click(screen.getByRole("button", { name: "Editar y copiar" }));
-  const dialog = await screen.findByRole("dialog", { name: "Editar la respuesta" });
+  const dialog = await overlayContent("Editar la respuesta");
   return { dialog, editor: editorNamed("Texto de la respuesta") };
 }
 
@@ -86,7 +88,7 @@ describe("the answer in the editor", () => {
     expect(copied.texts).toEqual(["Hola **mundo**"]);
     await userEvent.click(within(dialog).getByRole("button", { name: "Mandar a Deimos" }));
     expect(sent).toEqual([{ command: "chat", text: "Hola **mundo**" }]);
-    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(shadowScreen.queryByRole("dialog")).toBeNull();
   });
 
   it("stays open with what was written when the message is refused", async () => {
@@ -96,7 +98,7 @@ describe("the answer in the editor", () => {
     await act(async () => {
       fireEvent.click(within(dialog).getByRole("button", { name: "Mandar a Deimos" }));
     });
-    expect(screen.getByRole("dialog", { name: "Editar la respuesta" })).toBeTruthy();
+    expect(shadowScreen.getByRole("dialog", { name: "Editar la respuesta" })).toBeTruthy();
     expect(editorNamed("Texto de la respuesta").state.doc.toString()).toBe("Hola otra vez");
   });
 
@@ -104,14 +106,15 @@ describe("the answer in the editor", () => {
     const sent: AppCommand[] = [];
     const { dialog } = await openEditor("Hola", (command) => sent.push(command));
     await userEvent.click(within(dialog).getByRole("button", { name: "Cerrar" }));
-    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(shadowScreen.queryByRole("dialog")).toBeNull();
     expect(sent).toEqual([]);
   });
 
   it("closes with Esc", async () => {
-    const { dialog } = await openEditor("Hola");
-    fireEvent.keyDown(dialog, { key: "Escape" });
-    expect(screen.queryByRole("dialog")).toBeNull();
+    await openEditor("Hola");
+    const dialog = shadowScreen.getByRole("dialog", { name: "Editar la respuesta" });
+    fireEvent(dialog, new Event("cancel", { cancelable: true }));
+    await waitFor(() => expect(shadowScreen.queryByRole("dialog")).toBeNull());
   });
 
   it("keeps hostile Markdown as text, never elements or links", async () => {
@@ -137,7 +140,7 @@ describe("an answer being changed when Orbit quits or falls", () => {
     });
     await userEvent.click(within(dialog).getByRole("button", { name: "Cerrar" }));
     await userEvent.click(screen.getByRole("button", { name: "Editar y copiar" }));
-    await screen.findByRole("dialog");
+    await shadowScreen.findByRole("dialog");
     expect(editorNamed("Texto de la respuesta").state.doc.toString()).toBe("Hola Bruno");
     await userEvent.click(screen.getByRole("button", { name: "Descartar cambios" }));
     expect(window.localStorage.getItem(KEY)).toBeNull();
@@ -149,7 +152,7 @@ describe("an answer being changed when Orbit quits or falls", () => {
     const { MessageList: Reopened } = await import("./MessageList");
     render(<Reopened messages={[answer("Hola")]} send={() => true} />);
     await userEvent.click(screen.getByRole("button", { name: "Editar y copiar" }));
-    const dialog = await screen.findByRole("dialog", { name: "Editar la respuesta" });
+    const dialog = await overlayContent("Editar la respuesta");
     expect(within(dialog).getByRole("textbox", { name: "Texto de la respuesta" }).textContent).toBe(
       "Hola, Celia",
     );

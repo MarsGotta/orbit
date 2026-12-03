@@ -1,8 +1,11 @@
+import { KiProgress } from "@kimen/react/ki-progress";
+import "@kimen/tokens/css/ki-progress";
 import { useCopy } from "../i18n/CopyProvider";
 import type { ReactNode } from "react";
 
 import { Button } from "./Button";
 import { Spinner } from "./Spinner";
+import "./kimen-theme.css";
 import styles from "./ProgressCard.module.css";
 
 export interface ProgressCardProps {
@@ -34,9 +37,13 @@ export function ProgressCard({ children, remaining, percent, failed, onClose }: 
         )}
       </div>
       {!failed && shown !== null && (
-        <div aria-hidden="true" className={styles.track}>
-          <span className={styles.bar} data-progress="" style={{ width: `${shown}%` }} />
-        </div>
+        <KiProgress
+          aria-hidden="true"
+          className={styles.progress}
+          data-progress=""
+          label=""
+          value={shown}
+        />
       )}
     </div>
   );

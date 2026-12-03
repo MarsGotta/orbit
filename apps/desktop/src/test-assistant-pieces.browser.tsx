@@ -49,6 +49,19 @@ vi.mock("orbit-ui/bridge/attachments", () => ({
   attachmentBytes: () => Promise.resolve(new Uint8Array([37, 80, 68, 70]).buffer),
 }));
 
+function deferNativeClose(dialog: Element) {
+  let deferred = false;
+  const defer = (event: Event) => {
+    event.stopImmediatePropagation();
+    deferred = true;
+  };
+  dialog.addEventListener("close", defer, { capture: true, once: true });
+  return () => {
+    dialog.removeEventListener("close", defer, true);
+    if (deferred) dialog.dispatchEvent(new Event("close"));
+  };
+}
+
 it.each(["light", "dark"] as const)(
   "opens a generated PDF from the answer in %s",
   async (theme) => {
@@ -63,11 +76,21 @@ it.each(["light", "dark"] as const)(
     await userEvent.keyboard("{Enter}");
     const viewer = page.getByRole("dialog", { name: "informe.pdf" });
     await expect.element(viewer).toBeVisible();
-    await userEvent.keyboard("{Escape}");
-    await expect.element(viewer).not.toBeInTheDocument();
-    await expect.element(opener).toHaveFocus();
-    expect(runBridge({ command: "press", role: "button", name: "Ver informe.pdf" }).ok).toBe(true);
-    await expect.element(viewer).toBeVisible();
+    expect(viewer.element().matches(":modal")).toBe(true);
+    await expect.element(page.getByRole("button", { name: "Abrir", exact: true })).toHaveFocus();
+    // The native dialog can disappear before Kimen reports the close.
+    const resumeClose = deferNativeClose(viewer.element());
+    try {
+      await userEvent.keyboard("{Escape}");
+      await expect.element(viewer).not.toBeInTheDocument();
+      await expect.element(opener).toHaveFocus();
+      expect(runBridge({ command: "press", role: "button", name: "Ver informe.pdf" }).ok).toBe(
+        true,
+      );
+      await expect.element(viewer).toBeVisible();
+    } finally {
+      resumeClose();
+    }
   },
 );
 

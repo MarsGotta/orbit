@@ -1,10 +1,10 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { BeingRedone, ProgressCard } from "./ProgressCard";
 
 afterEach(cleanup);
 
-it("says what it is doing and how long is left, with a bar of how far it has gone", () => {
+it("says what it is doing and how long is left, with a bar of how far it has gone", async () => {
   render(
     <ProgressCard percent={38} remaining="unos 3 min">
       Rehaciendo la transcripción…
@@ -14,14 +14,21 @@ it("says what it is doing and how long is left, with a bar of how far it has gon
   expect(card.textContent).toContain("Rehaciendo la transcripción…");
   expect(card.textContent).toContain("unos 3 min");
   const bar = card.querySelector<HTMLElement>("[data-progress]");
-  expect(bar?.style.width).toBe("38%");
+  await waitFor(() =>
+    expect(
+      bar?.shadowRoot?.querySelector("[role=progressbar]")?.getAttribute("aria-valuenow"),
+    ).toBe("38"),
+  );
 });
 
-it("keeps the bar within 0 and 100 whatever it is told", () => {
+it("keeps the bar within 0 and 100 whatever it is told", async () => {
   render(<ProgressCard percent={140}>Rehaciendo la transcripción…</ProgressCard>);
-  expect(
-    screen.getByRole("status").querySelector<HTMLElement>("[data-progress]")?.style.width,
-  ).toBe("100%");
+  const bar = screen.getByRole("status").querySelector("[data-progress]");
+  await waitFor(() =>
+    expect(
+      bar?.shadowRoot?.querySelector("[role=progressbar]")?.getAttribute("aria-valuenow"),
+    ).toBe("100"),
+  );
 });
 
 it("in the queue, before any progress, it has no bar", () => {

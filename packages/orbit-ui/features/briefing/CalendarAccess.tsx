@@ -1,3 +1,5 @@
+import { KiCard } from "@kimen/react/ki-card";
+import "@kimen/tokens/css/ki-card";
 import { useCopy } from "../../i18n/CopyProvider";
 import { useState } from "react";
 import { Button } from "../../design/Button";
@@ -49,11 +51,11 @@ export function CalendarAccess({
     </Button>
   );
   return (
-    <section className={`${styles.card} ${styles.access}`}>
+    <KiCard className={`${styles.staticCard} ${styles.access}`}>
       <EmptyState action={action} icon="calendar" title={es.briefing.calendarTitle}>
         {denied ? es.briefing.calendarDenied : es.briefing.calendarText}
       </EmptyState>
       {!denied && <p className={styles.hint}>{es.briefing.calendarHint}</p>}
-    </section>
+    </KiCard>
   );
 }

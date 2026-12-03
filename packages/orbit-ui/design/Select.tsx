@@ -1,11 +1,14 @@
 import { KiOption } from "@kimen/react/ki-option";
-import { KiSelect } from "@kimen/react/ki-select";
+import {
+  defineCustomElement as defineKiSelect,
+  type KiSelect as SelectElement,
+} from "@kimen/elements/ki-select";
 import "@kimen/tokens/css/ki-select";
-import { useCallback, useEffect, useRef, type ComponentRef } from "react";
+import { createElement, useCallback, useEffect, useRef, type KeyboardEvent } from "react";
 import "./kimen-theme.css";
 import styles from "./Select.module.css";
 
-type SelectElement = ComponentRef<typeof KiSelect>;
+import { supportsSelectAnchoring } from "./select-anchoring";
 
 interface SelectProps {
   className?: string;
@@ -24,9 +27,8 @@ export function Select(props: SelectProps) {
   const shown = options.some((option) => option.value === value)
     ? value
     : (options[0]?.value ?? "");
-  // Older supported WebKit builds can open the popover but cannot anchor it.
-  if (globalThis.CSS?.supports?.("position-area", "bottom") === false)
-    return <NativeSelect {...props} value={shown} />;
+  if (!supportsSelectAnchoring()) return <NativeSelect {...props} value={shown} />;
+  defineKiSelect();
   return <KimenSelect {...props} value={shown} />;
 }
 
@@ -74,32 +76,33 @@ function KimenSelect({
   value,
 }: SelectProps) {
   const attach = useKimenTrigger(ref);
-  return (
-    <KiSelect
-      className={[styles.select, labelHidden && styles.labelHidden, className]
+  return createElement(
+    "ki-select",
+    {
+      className: [styles.select, labelHidden && styles.labelHidden, className]
         .filter(Boolean)
-        .join(" ")}
-      disabled={disabled}
-      id={id}
-      label={label}
-      onChange={(event) => {
-        const next = event.currentTarget.value;
-        event.currentTarget.value = value;
+        .join(" "),
+      disabled,
+      id,
+      label,
+      onchange: (event: Event) => {
+        const select = event.currentTarget as SelectElement;
+        const next = select.value;
+        select.value = value;
         if (next !== value) onChange(next);
-      }}
-      onKeyDown={(event) => {
+      },
+      onKeyDown: (event: KeyboardEvent) => {
         // The listbox handles Escape before a surrounding Orbit popover does.
         if (event.key === "Escape" && event.defaultPrevented) event.stopPropagation();
-      }}
-      ref={attach}
-      value={value}
-    >
-      {options.map((option) => (
-        <KiOption key={option.value} value={option.value}>
-          {option.label}
-        </KiOption>
-      ))}
-    </KiSelect>
+      },
+      ref: attach,
+      value,
+    },
+    options.map((option) => (
+      <KiOption key={option.value} value={option.value}>
+        {option.label}
+      </KiOption>
+    )),
   );
 }
 
@@ -132,7 +135,7 @@ function useKimenTrigger(ref: SelectProps["ref"]) {
   return useCallback((node: SelectElement | null) => {
     // Kimen distinguishes an explicit empty option from a missing default
     // by the attribute, even when the React adapter sets value to "".
-    node?.setAttribute("value", "");
+    if (node?.value === "") node.setAttribute("value", "");
     host.current = node;
   }, []);
 }

@@ -1,3 +1,6 @@
+import { KiCard } from "@kimen/react/ki-card";
+import "@kimen/tokens/css/ki-card";
+import "./kimen-theme.css";
 import type { ReactNode } from "react";
 import styles from "./Card.module.css";
 
@@ -7,8 +10,8 @@ export interface CardProps {
 
 export function Card({ children }: CardProps) {
   return (
-    <section className={styles.card}>
+    <KiCard className={styles.card}>
       <div className={styles.content}>{children}</div>
-    </section>
+    </KiCard>
   );
 }

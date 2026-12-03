@@ -1,9 +1,10 @@
+import { overlayContent } from "../../design/test-overlay-dom";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Attachment } from "../../bridge/generated/Attachment";
 import type { ChatMessage } from "../../bridge/generated/ChatMessage";
-import { shadowWithin } from "../../test-shadow-screen";
+import { shadowScreen, shadowWithin } from "../../test-shadow-screen";
 import { MessageList } from "./MessageList";
 
 // A message shows what it carried: images as thumbnails and a PDF as a chip,
@@ -129,20 +130,20 @@ describe("images", () => {
   it("opens the viewer, moves between the images of the conversation, copies and closes", async () => {
     show([message("1", [plano]), message("2", [notas, fachada])]);
     await userEvent.click(await screen.findByRole("button", { name: "Ver plano.png" }));
-    const viewer = await screen.findByRole("dialog", { name: "plano.png" });
+    const viewer = await overlayContent("plano.png");
     expect(viewer.textContent).toContain("Imagen · 2 KB · 1 de 2");
     expect(within(viewer).getByRole("button", { name: "Anterior" })).toHaveProperty(
       "disabled",
       true,
     );
     await userEvent.click(within(viewer).getByRole("button", { name: "Siguiente" }));
-    await screen.findByRole("dialog", { name: "fachada.jpg" });
-    fireEvent.keyDown(screen.getByRole("dialog"), { key: "ArrowLeft" });
-    await screen.findByRole("dialog", { name: "plano.png" });
-    await userEvent.click(
-      within(screen.getByRole("dialog")).getByRole("button", { name: "fachada.jpg" }),
-    );
-    const second = await screen.findByRole("dialog", { name: "fachada.jpg" });
+    await overlayContent("fachada.jpg");
+    fireEvent.keyDown(within(viewer).getByRole("button", { name: "Anterior" }), {
+      key: "ArrowLeft",
+    });
+    await overlayContent("plano.png");
+    await userEvent.click(within(viewer).getByRole("button", { name: "fachada.jpg" }));
+    const second = await overlayContent("fachada.jpg");
     expect(within(second).getByRole("button", { name: "Siguiente" })).toHaveProperty(
       "disabled",
       true,
@@ -153,8 +154,11 @@ describe("images", () => {
       "image/jpeg",
     );
     expect(await within(second).findByText("✓ Copiada")).toBeTruthy();
-    fireEvent.keyDown(second, { key: "Escape" });
-    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent(
+      shadowScreen.getByRole("dialog", { name: "fachada.jpg" }),
+      new Event("cancel", { cancelable: true }),
+    );
+    await waitFor(() => expect(shadowScreen.queryByRole("dialog")).toBeNull());
     expect(bridge.attachmentBytes).toHaveBeenCalledTimes(6);
   });
 
@@ -168,13 +172,13 @@ describe("images", () => {
     );
     show([message("1", [plano])]);
     await userEvent.click(await screen.findByRole("button", { name: "Ver plano.png" }));
-    const viewer = await screen.findByRole("dialog", { name: "plano.png" });
+    const viewer = await overlayContent("plano.png");
     await userEvent.click(within(viewer).getByRole("button", { name: "Abrir" }));
     expect(within(viewer).getByText("Abriendo…")).toBeTruthy();
     expect(bridge.openAttachment).toHaveBeenCalledWith("a-plano", false);
     await act(async () => opened());
     await userEvent.click(within(viewer).getByRole("button", { name: "Cerrar" }));
-    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(shadowScreen.queryByRole("dialog")).toBeNull();
   });
 
   it("a thumbnail that cannot be loaded says why instead of a broken image", async () => {
@@ -208,7 +212,7 @@ describe("PDFs and other files", () => {
     const pdf = screen.getByRole("button", { name: "Ver informe.pdf" });
     await shadowWithin(pdf).findByText("12 páginas · 3 MB");
     await userEvent.click(pdf);
-    const viewer = await screen.findByRole("dialog", { name: "informe.pdf" });
+    const viewer = await overlayContent("informe.pdf");
     expect(viewer.textContent).toContain("PDF · 12 páginas · 3 MB · 1 de 1");
     const frame = await waitFor(() => {
       const element = viewer.querySelector("iframe");
@@ -253,7 +257,7 @@ it("loads only near the viewport, releases on leaving, and reloads the original 
   await screen.findByRole("img", { name: "plano.png" });
   expect(bridge.attachmentBytes.mock.calls).toEqual([[plano.id], [plano.id]]);
   await userEvent.click(screen.getByRole("button", { name: "Ver plano.png" }));
-  const viewer = await screen.findByRole("dialog", { name: "plano.png" });
+  const viewer = await overlayContent("plano.png");
   await within(viewer).findByRole("img", { name: "plano.png" });
   expect(bridge.attachmentBytes.mock.calls).toEqual([[plano.id], [plano.id], [plano.id]]);
   await act(async () => visibility.get(slot)?.(false));

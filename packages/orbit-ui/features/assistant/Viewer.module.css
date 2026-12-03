@@ -1,13 +1,27 @@
 /* The attachment viewer: full screen over the Assistant, on an almost opaque ground. */
 .viewer {
-  position: fixed;
-  inset: 0;
-  z-index: 40;
+  --ki-dialog-padding: 0px;
+  --ki-dialog-min-width: 100%;
+  --ki-dialog-max-width: 100%;
+  --ki-dialog-bg: color-mix(in srgb, var(--o-bg) 97%, transparent);
+  --ki-dialog-border: 0;
+  --ki-dialog-radius: 0;
+  --ki-dialog-shadow: none;
+  --ki-dialog-backdrop-bg: transparent;
+}
+
+.viewer::part(dialog) {
+  block-size: 100%;
+}
+
+.viewer::part(body) {
+  flex: 1;
+}
+
+.layout {
   display: flex;
+  height: 100%;
   flex-direction: column;
-  background: color-mix(in srgb, var(--o-bg) 97%, transparent);
-  color: var(--o-ink);
-  animation: viewer-in var(--o-dur-in, 180ms) var(--o-ease, ease) both;
 }
 
 .header {
@@ -155,16 +169,4 @@
 .viewer :focus-visible {
   outline: 2px solid var(--o-accText);
   outline-offset: 2px;
-}
-
-@keyframes viewer-in {
-  from {
-    opacity: 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .viewer {
-    animation: none;
-  }
 }

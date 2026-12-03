@@ -1,3 +1,4 @@
+import { clickRadio } from "../design/test-radio";
 import { render, screen, waitFor } from "@testing-library/react";
 import { shadowScreen } from "../test-shadow-screen";
 import userEvent from "@testing-library/user-event";
@@ -20,19 +21,25 @@ describe("a choice kept until it is confirmed", () => {
   it("«Cuando empieces una videollamada» stays where the person put it", async () => {
     const send = accepted();
     render(<CallPreferenceList preference="notify" send={send} />);
-    await userEvent.click(screen.getByRole("radio", { name: /^Grabar sin preguntar/ }));
+    clickRadio(
+      await shadowScreen.findByRole<HTMLInputElement>("radio", { name: /^Grabar sin preguntar/ }),
+    );
     expect(send).toHaveBeenCalledWith({ command: "call_preference", preference: "record" });
-    expect(screen.getByRole("radio", { name: /^Grabar sin preguntar/ })).toHaveProperty(
+    expect(shadowScreen.getByRole("radio", { name: /^Grabar sin preguntar/ })).toHaveProperty(
       "checked",
       true,
     );
   });
 
   it("…and goes back when the order is refused", async () => {
-    render(<CallPreferenceList preference="notify" send={refused()} />);
-    await userEvent.click(screen.getByRole("radio", { name: /^Grabar sin preguntar/ }));
+    const send = refused();
+    render(<CallPreferenceList preference="notify" send={send} />);
+    clickRadio(
+      await shadowScreen.findByRole<HTMLInputElement>("radio", { name: /^Grabar sin preguntar/ }),
+    );
+    expect(send).toHaveBeenCalledWith({ command: "call_preference", preference: "record" });
     await waitFor(() =>
-      expect(screen.getByRole("radio", { name: /^Avisarme \(recomendado\)/ })).toHaveProperty(
+      expect(shadowScreen.getByRole("radio", { name: /^Avisarme \(recomendado\)/ })).toHaveProperty(
         "checked",
         true,
       ),

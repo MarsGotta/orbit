@@ -1,3 +1,6 @@
+import { KiAvatar } from "@kimen/react/ki-avatar";
+import "@kimen/tokens/css/ki-avatar";
+import "./kimen-theme.css";
 import styles from "./AssistantAvatar.module.css";
 
 /** 18 over each answer, 20 in the conversation list, 26 in a header, 28 in «Tus asistentes»,
@@ -17,11 +20,10 @@ export function AssistantAvatar({ name, color, size }: AssistantAvatarProps) {
   // The first character as a person sees it, even outside the basic plane.
   const initial = Array.from(name.trim())[0]?.toLocaleUpperCase("es") ?? "";
   return (
-    <span
+    <KiAvatar
       aria-hidden="true"
       className={`${styles.avatar} ${styles[`c${color}`]} ${styles[`size${size}`]}`}
-    >
-      {initial}
-    </span>
+      initials={initial}
+    />
   );
 }

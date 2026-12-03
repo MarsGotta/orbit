@@ -1,3 +1,5 @@
+import { KiBadge } from "@kimen/react/ki-badge";
+import "@kimen/tokens/css/ki-badge";
 import { useCopy } from "../../i18n/CopyProvider";
 import { useId } from "react";
 import type { AppCommand } from "../../bridge/generated";
@@ -48,7 +50,11 @@ function AssistantCard({
         <span className={styles.cardName}>
           <span className={styles.cardTitle}>
             <span id={id}>{agent.name}</span>
-            {primary && <span className={styles.pill}>{copy.primaryBadge}</span>}
+            {primary && (
+              <KiBadge className={styles.pill} size="xs">
+                {copy.primaryBadge}
+              </KiBadge>
+            )}
           </span>
           <span className={styles.cardService}>{copy.serviceCard(agent.service)}</span>
         </span>

@@ -1,3 +1,5 @@
+import { KiBadge } from "@kimen/react/ki-badge";
+import "@kimen/tokens/css/ki-badge";
 import { useCopy } from "../../i18n/CopyProvider";
 import { useId } from "react";
 import type { AppCommand } from "../../bridge/generated";
@@ -144,7 +146,7 @@ export function AssistantHome({
           <div className={styles.homeTitle}>
             <h1>{agent.name}</h1>
             {agent.id === primaryId && agents.length > 1 && (
-              <span className={styles.pill}>{copy.primaryBadge}</span>
+              <KiBadge children={copy.primaryBadge} className={styles.pill} size="xs" />
             )}
           </div>
           {agent.description !== undefined && agent.description !== "" && (

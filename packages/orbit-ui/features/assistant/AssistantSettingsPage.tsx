@@ -1,3 +1,5 @@
+import { KiBadge } from "@kimen/react/ki-badge";
+import "@kimen/tokens/css/ki-badge";
 import { useCopy } from "../../i18n/CopyProvider";
 import { useState } from "react";
 import type { AppCommand } from "../../bridge/generated";
@@ -98,7 +100,9 @@ function SettingsHead({
         <div className={styles.settingsTitleRow}>
           <h1>{copy.settingsTitle(agent.name)}</h1>
           {agent.id === snapshot.settings.default_agent_id && agents.length > 1 && (
-            <span className={styles.pill}>{copy.primaryBadge}</span>
+            <KiBadge className={styles.pill} size="xs">
+              {copy.primaryBadge}
+            </KiBadge>
           )}
           <AssistantIdentity
             agent={agent}

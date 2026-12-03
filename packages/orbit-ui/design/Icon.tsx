@@ -1,4 +1,13 @@
-import type { ReactNode } from "react";
+import { KiIcon } from "@kimen/react/ki-icon";
+import "@kimen/elements/icons/chevron-down";
+import "@kimen/elements/icons/chevron-left";
+import "@kimen/elements/icons/chevron-right";
+import "@kimen/elements/icons/minus";
+import "@kimen/elements/icons/plus";
+import "@kimen/elements/icons/x";
+import "@kimen/tokens/css/ki-icon";
+import "./kimen-theme.css";
+import type { CSSProperties, ReactNode } from "react";
 import styles from "./Icon.module.css";
 
 /**
@@ -122,13 +131,13 @@ const icons = {
     <path d="M20 11a8 8 0 0 0-14.3-4.3L4 9M4 4v5h5M4 13a8 8 0 0 0 14.3 4.3L20 15M20 20v-5h-5" />,
   ],
   check: [2.6, <path d="M5 12.5l4.5 4.5L19 7.5" />],
-  plus: [2.2, <path d="M12 5v14M5 12h14" />],
+  plus: [2.2, "plus"],
   // Not in the redesign's set; only the call orb still uses it.
-  minus: [2.2, <path d="M5 12h14" />],
-  close: [2, <path d="M6 6l12 12M18 6L6 18" />],
-  previous: [2, <path d="M15 6l-6 6 6 6" />],
-  next: [2, <path d="M9 6l6 6-6 6" />],
-  chevron: [2, <path d="M6 9l6 6 6-6" />],
+  minus: [2.2, "minus"],
+  close: [2, "x"],
+  previous: [2, "chevron-left"],
+  next: [2, "chevron-right"],
+  chevron: [2, "chevron-down"],
   // The annex's icons: an assistant's settings, the actions under an answer and an image's.
   gear: [
     1.8,
@@ -181,6 +190,10 @@ export interface IconProps {
 
 export function Icon({ name, size = 20, title }: IconProps) {
   const [stroke, body] = icons[name];
+  if (typeof body === "string") {
+    const style = { width: size, height: size, "--ki-icon-stroke-width": stroke } as CSSProperties;
+    return <KiIcon className={styles.icon} label={title} name={body} style={style} />;
+  }
   return (
     <svg
       aria-hidden={title ? undefined : true}

@@ -1,6 +1,7 @@
+import { clickRadio } from "../../design/test-radio";
 import { overlayContent } from "../../design/test-overlay-dom";
-import { shadowScreen } from "../../test-shadow-screen";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { shadowScreen, shadowWithin } from "../../test-shadow-screen";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { OpenNoteSnapshot } from "../../bridge/generated/OpenNoteSnapshot";
 import { es } from "../../i18n/es";
@@ -111,8 +112,11 @@ describe("the transcript is what the hub computed", () => {
     fireEvent.click(within(menu).getByRole("button", { name: "+ Añadir «Ada»" }));
     expect(within(menu).getByRole("heading", { name: "¿Dónde pongo «Ada»?" })).toBeTruthy();
     expect(
-      (within(menu).getByRole("radio", { name: "Solo en este turno (00:00)" }) as HTMLInputElement)
-        .checked,
+      (
+        await shadowWithin(menu).findByRole<HTMLInputElement>("radio", {
+          name: "Solo en este turno (00:00)",
+        })
+      ).checked,
     ).toBe(true);
     await act(async () => {
       fireEvent.click(within(menu).getByRole("button", { name: "Aplicar" }));
@@ -220,11 +224,18 @@ it.each([false, true])(
     fireEvent.click(within(menu).getByRole("button", { name: "Lucía" }));
     expect(send).not.toHaveBeenCalled();
     expect(
-      (within(menu).getByRole("radio", { name: "Solo en este turno (00:21)" }) as HTMLInputElement)
-        .checked,
+      (
+        await shadowWithin(menu).findByRole<HTMLInputElement>("radio", {
+          name: "Solo en este turno (00:21)",
+        })
+      ).checked,
     ).toBe(true);
     if (wholeVoice)
-      fireEvent.click(within(menu).getByRole("radio", { name: "En los 2 turnos de Persona 1" }));
+      clickRadio(
+        await shadowWithin(menu).findByRole<HTMLInputElement>("radio", {
+          name: "En los 2 turnos de Persona 1",
+        }),
+      );
     await act(async () => {
       fireEvent.click(within(menu).getByRole("button", { name: "Aplicar" }));
     });
@@ -261,7 +272,11 @@ it("says «Guardando…» on «Aplicar» until the order is taken", async () => 
   render(<TranscriptTab note={voicesNote()} send={() => taken} />);
   fireEvent.click(screen.getAllByRole("button", { name: unnamed })[0]!);
   fireEvent.click(within(await overlayContent()).getByRole("button", { name: "Lucía" }));
-  fireEvent.click(screen.getByRole("radio", { name: "En los 2 turnos de Persona 1" }));
+  clickRadio(
+    await shadowScreen.findByRole<HTMLInputElement>("radio", {
+      name: "En los 2 turnos de Persona 1",
+    }),
+  );
   fireEvent.click(screen.getByRole("button", { name: "Aplicar" }));
   expect(screen.getByRole("button", { name: /Guardando…/ })).toBeTruthy();
   await act(async () => {
@@ -315,9 +330,12 @@ it("supports choosing an existing voice by keyboard after searching", async () =
   fireEvent.keyDown(search, { key: "Enter" });
   expect(screen.getByRole("heading", { name: "¿Dónde pongo «Lucía»?" })).toBeTruthy();
   expect(send).not.toHaveBeenCalled();
-  fireEvent.keyDown(screen.getByRole("radio", { name: "Solo en este turno (00:01)" }), {
-    key: "Escape",
-  });
+  fireEvent.keyDown(
+    await shadowScreen.findByRole("radio", { name: "Solo en este turno (00:01)" }),
+    {
+      key: "Escape",
+    },
+  );
   expect(shadowScreen.queryByRole("dialog")).toBeNull();
 });
 
@@ -415,7 +433,7 @@ describe("«Rehacer transcripción» (annex, change 7)", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("keeps the old transcript dimmed while queued and running, with the hub's progress", () => {
+  it("keeps the old transcript dimmed while queued and running, with the hub's progress", async () => {
     const value = note();
     const { container, rerender } = render(<TranscriptTab note={value} send={vi.fn(send0)} />);
     for (const [final_pass, words] of [
@@ -440,8 +458,11 @@ describe("«Rehacer transcripción» (annex, change 7)", () => {
       ).toBe(true);
     }
     expect(screen.getByText("unos 2 min")).toBeTruthy();
-    expect((container.querySelector("[data-progress]") as HTMLElement | null)?.style.width).toBe(
-      "25%",
+    const bar = container.querySelector("[data-progress]");
+    await waitFor(() =>
+      expect(
+        bar?.shadowRoot?.querySelector("[role=progressbar]")?.getAttribute("aria-valuenow"),
+      ).toBe("25"),
     );
   });
 

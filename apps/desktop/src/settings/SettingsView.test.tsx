@@ -1,3 +1,4 @@
+import { clickRadio } from "orbit-ui/design/test-radio";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { shadowScreen, shadowWithin } from "orbit-ui/test-shadow-screen";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -414,18 +415,17 @@ describe("Privacidad y permisos", () => {
 });
 
 describe("Grabación y llamadas", () => {
-  it("chooses what a video call does, with nothing chosen while it is unknown", () => {
+  it("chooses what a video call does, with nothing chosen while it is unknown", async () => {
     const { send, rerender } = renderSettings({
       section: "grabacion",
       overrides: { meeting: { call_preference: null } },
     });
-    const choices = screen.getByRole("radiogroup", { name: "Al detectar una llamada" });
+    const group = await shadowScreen.findByRole("radiogroup", { name: "Al detectar una llamada" });
+    const choices = shadowWithin((group.getRootNode() as ShadowRoot).host as HTMLElement);
     expect(
-      within(choices)
-        .getAllByRole<HTMLInputElement>("radio")
-        .map((radio) => radio.checked),
+      (await choices.findAllByRole<HTMLInputElement>("radio")).map((radio) => radio.checked),
     ).toEqual([false, false, false]);
-    fireEvent.click(within(choices).getByRole("radio", { name: /Grabar sin preguntar/ }));
+    clickRadio(choices.getByRole<HTMLInputElement>("radio", { name: /Grabar sin preguntar/ }));
     expect(send).toHaveBeenCalledWith({ command: "call_preference", preference: "record" });
     rerender(
       <SettingsView
@@ -438,7 +438,8 @@ describe("Grabación y llamadas", () => {
       />,
     );
     expect(
-      screen.getByRole<HTMLInputElement>("radio", { name: /Avisarme \(recomendado\)/ }).checked,
+      shadowScreen.getByRole<HTMLInputElement>("radio", { name: /Avisarme \(recomendado\)/ })
+        .checked,
     ).toBe(true);
   });
 

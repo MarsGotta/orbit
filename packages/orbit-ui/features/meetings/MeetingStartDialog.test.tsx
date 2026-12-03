@@ -1,4 +1,5 @@
 import "../../design/test-overlay-dom";
+import { clickRadio } from "../../design/test-radio";
 import { shadowScreen } from "../../test-shadow-screen";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -68,7 +69,9 @@ const sources: [string, MeetingAudio][] = [
 it.each(sources)("recording «%s» sends orbit-core's audio selection", async (source, audio) => {
   const { sent } = open(view());
   expect(sent).toEqual([{ command: "audio_sources_refresh" }]);
-  await userEvent.click(screen.getByRole("radio", { name: new RegExp(source) }));
+  clickRadio(
+    await shadowScreen.findByRole<HTMLInputElement>("radio", { name: new RegExp(source) }),
+  );
   await userEvent.click(startButton());
   expect(sent).toContainEqual({ command: "meeting_start", title: "", audio });
 });
@@ -130,7 +133,9 @@ it("suggests nothing for an event hours away", () => {
 
 it("the chosen application is one of the chips of what plays now", async () => {
   const { sent } = open(view());
-  await userEvent.click(screen.getByRole("radio", { name: /Una app concreta/ }));
+  clickRadio(
+    await shadowScreen.findByRole<HTMLInputElement>("radio", { name: /Una app concreta/ }),
+  );
   expect(screen.getByText("Suenan ahora:")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Orbit Pruebas", pressed: true })).toBeTruthy();
   await userEvent.click(screen.getByRole("button", { name: "Llamadas Norte", pressed: false }));
@@ -145,16 +150,25 @@ it("the chosen application is one of the chips of what plays now", async () => {
   });
 });
 
-it("says it is looking for applications while the list arrives, and why it has none after", () => {
+it("says it is looking for applications while the list arrives, and why it has none after", async () => {
   vi.useFakeTimers();
+  const started = Date.now();
   const { sent } = open(view({}, { applications: [], applications_state: "unavailable" }));
-  const option = screen.getByRole("radio", { name: /Una app concreta/ });
-  expect(option.closest("label")?.textContent).toContain("Buscando apps con sonido…");
-  fireEvent.click(option);
+  let option: HTMLInputElement | undefined;
+  await act(async () => {
+    option = await vi.waitFor(() =>
+      shadowScreen.getByRole<HTMLInputElement>("radio", { name: /Una app concreta/ }),
+    );
+  });
+  if (!option) throw new Error("Missing the application radio");
+  expect((option.getRootNode() as ShadowRoot).host.textContent).toContain(
+    "Buscando apps con sonido…",
+  );
+  clickRadio(option);
   expect(startButton().hasAttribute("disabled")).toBe(true);
   const why = document.getElementById(startButton().getAttribute("aria-describedby") ?? "");
   expect(why?.textContent).toBe("Buscando apps con sonido…");
-  act(() => vi.advanceTimersByTime(10_000));
+  act(() => vi.advanceTimersByTime(10_000 - (Date.now() - started)));
   expect(screen.getByText("No se pudo saber qué apps suenan ahora.")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Volver a buscar" }));
   expect(sent.filter((command) => command.command === "audio_sources_refresh")).toHaveLength(2);
@@ -163,7 +177,9 @@ it("says it is looking for applications while the list arrives, and why it has n
 
 it("says when no application plays audio", async () => {
   open(view({}, { applications: [], applications_state: "empty" }));
-  await userEvent.click(screen.getByRole("radio", { name: /Una app concreta/ }));
+  clickRadio(
+    await shadowScreen.findByRole<HTMLInputElement>("radio", { name: /Una app concreta/ }),
+  );
   expect(
     screen.getByText("Ninguna app suena ahora. Pon el sonido en la app y vuelve a buscar."),
   ).toBeTruthy();
@@ -184,7 +200,9 @@ it("the missing screen permission stops every source but the microphone", async 
   open(view({ permissions: { microphone: "granted", screen: "denied" } }));
   expect(screen.getByText("Falta el permiso de pantalla y audio del sistema")).toBeTruthy();
   expect(startButton().hasAttribute("disabled")).toBe(true);
-  await userEvent.click(screen.getByRole("radio", { name: /Solo mi micrófono/ }));
+  clickRadio(
+    await shadowScreen.findByRole<HTMLInputElement>("radio", { name: /Solo mi micrófono/ }),
+  );
   expect(screen.queryByText("Falta el permiso de pantalla y audio del sistema")).toBeNull();
   expect(startButton().hasAttribute("disabled")).toBe(false);
 });

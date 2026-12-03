@@ -78,3 +78,18 @@
   align-items: center;
   gap: var(--o-space-8);
 }
+
+.custom::part(heading) {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  clip-path: inset(50%);
+}
+
+.custom::part(body),
+.custom::part(footer) {
+  text-align: start;
+}

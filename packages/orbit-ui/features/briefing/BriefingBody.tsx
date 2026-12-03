@@ -1,3 +1,5 @@
+import { KiCard } from "@kimen/react/ki-card";
+import "@kimen/tokens/css/ki-card";
 import { useCopy } from "../../i18n/CopyProvider";
 import type { AppView as AppSnapshot } from "../../state/app-view";
 import type { BriefingSnapshot } from "../../bridge/generated/BriefingSnapshot";
@@ -94,7 +96,7 @@ function AgendaUnknown({
 function NoMeetings({ onRecord, zero }: { onRecord: () => void; zero: boolean }) {
   const es = useCopy();
   return (
-    <section className={styles.card}>
+    <KiCard className={styles.staticCard}>
       <EmptyState
         action={
           <Button onClick={onRecord} size={36} variant="accent">
@@ -106,7 +108,7 @@ function NoMeetings({ onRecord, zero }: { onRecord: () => void; zero: boolean })
       >
         {es.briefing.noMeetingsText}
       </EmptyState>
-    </section>
+    </KiCard>
   );
 }
 

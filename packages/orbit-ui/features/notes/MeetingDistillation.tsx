@@ -1,3 +1,5 @@
+import { KiBadge } from "@kimen/react/ki-badge";
+import "@kimen/tokens/css/ki-badge";
 import { useState } from "react";
 import { useCopy } from "../../i18n/CopyProvider";
 import { Button } from "../../design/Button";
@@ -30,10 +32,12 @@ export function MeetingDistillation({ port, meetingId }: { port?: VaultPort; mee
               : copy.reviewTip(countChanges(proposal.changes), countNotes(proposal))
           }
         >
-          <span aria-hidden="true">●</span>
-          {proposal.status === "applied"
-            ? copy.inNotes(countChanges(proposal.changes))
-            : copy.reviewPill(countChanges(proposal.changes))}
+          <KiBadge tone={proposal.status === "applied" ? "success" : "warning"}>
+            <span aria-hidden="true">●</span>
+            {proposal.status === "applied"
+              ? copy.inNotes(countChanges(proposal.changes))
+              : copy.reviewPill(countChanges(proposal.changes))}
+          </KiBadge>
         </a>
       )}
       {proposal !== undefined && !pill && !["discarded", "undone"].includes(proposal.status) && (

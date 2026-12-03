@@ -38,11 +38,21 @@
 }
 
 /* A card: surface, a line, no shadow; parts inside are split by a line. */
-.card {
+.card,
+.staticCard {
   margin: 0;
   border: 1px solid var(--o-line);
   border-radius: 14px;
   background: var(--o-surface);
+}
+
+.staticCard {
+  --ki-card-padding-block: 0px;
+  --ki-card-body-padding: 0px;
+  --ki-card-border-width: 0px;
+  --ki-card-elevation: none;
+  --ki-card-bg: transparent;
+  --ki-card-fg: inherit;
 }
 
 /* The next meeting, or the one being recorded. */

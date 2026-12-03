@@ -1,3 +1,4 @@
+import { clickRadio } from "./test-radio";
 import { shadowScreen } from "../test-shadow-screen";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
@@ -79,7 +80,7 @@ it("tabs mark the chosen one, move with the arrows and label their panel", () =>
   expect(screen.getByRole("tabpanel", { name: "Acciones · 3" }).textContent).toBe("Las acciones");
 });
 
-it("the radio list is real radios, each with its help", () => {
+it("the radio list is real radios, each with its help", async () => {
   function Audio() {
     const [value, setValue] = useState("system");
     return (
@@ -100,9 +101,12 @@ it("the radio list is real radios, each with its help", () => {
     );
   }
   render(<Audio />);
-  expect(screen.getByRole("radiogroup", { name: "Qué audio grabar" })).toBeTruthy();
-  const mic = screen.getByRole("radio", { name: /Solo mi micrófono/ }) as HTMLInputElement;
-  fireEvent.click(mic);
+  expect(await shadowScreen.findByRole("radiogroup", { name: "Qué audio grabar" })).toBeTruthy();
+  const mic = await shadowScreen.findByRole<HTMLInputElement>("radio", {
+    name: "Solo mi micrófono Para una reunión en persona",
+  });
+  expect(mic).toBeInstanceOf(HTMLInputElement);
+  clickRadio(mic);
   expect(mic.checked).toBe(true);
 });
 

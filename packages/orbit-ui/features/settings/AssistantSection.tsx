@@ -1,3 +1,5 @@
+import { KiBadge } from "@kimen/react/ki-badge";
+import "@kimen/tokens/css/ki-badge";
 import { Select } from "../../design/Select";
 import { rowState } from "./assistant-row-state";
 import { useCopy } from "../../i18n/CopyProvider";
@@ -55,7 +57,9 @@ function AssistantRows({ snapshot }: { snapshot: AppSnapshot }) {
                 )}
               </span>
               {agent.id === primaryId && agents.length > 1 && (
-                <span className={styles.pill}>{assistantsCopy.primaryBadge}</span>
+                <KiBadge className={styles.pill} size="xs">
+                  {assistantsCopy.primaryBadge}
+                </KiBadge>
               )}
               {state !== null && (
                 <span

@@ -4,6 +4,7 @@ import {
   renderUiSpec,
   type ActionEvent,
   type Catalog,
+  type RenderDiagnostic,
 } from "@kimen/catalog";
 import { defineCustomElement as defineKiAlert } from "@kimen/elements/ki-alert";
 import { defineCustomElement as defineKiBadge } from "@kimen/elements/ki-badge";
@@ -29,6 +30,8 @@ import { defineCustomElement as defineKiTextarea } from "@kimen/elements/ki-text
 import { components, excluded_properties } from "../../../../contracts/genui/allowed.json";
 import type { GeneratedUiAction } from "../../bridge/generated/GeneratedUiAction";
 import type { ChatMessage } from "../../bridge/generated/ChatMessage";
+import { supportsSelectAnchoring } from "../../design/select-anchoring";
+import { prepareNativeSelects } from "./GeneratedSurfaceSelect";
 import "./generated-surface-tokens.css";
 
 // Match the hub's one-form budgets: enough room for a nested table in a card
@@ -83,6 +86,7 @@ const elementRegistrars: Readonly<Record<string, () => void>> = {
 
 for (const tag of components) {
   if (!tag.startsWith("ki-")) continue;
+  if (tag === "ki-select" && !supportsSelectAnchoring()) continue;
   const define = elementRegistrars[tag];
   if (define === undefined) throw new Error("Missing Orbit chat UI component registration");
   define();
@@ -183,19 +187,34 @@ export function renderGeneratedSurface(
 ): RenderCause | undefined {
   const refusal = treeRefusal(ui.spec);
   if (refusal !== undefined) return refusal;
-  const result = renderUiSpec(ui.spec, {
-    surface,
+  const options = {
     catalog,
     catalogSchemaVersion: ui.catalog_version,
     allowedUrlOrigins: [],
     budgets: { maxBytes: MAX_UI_BYTES, maxNodes: MAX_UI_NODES, maxDepth: MAX_UI_DEPTH },
+  };
+  let input = ui.spec;
+  let renderCatalog = catalog;
+  if (!supportsSelectAnchoring()) {
+    const prepared = prepareNativeSelects(input, options);
+    if (!prepared.ok) return diagnosticCause(prepared.diagnostics[0]);
+    input = prepared.spec;
+    renderCatalog = prepared.catalog;
+  }
+  const result = renderUiSpec(input, {
+    ...options,
+    surface,
+    catalog: renderCatalog,
     // A gesture we discard is local to this surface. Let the callback drop
     // it at once so Kimen never buffers it for delivery after the receipt.
     isLocalAction: blocked,
     onAction: (event) => submit(actionValues(ui.spec, event)),
   });
-  if (result.ok) return undefined;
-  const rule = result.diagnostics[0]?.rule;
+  return result.ok ? undefined : diagnosticCause(result.diagnostics[0]);
+}
+
+function diagnosticCause(diagnostic: RenderDiagnostic | undefined): RenderCause {
+  const rule = diagnostic?.rule;
   return rule !== undefined && Object.hasOwn(diagnosticCauses, rule)
     ? diagnosticCauses[rule as keyof typeof diagnosticCauses]
     : "catalog_validation";

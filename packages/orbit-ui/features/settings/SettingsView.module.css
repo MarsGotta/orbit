@@ -385,11 +385,18 @@
 }
 
 .pill {
+  --ki-badge-xs-height: calc(12px * 1.4 + 4px);
+  --ki-badge-xs-padding-inline: 8px;
+  --ki-badge-xs-radius: var(--o-radius-pill);
+  --ki-badge-neutral-bg: transparent;
+  --ki-badge-neutral-fg: var(--o-ink2);
+
   flex: none;
-  padding: 1px 8px;
+}
+
+.pill::part(badge) {
   border: 1px solid var(--o-line2);
-  border-radius: var(--o-radius-pill);
-  color: var(--o-ink2);
+  box-shadow: none;
   font: 500 12px/1.4 var(--o-font-sans);
 }
 

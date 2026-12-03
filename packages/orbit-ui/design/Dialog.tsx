@@ -1,7 +1,14 @@
 import { KiDialog } from "@kimen/react/ki-dialog";
 import "@kimen/tokens/css/ki-dialog";
 import { useCopy } from "../i18n/CopyProvider";
-import { useEffect, useLayoutEffect, useRef, type ComponentRef, type ReactNode } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  type ComponentRef,
+  type ReactNode,
+} from "react";
 
 import { Icon } from "./Icon";
 import "./kimen-theme.css";
@@ -26,31 +33,26 @@ const FIELDS =
 export function Dialog({ title, subtitle, children, footer, onClose }: DialogProps) {
   const es = useCopy();
   const content = useRef<HTMLDivElement>(null);
-  const previous = useRef<Element | null>(null);
   useLayoutEffect(() => {
-    previous.current = document.activeElement;
     // Keep the close button first in Tab order while entering at the first field.
     const field = content.current?.querySelector<HTMLElement>(FIELDS);
     if (!field || content.current?.querySelector("[autofocus]")) return;
     field.setAttribute("autofocus", "");
     return () => field.removeAttribute("autofocus");
   }, []);
-  const surface = useDialogSurface(subtitle, Boolean(footer));
-  useEffect(() => {
-    return () => {
-      const opener = previous.current;
-      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
-    };
-  }, []);
   return (
-    <KiDialog
-      className={styles.dialog}
-      closeOnBackdrop
-      heading={title}
-      onKiClose={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-      ref={surface}
+    <DialogSurface
+      title={title}
+      subtitle={subtitle}
+      onClose={onClose}
+      footer={
+        footer && (
+          <footer className={styles.footer}>
+            <span className={styles.hint}>{es.controls.escToClose}</span>
+            <div className={styles.actions}>{footer}</div>
+          </footer>
+        )
+      }
     >
       <div className={styles.content} ref={content}>
         <button
@@ -64,17 +66,61 @@ export function Dialog({ title, subtitle, children, footer, onClose }: DialogPro
         {subtitle && <p className={styles.subtitle}>{subtitle}</p>}
         {children}
       </div>
-      {footer && (
-        <footer className={styles.footer} slot="footer">
-          <span className={styles.hint}>{es.controls.escToClose}</span>
-          <div className={styles.actions}>{footer}</div>
-        </footer>
-      )}
+    </DialogSurface>
+  );
+}
+
+interface DialogSurfaceProps extends DialogProps {
+  className?: string;
+  backdropDismiss?: boolean;
+  initialFocus?: string;
+}
+
+/** The native modal and its focus lifecycle, also used by dialogs with custom headers. */
+export function DialogSurface({
+  title,
+  subtitle,
+  className,
+  backdropDismiss = true,
+  initialFocus,
+  onClose,
+  children,
+  footer,
+}: DialogSurfaceProps) {
+  const previous = useRef<Element | null>(null);
+  useLayoutEffect(() => {
+    previous.current = document.activeElement;
+  }, []);
+  const surface = useDialogSurface(subtitle, Boolean(footer), initialFocus, onClose);
+  useEffect(() => {
+    return () => {
+      const opener = previous.current;
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+    };
+  }, []);
+  return (
+    <KiDialog
+      className={[styles.dialog, className && styles.custom, className].filter(Boolean).join(" ")}
+      closeOnBackdrop={backdropDismiss}
+      heading={title}
+      onKiClose={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+      ref={surface}
+    >
+      {children}
+      {footer && <div slot="footer">{footer}</div>}
     </KiDialog>
   );
 }
 
-function useDialogSurface(subtitle: string | undefined, hasFooter: boolean) {
+function useDialogSurface(
+  subtitle: string | undefined,
+  hasFooter: boolean,
+  initialFocus: string | undefined,
+  onClose: () => void,
+) {
+  const dismiss = useEffectEvent(onClose);
   const host = useRef<ComponentRef<typeof KiDialog>>(null);
   const showRequested = useRef(false);
   useLayoutEffect(() => {
@@ -92,16 +138,36 @@ function useDialogSurface(subtitle: string | undefined, hasFooter: boolean) {
       // Kimen reveals the footer in a later render. Opening sooner lets its
       // Shift+Tab handler consume the key while the last action is still hidden.
       if (hasFooter && !dialog.querySelector('[part="footer"]:not([hidden])')) return false;
+      const target = initialFocus ? element.querySelector<HTMLElement>(initialFocus) : null;
+      if (initialFocus && !target) return false;
       showRequested.current = true;
       void element.show();
+      // Kimen's entry focus does not include CodeMirror's editable div.
+      target?.focus({ preventScroll: true });
       return true;
     };
-    if (prepare()) return;
+    const cancel = (event: Event) => {
+      if (event.defaultPrevented || event.target !== shadow.querySelector('[part="dialog"]')) {
+        return;
+      }
+      // Close through React before the browser restores the opener. Kimen's
+      // deferred close can otherwise dismiss a reopen from that same opener.
+      event.preventDefault();
+      dismiss();
+    };
+    shadow.addEventListener("cancel", cancel, true);
+
     const rendered = new MutationObserver(() => {
       if (prepare()) rendered.disconnect();
     });
-    rendered.observe(shadow, { childList: true, subtree: true, attributeFilter: ["hidden"] });
-    return () => rendered.disconnect();
-  }, [subtitle, hasFooter]);
+    if (!prepare()) {
+      rendered.observe(shadow, { childList: true, subtree: true, attributeFilter: ["hidden"] });
+      if (initialFocus) rendered.observe(element, { childList: true, subtree: true });
+    }
+    return () => {
+      shadow.removeEventListener("cancel", cancel, true);
+      rendered.disconnect();
+    };
+  }, [subtitle, hasFooter, initialFocus]);
   return host;
 }

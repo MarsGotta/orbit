@@ -9,6 +9,20 @@
   line-height: 1;
 }
 
+.avatar::part(avatar) {
+  inline-size: 100%;
+  block-size: 100%;
+  border: none;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.avatar::part(icon) {
+  display: none;
+}
+
 .c1 {
   background-color: var(--o-c1s);
   color: var(--o-c1);

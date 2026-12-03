@@ -1,9 +1,8 @@
 import { useCopy } from "../../i18n/CopyProvider";
-import { useId } from "react";
 import type { AppCommand } from "../../bridge/generated";
 import { Button } from "../../design/Button";
 import { Icon } from "../../design/Icon";
-import { useModalFocus } from "../../design/use-modal-focus";
+import { DialogSurface } from "../../design/Dialog";
 
 import type { AppView as AppSnapshot } from "../../state/app-view";
 import type { AgentPort } from "../../shared/agent/agent-port";
@@ -77,23 +76,13 @@ function Footer({
 }
 
 /** «Añadir un asistente · paso N de 4», its ×, and the four bars of the steps. */
-function AddHeader({
-  step,
-  titleId,
-  onClose,
-}: {
-  step: number;
-  titleId: string;
-  onClose: () => void;
-}) {
+function AddHeader({ step, onClose }: { step: number; onClose: () => void }) {
   const copy = useCopy().extras.assistantsCopy;
   const es = useCopy();
   return (
     <>
       <header className={styles.addHeader}>
-        <span className={styles.addStep} id={titleId}>
-          {copy.addStep(step)}
-        </span>
+        <span className={styles.addStep}>{copy.addStep(step)}</span>
         <button
           aria-label={es.controls.close}
           className={styles.addClose}
@@ -138,8 +127,7 @@ export function AddAssistant({
   onClose: () => void;
 }) {
   const flow = useAddAssistant(snapshot, port, send);
-  const panel = useModalFocus(true);
-  const titleId = useId();
+  const copy = useCopy().extras.assistantsCopy;
   const offered =
     flow.kind === "hermes" || (snapshot.settings.addable_agents ?? []).includes(flow.kind);
   const canGoOn =
@@ -154,33 +142,23 @@ export function AddAssistant({
     onClose();
   };
   return (
-    <div
-      className={styles.scrim}
-      onMouseDown={(event) => event.target === event.currentTarget && close()}
-    >
-      <section
-        aria-labelledby={titleId}
-        aria-modal="true"
-        className={styles.addDialog}
-        onKeyDown={(event) => {
-          if (event.key !== "Escape") return;
-          event.stopPropagation();
-          close();
-        }}
-        ref={panel}
-        role="dialog"
-      >
-        <AddHeader onClose={close} step={flow.step} titleId={titleId} />
-        <div className={styles.addBody}>
-          <Step flow={flow} offered={offered} shown={shown} />
-          {flow.refusal !== null && (
-            <p className={styles.fieldError} role="alert">
-              {flow.refusal}
-            </p>
-          )}
-        </div>
+    <DialogSurface
+      className={styles.addDialog}
+      footer={
         <Footer canGoOn={canGoOn} close={close} flow={flow} onClose={onClose} shown={shown} />
-      </section>
-    </div>
+      }
+      onClose={close}
+      title={copy.addStep(flow.step)}
+    >
+      <AddHeader onClose={close} step={flow.step} />
+      <div className={styles.addBody}>
+        <Step flow={flow} offered={offered} shown={shown} />
+        {flow.refusal !== null && (
+          <p className={styles.fieldError} role="alert">
+            {flow.refusal}
+          </p>
+        )}
+      </div>
+    </DialogSurface>
   );
 }

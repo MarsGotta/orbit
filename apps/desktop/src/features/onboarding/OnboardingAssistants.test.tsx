@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AppCommand } from "orbit-ui/bridge/generated";
 import type { Agent } from "orbit-ui/bridge/generated/Agent";
@@ -178,14 +178,20 @@ describe("«Tus asistentes»", () => {
     show(snapshot(), port);
     toAssistants();
     const choice = screen.getByRole("radiogroup", { name: "Asistente principal" });
-    expect(
-      within(choice)
-        .getAllByRole("radio")
-        .map((radio) => [radio.textContent, radio.getAttribute("aria-checked")]),
-    ).toEqual([
-      ["DDeimos", "true"],
-      ["PPhobos", "false"],
-    ]);
+    const radios = within(choice).getAllByRole("radio");
+    await waitFor(() =>
+      expect(
+        radios.map((radio) => {
+          const initial = radio
+            .querySelector("ki-avatar")
+            ?.shadowRoot?.querySelector('[part="initials"]');
+          return [initial?.textContent, radio.textContent, radio.getAttribute("aria-checked")];
+        }),
+      ).toEqual([
+        ["D", "Deimos", "true"],
+        ["P", "Phobos", "false"],
+      ]),
+    );
     expect(
       screen.getByText(
         "Responde a «Oye…» sin nombre y en el panel flotante. A los demás les llamas por su nombre: «Oye Phobos, …».",

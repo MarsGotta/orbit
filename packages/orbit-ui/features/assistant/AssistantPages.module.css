@@ -26,14 +26,20 @@
 }
 
 .pill {
+  --ki-badge-xs-height: calc(12px * 1.4 + 4px);
+  --ki-badge-xs-padding-inline: 8px;
+  --ki-badge-xs-radius: var(--o-radius-pill);
+  --ki-badge-neutral-bg: transparent;
+  --ki-badge-neutral-fg: var(--o-ink2);
+
   margin-left: 10px;
-  padding: 1px 8px;
-  border: 1px solid var(--o-line2);
-  border-radius: var(--o-radius-pill);
-  color: var(--o-ink2);
-  font: 500 12px/1.4 var(--o-font-sans);
-  letter-spacing: 0;
   vertical-align: middle;
+}
+
+.pill::part(badge) {
+  border: 1px solid var(--o-line2);
+  box-shadow: none;
+  font: 500 12px/1.4 var(--o-font-sans);
 }
 
 /* ── Fields of the pencil and of «Ponle nombre» ─────────── */
@@ -695,27 +701,10 @@ div.earlier {
 
 /* ── «Añadir un asistente» (annex 40) ─────────────────────── */
 
-.scrim {
-  position: fixed;
-  z-index: 90;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  padding: var(--o-space-24);
-  background: var(--o-scrim);
-}
-
 .addDialog {
-  display: flex;
-  width: min(580px, 100%);
-  max-height: 100%;
-  flex-direction: column;
-  border: 1px solid var(--o-line2);
-  border-radius: var(--o-radius-2xl);
-  background: var(--o-surface);
-  box-shadow: var(--o-shadow);
-  color: var(--o-ink);
-  animation: orbit-in var(--o-dur-in) var(--o-ease);
+  --ki-dialog-min-width: 580px;
+  --ki-dialog-max-width: 580px;
+  --ki-dialog-divider-color: transparent;
 }
 
 .addHeader {
@@ -957,12 +946,6 @@ div.earlier {
   align-items: center;
   gap: 8px;
   padding: 14px 24px 20px;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .addDialog {
-    animation: none;
-  }
 }
 
 .cardMore {

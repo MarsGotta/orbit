@@ -1,8 +1,8 @@
-import { useId, useState } from "react";
+import { useState } from "react";
 import type { AppCommand } from "../../bridge/generated";
 import { Button } from "../../design/Button";
 import { Icon } from "../../design/Icon";
-import { useModalFocus } from "../../design/use-modal-focus";
+import { DialogSurface } from "../../design/Dialog";
 import { useCopy } from "../../i18n/CopyProvider";
 import { asTextOver, useLocalDraft } from "../../state/local-drafts";
 import { MarkdownEditor } from "../editor/MarkdownEditor";
@@ -18,12 +18,12 @@ interface AnswerEditorProps {
 }
 
 /** «Editar la respuesta», what it is for, and ×. */
-function EditorHeader({ onClose, titleId }: { onClose: () => void; titleId: string }) {
+function EditorHeader({ onClose }: { onClose: () => void }) {
   const es = useCopy();
   return (
     <header className={styles.header}>
-      <h2 id={titleId}>{es.chatActions.editorTitle}</h2>
-      <span id={`${titleId}-sub`}>{es.assistant.editorSubtitle}</span>
+      <h2>{es.chatActions.editorTitle}</h2>
+      <span>{es.assistant.editorSubtitle}</span>
       <button
         aria-label={es.chatActions.closeEditor}
         className={styles.x}
@@ -143,8 +143,6 @@ function useKeptAnswer(messageId: string, markdown: string) {
 
 export default function AnswerEditor({ markdown, messageId, onClose, send }: AnswerEditorProps) {
   const es = useCopy();
-  const panel = useModalFocus(true);
-  const titleId = useId();
   const kept = useKeptAnswer(messageId, markdown);
   const [text, setText] = useState(kept.opened);
   const close = onClose;
@@ -153,38 +151,9 @@ export default function AnswerEditor({ markdown, messageId, onClose, send }: Ans
     onClose();
   };
   return (
-    <div
-      className={styles.scrim}
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) close();
-      }}
-    >
-      <section
-        aria-describedby={`${titleId}-sub`}
-        aria-labelledby={titleId}
-        aria-modal="true"
-        className={styles.dialog}
-        onKeyDown={(event) => {
-          if (event.key !== "Escape") return;
-          event.stopPropagation();
-          close();
-        }}
-        ref={panel}
-        role="dialog"
-      >
-        <EditorHeader onClose={close} titleId={titleId} />
-        <div className={styles.body}>
-          <MarkdownEditor
-            autoFocus
-            label={es.chatActions.editorTextLabel}
-            onChange={(next) => {
-              setText(next);
-              kept.change(next);
-            }}
-            status={kept.recovered ? es.controls.draftRecovered : es.editor.onlyHere}
-            value={kept.opened}
-          />
-        </div>
+    <DialogSurface
+      className={styles.dialog}
+      footer={
         <EditorFooter
           onClose={close}
           onDiscard={clearAndClose}
@@ -192,7 +161,25 @@ export default function AnswerEditor({ markdown, messageId, onClose, send }: Ans
           send={send}
           text={text}
         />
-      </section>
-    </div>
+      }
+      initialFocus='[contenteditable="true"][role="textbox"]'
+      onClose={close}
+      subtitle={es.assistant.editorSubtitle}
+      title={es.chatActions.editorTitle}
+    >
+      <EditorHeader onClose={close} />
+      <div className={styles.body}>
+        <MarkdownEditor
+          autoFocus
+          label={es.chatActions.editorTextLabel}
+          onChange={(next) => {
+            setText(next);
+            kept.change(next);
+          }}
+          status={kept.recovered ? es.controls.draftRecovered : es.editor.onlyHere}
+          value={kept.opened}
+        />
+      </div>
+    </DialogSurface>
   );
 }

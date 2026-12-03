@@ -40,20 +40,13 @@
 }
 
 /* A bar of 4 under the text. */
-.track {
-  height: 4px;
-  margin-top: var(--o-space-10);
-  overflow: hidden;
-  border-radius: 2px;
-  background: var(--o-raised);
-}
+.progress {
+  --ki-progress-linear-thickness: 4px;
+  --ki-progress-linear-radius: 2px;
+  --ki-progress-track-color: var(--o-raised);
+  --ki-progress-indicator-color: var(--o-accText);
 
-.bar {
-  display: block;
-  height: 100%;
-  border-radius: 2px;
-  background: var(--o-accText);
-  transition: width var(--o-dur-in) var(--o-ease);
+  margin-top: var(--o-space-10);
 }
 
 .redone {
