@@ -22,6 +22,10 @@ English and Spanish; labels quoted below may use either language.
   Mac actions keep a durable outcome that the assistant can check after a
   lost response.
 
+- Hermes Agent profiles can connect to Orbit through the Orbit platform plugin,
+  with streamed replies, Kimen, native cards and access to their registered
+  Orbit tools. See `docs/hermes-orbit.md`.
+
 ## [0.17.2] - 2026-12-03
 
 ### Added
