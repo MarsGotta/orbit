@@ -2737,8 +2737,8 @@
       {
         "file": "contracts/agents-v1.md",
         "name": "request-wide limit",
-        "unit": "bytes",
-        "pattern": "request-wide limit is \\*\\*(\\d+) bytes"
+        "pattern": "request-wide limit is \\*\\*(\\d+) bytes",
+        "unit": "bytes"
       }
     ],
     "name": "AGENT_REQUEST_BODY_BYTES",
@@ -2757,8 +2757,8 @@
       {
         "file": "contracts/agents-v1.md",
         "name": "mailbox page bytes",
-        "unit": "bytes",
-        "pattern": "at most \\*\\*(\\d+) bytes"
+        "pattern": "at most \\*\\*(\\d+) bytes",
+        "unit": "bytes"
       }
     ],
     "name": "AGENT_EVENT_PAGE_BYTES",
@@ -2777,8 +2777,8 @@
       {
         "file": "contracts/agents-v1.md",
         "name": "mailbox page events",
-        "unit": "events",
-        "pattern": "at most \\*\\*(\\d+) events"
+        "pattern": "at most \\*\\*(\\d+) events",
+        "unit": "events"
       }
     ],
     "name": "AGENT_EVENT_PAGE_EVENTS",
@@ -2797,8 +2797,8 @@
       {
         "file": "contracts/agents-v1.md",
         "name": "installation quota",
-        "unit": "turns",
-        "pattern": "installation has \\*\\*(\\d+)\\*\\* open turns"
+        "pattern": "installation has \\*\\*(\\d+)\\*\\* open turns",
+        "unit": "turns"
       }
     ],
     "name": "AGENT_OPEN_TURNS",
@@ -2817,14 +2817,14 @@
       {
         "file": "contracts/agents-v1.md",
         "name": "poll limit",
-        "unit": "seconds",
-        "pattern": "up to \\*\\*(\\d+) seconds"
+        "pattern": "up to \\*\\*(\\d+) seconds",
+        "unit": "seconds"
       },
       {
         "file": "docs/self-hosting.md",
         "name": "proxy wait",
-        "unit": "seconds",
-        "pattern": "(\\d+)-second mailbox wait"
+        "pattern": "(\\d+)-second mailbox wait",
+        "unit": "seconds"
       }
     ],
     "name": "AGENT_WAIT_SECONDS",
@@ -2843,8 +2843,8 @@
       {
         "file": "contracts/agents-v1.md",
         "name": "agent output text length",
-        "unit": "characters",
-        "pattern": "each allow \\*\\*(\\d+)\\s+characters"
+        "pattern": "each allow \\*\\*(\\d+)\\s+characters",
+        "unit": "characters"
       },
       {
         "file": "integrations/example-agent/echo.py",
@@ -2868,8 +2868,8 @@
       {
         "file": "contracts/agents-v1.md",
         "name": "agent progress update count",
-        "unit": "writes",
-        "pattern": "up to (\\d+) progress updates"
+        "pattern": "up to (\\d+) progress updates",
+        "unit": "writes"
       }
     ],
     "name": "AGENT_PROGRESS_WRITES",
