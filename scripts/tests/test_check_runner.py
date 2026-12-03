@@ -1,4 +1,4 @@
-"""A failed gate step must finish even if its helper retains the output pipe."""
+"""Regression tests for the gate's plan and step runner."""
 
 import os
 import signal
@@ -11,6 +11,24 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class CheckRunnerTests(unittest.TestCase):
+    def test_interface_environment_precedes_the_rust_test_bridge(self):
+        for zones in ([], ["rust"]):
+            with self.subTest(zones=zones):
+                result = subprocess.run(
+                    ["bash", "scripts/check.sh", "--plan", *zones],
+                    cwd=ROOT,
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                steps = [line.split("\t", 1)[0] for line in result.stdout.splitlines()]
+                self.assertEqual(steps.count("env-ui"), 1, result.stdout)
+                self.assertIn("rust-test-pruebas", steps, result.stdout)
+                self.assertLess(
+                    steps.index("env-ui"), steps.index("rust-test-pruebas"), result.stdout
+                )
+
     def test_failed_step_with_a_live_helper_finishes_and_records_its_exit_code(self):
         with tempfile.TemporaryDirectory() as directory:
             fixture = Path(directory)
