@@ -1,0 +1,17 @@
+name: orbit
+label: Orbit
+kind: platform
+version: 0.1.0
+requires_hermes: "==0.22.5"
+description: Orbit agents-v1 platform for Hermes Agent (tested with bf0203a794a07).
+requires_env:
+  - name: ORBIT_HUB_URL
+    description: HTTPS origin of the Orbit hub
+    password: false
+optional_env:
+  - name: ORBIT_AGENT_TOKEN
+    description: Orbit external installation credential
+    password: true
+  - name: ORBIT_AGENT_TOKEN_FILE
+    description: Absolute path to a private file containing the Orbit credential
+    password: false

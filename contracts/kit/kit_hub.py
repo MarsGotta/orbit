@@ -395,10 +395,12 @@ def _wait_for_health(hub: subprocess.Popen, url: str, output: Path) -> None:
 
 
 @contextmanager
-def serving(configuration: Path, *, chat_tools: bool = False) -> Iterator[str]:
+def serving(
+    configuration: Path, *, chat_tools: bool = False, port: int | None = None
+) -> Iterator[str]:
     """`serve` on a free loopback port until the block ends; yields its URL.
     Fails, with what the hub said, if it exits or never answers /health."""
-    port = free_port()
+    port = port or free_port()
     output = configuration.parent / "serve.log"
     url = f"http://127.0.0.1:{port}"
     if chat_tools:
