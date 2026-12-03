@@ -11,7 +11,8 @@ from ..meetings_bridge import models as meetings
 from ..private_route import json_response
 from ..vault import routes as vault
 from ..vault.models import Read, parse
-from .tool_surfaces import publish_surface
+from .protocol import UiPublish
+from .routes import commit_output
 
 MEETING_READS = {
     meetings.LIST_PATH: (meetings.ListRequest, "read_list_meetings"),
@@ -44,8 +45,7 @@ class ToolServices:
             request = bridge.SkillRequest.model_validate_json(body)
             return json_response(self.bridge.read_skill(request))
         if path == UI_PATH:
-            request = Emission.model_validate_json(body)
-            return json_response(await publish_surface(self.attempt, device, request))
+            return await self.publish_ui(device, Emission.model_validate_json(body))
         if path == vault.BRIDGE_PATH:
             request = parse(Read, body)
             return await vault.read(self.vault, request)
@@ -63,6 +63,27 @@ class ToolServices:
             result = await run_in_threadpool(getattr(self.hub.meetings_bridge, read), request)
             return json_response(result)
         raise HubError("tool_service_unknown", "The tool service is unavailable", 500)
+
+    async def publish_ui(self, device: str, request: Emission):
+        call = self.attempt.call
+        output = UiPublish(
+            type="ui.publish", grant=call.grant, spec=request.spec, fallback=request.fallback
+        )
+
+        def save():
+            self.attempt.check()
+            return self.hub.store.external_agents.publish_tool_ui(
+                self.attempt.digest,
+                call.conversation_id,
+                call.turn_id,
+                output,
+                round(self.hub.now() * 1000),
+            )
+
+        receipt = await commit_output(
+            self.hub, device, call.conversation_id, call.turn_id, output, save
+        )
+        return json_response(receipt)
 
     def action_result(self, device: str, agent_id: str, operation_id: str):
         request = bridge.ActionResultRequest(

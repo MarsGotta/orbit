@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from uuid import uuid4
 
 from ..errors import HubError
+from ..genui import ACCESS_GROUP
 from ..genui.turn import UI_TURN_TTL_SECONDS
 from ..genui.validation import make_surface
 from ..turns import INTERRUPT_DEADLINE_SECONDS, TurnState, advance
@@ -203,6 +204,14 @@ class ExternalAgents:
             )
             return accepted
 
+    def publish_tool_ui(
+        self, digest, conversation, turn, output: UiPublish, now_ms: int
+    ) -> Published:
+        with self.store.transaction() as db:
+            caller, row = self.assigned_attempt(db, digest, conversation, turn, output.grant)
+            identity.require(caller.permissions, f"tools:{ACCESS_GROUP}")
+            return self._publish_ui(db, row, output, {}, now_ms, reuse_existing=True)
+
     def _apply_output(self, db, row, output, receipt, now_ms):
         target = (row["conversation_id"], row["turn_id"])
         # Reserve even for progress and finish, whose compact receipts otherwise
@@ -221,13 +230,10 @@ class ExternalAgents:
             card = self.interactions.request(db, target, request_id, output)
             receipt["request_id"] = request_id
             return Published(receipt, fresh=True, interaction=card)
-        if row["message_id"] is not None:
-            raise HubError(
-                "message_already_published", "This turn already has its final message", 409
-            )
         if isinstance(output, UiPublish):
-            ui_message = self._publish_ui(db, target, output, receipt, now_ms)
-            return Published(receipt, fresh=True, ui_message_id=ui_message)
+            return self._publish_ui(db, row, output, receipt, now_ms)
+        if row["message_id"] is not None:
+            raise _message_published()
         if isinstance(output, Message):
             text = self._save_message(db, target, output, receipt, now_ms)
         else:
@@ -263,8 +269,13 @@ class ExternalAgents:
         receipt["message_id"] = str(message_id)
         return text
 
-    def _publish_ui(self, db, target, output, receipt, now_ms):
+    def _publish_ui(self, db, row, output, receipt, now_ms, *, reuse_existing=False):
+        target = (row["conversation_id"], row["turn_id"])
         origin = _origin(db, target)
+        if row["message_id"] is not None and (
+            not reuse_existing or origin is None or origin["ui_message_id"] is None
+        ):
+            raise _message_published()
         if origin is None:
             raise HubError(
                 "ui_turn_origin_missing",
@@ -283,7 +294,7 @@ class ExternalAgents:
         message_id, stored, inserted = self.store.chat.emit_ui(
             target[0], origin["user_message_id"], surface, now_ms, transaction=db
         )
-        if not inserted:
+        if not inserted and not reuse_existing:
             raise HubError(
                 "ui_already_published",
                 "The surface is already stored; reuse the original key",
@@ -293,7 +304,7 @@ class ExternalAgents:
         receipt.update(
             surface_id=stored["id"], revision=stored["revision"], message_id=str(message_id)
         )
-        return message_id
+        return Published(receipt, fresh=inserted, ui_message_id=message_id)
 
     def _progress(self, db, target, row, output, receipt):
         if output.seq <= row["progress_seq"]:
@@ -317,22 +328,6 @@ class ExternalAgents:
         )
         receipt["seq"] = output.seq
         return output.text
-
-    def _save_answer(self, db, conversation, text, now_ms):
-        chat = self.store.chat
-        attached = chat.current_surface_answer(db, conversation)
-        if attached is not None:
-            prompt_id, message_id = attached
-            visible = chat.finish_ui_answer(conversation, prompt_id, text, None, transaction=db)
-            return visible, message_id
-        message_id = chat.append_message(
-            conversation,
-            "assistant",
-            text,
-            now_ms=now_ms,
-            transaction=db,
-        )
-        return text, message_id
 
     def _seal_cause(self, row, cause):
         if cause is None:
@@ -458,6 +453,10 @@ def _assigned(db, agent_id, conversation, turn):
             "conversation_unassigned", "This turn is outside the installation's assignment", 404
         )
     return row
+
+
+def _message_published() -> HubError:
+    return HubError("message_already_published", "This turn already has its final message", 409)
 
 
 def _open(row, *, allow_cancelled=False):

@@ -2,6 +2,7 @@
 
 import asyncio
 import math
+from functools import partial
 
 from fastapi import Request
 from fastapi.responses import Response
@@ -151,15 +152,8 @@ class AgentRoutes:
         _validate(output)
         require(caller.permissions, output_permission(output))
         device = self.repository.assignment(caller, conversation, turn)
-        args = (caller.agent_id, digest, conversation, turn, key, output)
-        runtime = self.hub.runtimes.get(device)
-        if runtime is None:
-            return self.publish(*args).receipt
-        async with runtime.conversations.committing(conversation):
-            accepted = self.publish(*args)
-            if accepted.fresh and runtime.turn_ids.get(conversation) == turn:
-                await self.deliver(runtime, conversation, turn, output, accepted)
-            return accepted.receipt
+        save = partial(self.publish, caller.agent_id, digest, conversation, turn, key, output)
+        return await commit_output(self.hub, device, conversation, turn, output, save)
 
     def publish(self, agent_id, digest, conversation, turn, key, output):
         if isinstance(output, UiPublish):
@@ -171,40 +165,52 @@ class AgentRoutes:
                 ) from None
         return self.repository.publish(digest, conversation, turn, key, output, self.now_ms())
 
-    async def deliver(self, runtime, conversation, turn, output, accepted):
-        if isinstance(output, Finished):
-            await runtime.events.external_complete(
-                conversation, turn, output.status, accepted.text or "", output.cause
+
+async def commit_output(hub, device, conversation, turn, output, save):
+    runtime = hub.runtimes.get(device)
+    if runtime is None:
+        return save().receipt
+    async with runtime.conversations.committing(conversation):
+        accepted = save()
+        if accepted.fresh and runtime.turn_ids.get(conversation) == turn:
+            await _deliver(runtime, conversation, turn, output, accepted)
+        return accepted.receipt
+
+
+async def _deliver(runtime, conversation, turn, output, accepted):
+    if isinstance(output, Finished):
+        await runtime.events.external_complete(
+            conversation, turn, output.status, accepted.text or "", output.cause
+        )
+    elif accepted.text is not None:
+        await runtime.events.external_text(
+            conversation, turn, accepted.text, first=accepted.first_text
+        )
+    elif accepted.ui_message_id is not None:
+        await runtime.publish(
+            emit(
+                "chat.ui",
+                {
+                    "session_id": conversation,
+                    "message_id": accepted.ui_message_id,
+                    "surface_id": accepted.receipt["surface_id"],
+                    "revision": accepted.receipt["revision"],
+                },
+                turn,
             )
-        elif accepted.text is not None:
-            await runtime.events.external_text(
-                conversation, turn, accepted.text, first=accepted.first_text
-            )
-        elif accepted.ui_message_id is not None:
-            await runtime.publish(
-                emit(
-                    "chat.ui",
-                    {
-                        "session_id": conversation,
-                        "message_id": accepted.ui_message_id,
-                        "surface_id": accepted.receipt["surface_id"],
-                        "revision": accepted.receipt["revision"],
-                    },
-                    turn,
-                )
-            )
-        elif isinstance(accepted.interaction, Card):
-            card = accepted.interaction
-            event = (
-                PermissionRequested(conversation, card.request)
-                if card.kind == "approval"
-                else ClarificationRequested(conversation, card.request)
-            )
-            await runtime.events.requested(conversation, turn, event)
-        elif isinstance(accepted.interaction, Applied):
-            await runtime.controls.external_receipt(
-                conversation, turn, accepted.receipt["request_id"], accepted.interaction
-            )
+        )
+    elif isinstance(accepted.interaction, Card):
+        card = accepted.interaction
+        event = (
+            PermissionRequested(conversation, card.request)
+            if card.kind == "approval"
+            else ClarificationRequested(conversation, card.request)
+        )
+        await runtime.events.requested(conversation, turn, event)
+    elif isinstance(accepted.interaction, Applied):
+        await runtime.controls.external_receipt(
+            conversation, turn, accepted.receipt["request_id"], accepted.interaction
+        )
 
 
 def mount(app, hub):

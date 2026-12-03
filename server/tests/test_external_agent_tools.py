@@ -383,6 +383,74 @@ def test_emit_ui_and_final_text_share_one_durable_answer(environment, tool_agent
         assert history[-1]["text"] == "Schedule.\n\nBirch Workshop opens at ten."
 
 
+def test_emit_ui_stays_with_its_claimed_turn_while_another_send_waits(
+    environment, tool_agent, monkeypatch
+):
+    from orbit_hub.runtime.send import TurnSender
+
+    store = environment[1]
+    mac_auth = headers(device(store)["token"])
+    waiting = Event()
+    settle = TurnSender._turn_settled
+
+    async def watch_waiting(sender, session_id):
+        if sender.runtime.turn_ids.get(session_id) is not None:
+            waiting.set()
+        return await settle(sender, session_id)
+
+    monkeypatch.setattr(TurnSender, "_turn_settled", watch_waiting)
+    with (
+        client(environment) as http,
+        http.websocket_connect(
+            "wss://localhost/v1/ws", headers={**mac_auth, "x-orbit-chat-ui": "1"}
+        ) as mac,
+    ):
+        target, grant = claimed(http, mac, tool_agent, text="Birch Workshop schedule")
+        session, turn = target
+        queued = str(uuid4())
+        mac.send_json(
+            {
+                "v": 1,
+                "id": queued,
+                "method": "chat.send",
+                "params": {"session_id": session, "text": "Birch Workshop seating"},
+            }
+        )
+        assert waiting.wait(5)
+        history = http.get(f"/v1/sessions/{session}/messages", headers=mac_auth).json()["messages"]
+        [origin] = history
+        # The real send waits before committing. Seed a later row to exercise
+        # the origin lookup independently of when waiting sends are persisted.
+        store.chat.append_message(session, "user", "Birch seating draft", now_ms=1001001)
+
+        surface = {
+            "version": 1,
+            "root": {"component": "ki-note", "slots": {"": ["Birch Workshop schedule"]}},
+        }
+        published = tool_call(http, tool_agent, "emit_ui", target, grant, surface)
+        assert published.status_code == 200 and not published.json()["isError"], published.text
+        notice = receive(mac, "chat.ui", turn)
+        with store.read_snapshot() as db:
+            surface_origin = db.execute(
+                "SELECT ui_turn FROM messages WHERE session_id=? AND id=?",
+                (session, notice["message_id"]),
+            ).fetchone()
+        assert surface_origin["ui_turn"] == origin["id"]
+        assert (
+            tool_call(http, tool_agent, "emit_ui", target, grant, surface).json()
+            == published.json()
+        )
+        path = turn_path(*target)
+        final = publish(http, tool_agent, path, grant, {"type": "message", "text": "Schedule."})
+        assert final.status_code == 200, final.text
+        assert final.json()["message_id"] == str(notice["message_id"])
+        done = publish(
+            http, tool_agent, path, grant, {"type": "turn.finished", "status": "completed"}
+        )
+        assert done.status_code == 200, done.text
+        assert receive(mac, "chat.session", queued)["session_id"] == session
+
+
 def test_full_catalogue_and_hub_tools_with_explicit_grants(environment):
     from orbit_hub.assistant.access import TOOLS as GROUP_TOOLS
 
