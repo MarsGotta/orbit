@@ -4,6 +4,7 @@ import argparse
 import json
 import secrets
 import shutil
+import signal
 import sqlite3
 import subprocess
 import sys
@@ -165,8 +166,8 @@ def plan(user):
 
 
 @contextmanager
-def model():
-    with ThreadingHTTPServer(("127.0.0.1", 0), Model) as server:
+def model(handler=Model):
+    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
         server.requests = []
         server.request_headers = []
         server.parallel = Barrier(2)
@@ -214,15 +215,12 @@ def fixture_profile(root, provider):
     return profile
 
 
-@contextmanager
-def hermes(args, root, profile, url, token):
-    env = {
+def hermes_environment(args, root, profile):
+    (root / "home").mkdir(exist_ok=True)
+    return {
         "HOME": str(root / "home"),
         "HERMES_HOME": str(profile),
         "HERMES_DISABLE_LAZY_INSTALLS": "1",
-        "ORBIT_ALLOWED_USERS": "orbit-user",
-        "ORBIT_HUB_URL": url,
-        "ORBIT_AGENT_TOKEN": token,
         "PYTHONDONTWRITEBYTECODE": "1",
         "PYTHONPATH": str(args.hermes_checkout),
         "PATH": "/usr/bin:/bin",
@@ -232,7 +230,17 @@ def hermes(args, root, profile, url, token):
             for key in ("CACHE", "CONFIG", "DATA", "STATE")
         },
     }
-    (root / "home").mkdir(exist_ok=True)
+
+
+@contextmanager
+def hermes(args, root, profile, url, token, *, crash=False, verbosity=1):
+    env = {
+        **hermes_environment(args, root, profile),
+        "ORBIT_ALLOWED_USERS": "orbit-user",
+        "ORBIT_HUB_URL": url,
+        "ORBIT_AGENT_TOKEN": token,
+        "ORBIT_TEST_GATEWAY_VERBOSITY": str(verbosity),
+    }
     log = root / "gateway.log"
     with log.open("ab") as output:
         child = subprocess.Popen(
@@ -246,14 +254,15 @@ def hermes(args, root, profile, url, token):
             yield
         finally:
             if child.poll() is None:
-                child.terminate()
+                # Hermes treats an interactive stop as planned and flushes before exit.
+                child.send_signal(signal.SIGKILL if crash else signal.SIGINT)
             try:
                 status = child.wait(timeout=TURN_SECONDS)
             except subprocess.TimeoutExpired:
                 child.kill()
                 child.wait()
                 raise
-            if status:
+            if status != (-signal.SIGKILL if crash else 0):
                 sys.stderr.write(log.read_text(errors="replace")[-6000:])
                 raise AssertionError(f"Hermes gateway exited with {status}")
 

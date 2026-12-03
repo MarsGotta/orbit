@@ -12,6 +12,7 @@ from uuid import uuid4
 
 import httpx
 import pytest
+from conftest import device
 from support_app import client
 from test_error_reports import FakeSentry, LogLines
 from test_external_agents import (
@@ -20,6 +21,7 @@ from test_external_agents import (
     claim,
     events,
     external,
+    headers,
     publish,
     receive,
     refused,
@@ -138,10 +140,21 @@ def test_lost_claim_and_publish_responses_preserve_the_only_attempt(environment,
         assert sum(row["role"] == "assistant" for row in rows) == 1
 
 
-def test_agent_markers_are_absent_from_sqlite_logs_and_sentry(environment, external, monkeypatch):
-    agent, mac_auth = external
+@pytest.mark.parametrize("attached", [False, True], ids=["standalone", "deimos"])
+def test_agent_markers_are_absent_from_sqlite_logs_and_sentry(
+    environment, capsys, monkeypatch, attached
+):
     settings, store, backend = environment
-    secret = agent["Authorization"].split()[-1]
+    if attached:
+        agent_id = "default"
+        secret = admin(environment, capsys, "attach-external", agent_id)
+        settings = replace(settings, hermes_agents_v1_agent=agent_id)
+    else:
+        agent_id = "birch"
+        secret = admin(environment, capsys, "add-external", "--id", agent_id, "--name", "Birch")
+        assert len(secret.splitlines()) == 1
+    agent = headers(secret)
+    mac_auth = headers(device(store, "Ada’s Mac")["token"])
     prompt = "SYNTHETIC_PROMPT_AGENTS_837c"
     final = "SYNTHETIC_TEXT_AGENTS_ab32"
     body_marker = "SYNTHETIC_BODY_AGENTS_f2a9"
@@ -151,7 +164,7 @@ def test_agent_markers_are_absent_from_sqlite_logs_and_sentry(environment, exter
             client((reported, store, backend)) as http,
             http.websocket_connect("wss://localhost/v1/ws", headers=mac_auth) as mac,
         ):
-            target = turn_path(*send(mac, prompt))
+            target = turn_path(*send(mac, prompt, agent_id=agent_id))
             event = events(http, agent)["events"][0]
             assert event["data"]["text"] == prompt
             grant = claim(http, agent, target).json()["grant"]

@@ -309,8 +309,7 @@ class DeviceRuntime:
 
     def external_session(self, session_id: str) -> bool:
         binding = self.store.chat.session(self.device, session_id)
-        agent = self.agents.by_id.get(self.agents.owner(binding))
-        return agent is not None and agent.kind == "external"
+        return binding["external_installation_id"] is not None
 
     async def fail_turn(
         self, agent_id: str, session_id: str, turn_id: str, failure: TurnFailed | None = None
@@ -345,6 +344,15 @@ class DeviceRuntime:
             if exc.code == "agent_start_timeout":
                 # Cut half-way: what it started is stopped, never left running.
                 await self._close(connection)
+            if agent.kind == "hermes" and (
+                agent.new_conversations_use_agents_v1
+                or self.store.external_agents.has_attached_hermes(agent_id)
+            ):
+                exc.numbers = {
+                    **(exc.numbers or {}),
+                    "transport": "hermes-websocket",
+                    "observed_at_ms": round(self.now() * 1000),
+                }
             raise
         return connection
 

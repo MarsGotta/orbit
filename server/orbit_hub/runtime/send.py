@@ -11,6 +11,7 @@ admission (`resume.Resumes`).
 import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass
+from uuid import uuid4
 
 from ..assistant import handover
 from ..assistant.backend import ImageBlock, TextBlock
@@ -88,11 +89,12 @@ class TurnSender:
         async with runtime.conversations.admitting(params.session_id, request_id):
             admitted = await self._admit(params)
             session_id, agent_id, connection, binding, loading = admitted
-            waits = runtime.resumes.must_wait(agent_id, binding, loading)
+            waits = connection is not None and runtime.resumes.must_wait(agent_id, binding, loading)
             if waits:
                 runtime.resumes.reserve(session_id, agent_id)
             else:
-                await runtime.resumes.wait_history(agent_id, binding, connection, loading)
+                if connection is not None:
+                    await runtime.resumes.wait_history(agent_id, binding, connection, loading)
                 upstream_text = await self._commit(params, request_id, admitted, meeting, ui_action)
         if waits:
             try:
@@ -124,6 +126,22 @@ class TurnSender:
             None if session_id is None else runtime.store.chat.session(runtime.device, session_id)
         )
         agent_id = self._turn_agent(params, session)
+        agent = runtime.agents.get(agent_id)
+        if (
+            agent.new_conversations_use_agents_v1
+            if session is None
+            else session["external_installation_id"] is not None
+        ):
+            now_ms = round(runtime.now() * 1000)
+            installation = runtime.store.external_agents.require_installation(
+                agent_id, now_ms, None if session is None else session["external_installation_id"]
+            )
+            if session_id is None:
+                session_id = await self._open_session(
+                    params, agent_id, None, external_installation_id=installation
+                )
+            await self._turn_settled(session_id)
+            return session_id, agent_id, None, None, False
         runtime.resumes.refuse_while_loading(session_id, agent_id)
         connection = await runtime.connect(agent_id)
         runtime.resumes.refuse_other_reopen(session_id, connection)
@@ -165,23 +183,32 @@ class TurnSender:
                 "session_resume_closed", "The Orbit session closed; the message was not sent"
             )
 
-    async def _open_session(self, params, agent_id: str, connection) -> str:
+    async def _open_session(
+        self, params, agent_id: str, connection, *, external_installation_id: str | None = None
+    ) -> str:
         runtime = self.runtime
         agent = runtime.agents.get(agent_id)
-        created = await agent.integration.start(
-            agent_id, agent.name, connection.create_session, round(runtime.now() * 1000)
-        )
+        if connection is None:
+            runtime_id = stored_id = str(uuid4())
+            epoch = ""
+        else:
+            created = await agent.integration.start(
+                agent_id, agent.name, connection.create_session, round(runtime.now() * 1000)
+            )
+            runtime_id, stored_id, epoch = created.session_id, created.stored_id, connection.epoch
         if runtime.revoked or not runtime.store.devices.is_active(runtime.device):
             raise HubError("revoked", "Device revoked")
         session_id = runtime.store.chat.create_session(
             runtime.device,
             agent_id,
-            created.session_id,
-            created.stored_id,
-            connection.epoch,
+            runtime_id,
+            stored_id,
+            epoch,
             runtime.now(),
+            external_installation_id=external_installation_id,
         )
-        runtime.bindings[agent_id, created.session_id] = session_id
+        if connection is not None:
+            runtime.bindings[agent_id, runtime_id] = session_id
         if params.handover_from is not None:
             source = runtime.store.chat.session(runtime.device, params.handover_from)
             handover.record(
@@ -220,7 +247,7 @@ class TurnSender:
         runtime = self.runtime
         async with runtime.conversations.committing(session_id):
             self._refuse_after_the_end()
-            if (
+            if connection is not None and (
                 runtime.connections.get(agent_id) is not connection
                 or not connection.connected
                 or binding["epoch"] != connection.epoch
@@ -233,7 +260,14 @@ class TurnSender:
             runtime.expire_stale_interrupt(session_id)
             state = self._startable(session_id)
             return await self._commit_turn(
-                params, request_id, session_id, agent_id, state, meeting, ui_action
+                params,
+                request_id,
+                session_id,
+                agent_id,
+                state,
+                meeting,
+                ui_action,
+                mailbox=connection is None,
             )
 
     def _startable(self, session_id: str) -> TurnState:
@@ -252,7 +286,7 @@ class TurnSender:
         return state
 
     async def _commit_turn(
-        self, params, request_id, session_id, agent_id, state, meeting, ui_action
+        self, params, request_id, session_id, agent_id, state, meeting, ui_action, *, mailbox
     ) -> str | None:
         runtime = self.runtime
         tracked_input_type = (
@@ -271,7 +305,7 @@ class TurnSender:
         now_ms = round(runtime.now() * 1000)
         agent_kind = runtime.agents.get(agent_id).kind
         text = meeting.visible if meeting is not None else params.text
-        if agent_kind == "external":
+        if mailbox:
             with runtime.store.transaction() as db:
                 user_message_id = self._save_user(session_id, params, text, now_ms, ui_action, db)
                 runtime.store.external_agents.admit(
@@ -300,14 +334,14 @@ class TurnSender:
         runtime.turn_ids[session_id] = request_id
         runtime.work[session_id] = TurnWork(now_ms)
         runtime.commit(request_id)
-        if agent_kind != "external":
+        if not mailbox:
             if state is not TurnState.IDLE:
                 # A closed turn first returns to idle before submitting.
                 runtime.store.chat.set_status(session_id, TurnState.IDLE.value)
             runtime.store.chat.set_status(
                 session_id, advance(TurnState.IDLE, TurnState.SUBMITTING).value
             )
-        if agent_kind in SUPPORTED_AGENTS:
+        if not mailbox and agent_kind in SUPPORTED_AGENTS:
             runtime.ui_turns[session_id] = TurnGrant.issue(
                 agent_id, runtime.device, session_id, request_id, user_message_id
             )
@@ -326,7 +360,7 @@ class TurnSender:
                 "warning",
                 f"The previous response from {runtime.agent_name(agent_id)} did not arrive: it was cut and the hub has restarted since then",
             )
-        if agent_kind == "external":
+        if mailbox:
             runtime.store.external_agents.notify()
             return None
         return upstream_text

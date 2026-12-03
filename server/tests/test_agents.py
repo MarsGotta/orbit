@@ -553,11 +553,12 @@ def test_sessions_stored_before_agents_belong_to_the_default_agent(environment, 
     paired = device(store)
     owner, headers = paired["device_id"], {"Authorization": "Bearer " + paired["token"]}
     store.close()
-    # The sessions table of 0.9.0: no agent column, one stored conversation.
+    # The sessions table of 0.9.0: one conversation with no agent or installation column.
     database = sqlite3.connect(settings.data_dir / "hub.sqlite3")
     columns = {row[1] for row in database.execute("PRAGMA table_info(sessions)")}
-    if "agent_id" in columns:
-        database.execute("ALTER TABLE sessions DROP COLUMN agent_id")
+    for column in ("agent_id", "external_installation_id"):
+        if column in columns:
+            database.execute(f"ALTER TABLE sessions DROP COLUMN {column}")
     legacy = str(uuid4())
     database.execute(
         "INSERT INTO sessions VALUES (?,?,?,?,?,?,?)",

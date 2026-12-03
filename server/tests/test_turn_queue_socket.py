@@ -44,13 +44,13 @@ class Frames:
         except Exception:  # noqa: BLE001 - the socket closed, however the client reports it
             return
 
-    def _match(self, frame_id: str, event: str) -> dict | None:
+    def _match(self, frame_id: str | None, event: str) -> dict | None:
         for frame in self.seen:
             if frame.get("id") == frame_id and frame["event"] in {event, "error"}:
                 return frame
         return None
 
-    def answer(self, frame_id: str, event: str, seconds: float = 2.0) -> dict:
+    def answer(self, frame_id: str | None, event: str, seconds: float = 2.0) -> dict:
         """The answer to one frame: `event` or a refusal."""
         deadline = time.monotonic() + seconds
         while (found := self._match(frame_id, event)) is None:

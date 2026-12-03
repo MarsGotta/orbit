@@ -29,6 +29,9 @@ English and Spanish; labels quoted below may use either language.
 - Hermes Agent profiles can connect to Orbit through the Orbit platform plugin,
   with streamed replies, Kimen, native cards and access to their registered
   Orbit tools. See `docs/hermes-orbit.md`.
+- Hub owners can use the Hermes Orbit plugin for new conversations with an
+  existing assistant such as Deimos. Each conversation keeps its original
+  transport, and the assistant keeps its name, wake phrase and Orbit voice.
 
 ### Changed
 

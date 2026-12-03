@@ -42,6 +42,16 @@ Revocation invalidates the credential and closes unclaimed turns as failed and
 claimed turns as uncertain. Rotate a revoked installation to enable new turns.
 A result already committed before revocation remains in history.
 
+For an existing, configured Hermes agent, the owner can run
+`orbit-hub --config orbit.toml agents attach-external deimos` with the same
+permission flags. It registers one installation under the existing agent ID
+and keeps its roster entry. Setting top-level `hermes_agents_v1_agent = "deimos"`
+selects the installation for new conversations. A conversation assigned to an
+installation keeps that ID across hub restarts and credential rotations.
+Removing the setting routes future conversations to the Hermes WebSocket.
+Existing conversations keep their original transport. See the
+[operator guide](../docs/hermes-orbit.md#serve-an-existing-hermes-agent).
+
 ## Read the mailbox
 
 `GET /v1/agents/events?after=<cursor>&wait=20` requires `events:read`. Omit

@@ -246,8 +246,7 @@ user_version=10`, whatever the database held. Which schema a database has is
 told by its columns, not by that number.
 
 **The schema step** runs every time the store opens (`storage/schema.py`),
-after the key check and outside a transaction, each statement committing on
-its own. It creates the tables and indexes that are missing
+after the key check. Most statements commit on their own. It creates the tables and indexes that are missing
 (`CREATE … IF NOT EXISTS`) and adds the columns an older database lacks, by
 `ALTER TABLE … ADD COLUMN`, in this order:
 
@@ -261,9 +260,12 @@ its own. It creates the tables and indexes that are missing
 5. `transcription_groups.language`;
 6. `recording_final_passes.progress`, `recording_final_passes.kept_draft`,
    `recording_final_passes.refresh_voices`;
-7. `transcription_groups.model`, `recording_final_passes.model`.
+7. `transcription_groups.model`, `recording_final_passes.model`;
+8. `external_installations.attached_hermes`, `external_installations.revoked_ms`,
+   and `sessions.external_installation_id`. The hub adds these in one transaction
+   and fills the last column for existing standalone external conversations.
 
-Twenty columns. Some of them are added even to a new database, whose
+Some columns are added even to a new database, whose
 `CREATE TABLE` lacks them; an older database may hold some of them in another
 position than a new one (`devices.last_seen` after `revoked`, for one). Read
 and write those tables by column name.
@@ -414,8 +416,11 @@ Written by: `meetings/repository.py`.
 One row per conversation. `id` is the hub's own (a random UUID); `runtime_id`,
 `stored_id` and `epoch` are how the agent's runtime knows it; `created` is Unix
 seconds; `agent_id` is NULL in conversations stored before agents, which belong
-to the default agent. When the hub starts, a conversation whose `status` is
-`submitting`, `streaming` or `interrupting` becomes `outcome_unknown`.
+to the default agent. `external_installation_id` pins the conversation to an
+agents-v1 installation. NULL selects the agent's built-in backend, including
+the Hermes WebSocket for older Hermes conversations. When the hub starts, an
+in-flight conversation on a built-in backend becomes `outcome_unknown`.
+Open agents-v1 turns retain their durable mailbox state.
 
 | column | type | null | key | default | sealed |
 |---|---|---|---|---|---|
@@ -427,6 +432,7 @@ to the default agent. When the hub starts, a conversation whose `status` is
 | `status` | `TEXT` | no |  |  |  |
 | `created` | `REAL` | no |  |  |  |
 | `agent_id` | `TEXT` | yes |  |  |  |
+| `external_installation_id` | `TEXT` | yes |  |  |  |
 
 | kind | columns | detail |
 |---|---|---|
@@ -1127,10 +1133,11 @@ Written by: `assistant/agent_config.py`; deleted with the agent by
 
 #### `external_installations`
 
-One locally registered installation per external agent. Permissions are a JSON
-array of scope names. Rotation increments the generation, and revocation
-clears `active`. The current `seq` is the high-water mark of the installation's
-event stream.
+One locally registered agents-v1 installation per agent. `attached_hermes`
+identifies installations attached to configured Hermes agents. Permissions are
+a JSON array of scope names. Rotation increments the generation. Revocation
+clears `active` and records when access was cut in Unix milliseconds. The current
+`seq` is the high-water mark of the installation's event stream.
 
 | column | type | null | key | default | sealed |
 |---|---|---|---|---|---|
@@ -1141,6 +1148,8 @@ event stream.
 | `generation` | `INTEGER` | no |  |  |  |
 | `active` | `INTEGER` | no |  |  |  |
 | `seq` | `INTEGER` | no |  | `0` |  |
+| `attached_hermes` | `INTEGER` | no |  | `0` |  |
+| `revoked_ms` | `INTEGER` | yes |  |  |  |
 
 | constraint | columns |
 |---|---|
