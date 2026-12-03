@@ -34,6 +34,7 @@ def mount(app, hub, identity, bounded_body, transport) -> dict[str, Call]:
     vault = vault_routes.mount(
         app, store, identity, bounded_body, hub.meetings_bridge, transport, distillations.model
     )
+    app.state.vault = vault
     app.state.distillations = distillations
     mount_distillations(app, distillations, identity, bounded_body)
     return calls(vault, distillations)

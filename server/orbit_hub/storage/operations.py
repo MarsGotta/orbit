@@ -8,6 +8,7 @@ from the receipt and never applied twice.
 
 import hmac
 import json
+from contextlib import nullcontext
 
 from ..protocol import HubError
 
@@ -27,9 +28,11 @@ class OperationRepository:
         canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"))
         return hmac.new(self._fingerprint_key, canonical.encode(), "sha256").hexdigest()
 
-    def reserve(self, device: str, operation_id: str, payload: dict) -> dict | None:
+    def reserve(
+        self, device: str, operation_id: str, payload: dict, *, transaction=None
+    ) -> dict | None:
         fingerprint = self.fingerprint(payload)
-        with self.store.transaction() as db:
+        with self.store.transaction() if transaction is None else nullcontext(transaction) as db:
             if db.execute(
                 "SELECT 1 FROM safety_operations WHERE device_id=? AND operation_id=?",
                 (device, operation_id),

@@ -157,8 +157,12 @@ async def _emit(service, agent_id, request: Emission):
     message_id, saved, inserted = runtime.store.chat.emit_ui(
         session_id, grant.user_message_id, surface, round(runtime.now() * 1000)
     )
+    return await notify_surface(runtime, session_id, turn_id, message_id, saved, inserted)
+
+
+async def notify_surface(runtime, session_id, turn_id, message_id, saved, inserted):
     receipt = {"surface_id": saved["id"], "revision": saved["revision"]}
-    if inserted:
+    if inserted and runtime is not None:
         await runtime.publish(
             emit(
                 "chat.ui",

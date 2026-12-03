@@ -17,6 +17,11 @@ English and Spanish; labels quoted below may use either language.
   approval and clarification cards. The card reflects the assistant's
   receipt for the person's decision.
 
+- External assistants can discover and call Orbit tools over agents-v1 during
+  a claimed chat turn. The hub owner grants tool groups at registration.
+  Mac actions keep a durable outcome that the assistant can check after a
+  lost response.
+
 ## [0.17.2] - 2026-12-03
 
 ### Added

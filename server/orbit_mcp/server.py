@@ -80,13 +80,13 @@ class OrbitMCPServer(MCPServer):
         return known
 
     async def list_tools(self):
-        tools = await super().list_tools()
         known = await self.agent_access()
+        tools = await self.tool_definitions(
+            include_ui=known is not None and known[3] in SUPPORTED_AGENTS
+        )
         if known is None:
             return tools
-        _agent_id, groups, skills_in_hub, kind = known
-        if kind in SUPPORTED_AGENTS:
-            tools.extend(generated_ui.definitions())
+        _agent_id, groups, skills_in_hub, _kind = known
         return [
             tool
             for tool in tools
@@ -94,6 +94,12 @@ class OrbitMCPServer(MCPServer):
             # A Hermes agent's skills are its profile's: this tool could only refuse.
             and (skills_in_hub or tool.name != SKILL_TOOL)
         ]
+
+    async def tool_definitions(self, *, include_ui: bool):
+        tools = await super().list_tools()
+        if include_ui:
+            tools.extend(generated_ui.definitions())
+        return tools
 
     async def call_tool(self, name, arguments, context=None):
         group = TOOL_GROUP.get(name)

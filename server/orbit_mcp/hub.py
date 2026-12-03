@@ -107,23 +107,19 @@ def _walk_failure(exc: agenda.WalkError) -> HubClientError:
 
 
 def _failure(payload: dict, status: int) -> HubClientError:
-    code = payload.get("code")
-    refusal = payload.get("refusal")
-    if (
-        not isinstance(code, str)
-        and isinstance(refusal, dict)
-        and isinstance(refusal.get("code"), str)
-    ):
-        code = refusal["code"]
-    elif not isinstance(code, str):
-        code = "hub_response_without_code"
-    detail = {"message": payload["message"]} if isinstance(payload.get("message"), str) else {}
+    code, refusal = payload.get("code"), payload.get("refusal")
+    detail = {
+        key: payload[key]
+        for key in ("message", "device_version")
+        if isinstance(payload.get(key), str)
+    }
     if isinstance(refusal, dict):
         detail["refusal"] = refusal
-    version = payload.get("device_version")
-    if isinstance(version, str):
-        detail["device_version"] = version
-    return HubClientError(code, status, detail)
+        if not isinstance(code, str):
+            code = refusal.get("code")
+    return HubClientError(
+        code if isinstance(code, str) else "hub_response_without_code", status, detail
+    )
 
 
 def validate_parameters(capability, parameters):
@@ -199,8 +195,9 @@ def validate_mac_payload(capability, payload):
 
 
 class HubClient:
-    def __init__(self, config: Config, *, client_factory=None, clock=None):
+    def __init__(self, config: Config, *, client_factory=None, clock=None, local_request=None):
         self.config = config
+        self.local_request = local_request
         self._client_factory = client_factory or httpx.AsyncClient
         self._clock = clock or (lambda: int(time.time() * 1000))
         self._devices_cache: tuple[float, list[dict]] | None = None
@@ -220,13 +217,13 @@ class HubClient:
             if now - cached_at < DEVICES_CACHE_SECONDS:
                 return [dict(row) for row in cached]
         response = await self._request(
-            "GET",
             DEVICES_PATH,
             b"",
             self.config.device_bridge,
             BRIDGE_PROTOCOL,
             ROUTE_TIMEOUT_SECONDS,
             None,
+            method="GET",
         )
         payload = self._json_payload(response)
         rows = payload.get("devices")
@@ -245,7 +242,7 @@ class HubClient:
         return {} if agent_id is None else {"agent_id": agent_id}
 
     async def agent_request(self, path: str, **fields) -> dict:
-        response = await self._post(
+        response = await self._request(
             path,
             canonical({"protocol": BRIDGE_PROTOCOL, **self._agent(), **fields}),
             self.config.device_bridge,
@@ -293,7 +290,7 @@ class HubClient:
                 **self._agent(),
             }
         )
-        response = await self._post(
+        response = await self._request(
             BRIDGE_PATH,
             body,
             self.config.device_bridge,
@@ -385,7 +382,7 @@ class HubClient:
                 **self._agent(),
             }
         )
-        response = await self._post(
+        response = await self._request(
             ACTION_RESULT_PATH,
             body,
             self.config.device_bridge,
@@ -398,22 +395,27 @@ class HubClient:
             raise _failure(payload, response.status_code)
         return self._action_payload(payload, response.status_code)
 
-    @staticmethod
-    def _action_payload(payload: dict, status_code: int) -> dict:
-        """The same settled shape for inline and later operation results."""
+    def _action_payload(self, payload: dict, status_code: int) -> dict:
         if "result" in payload or "refusal" in payload:
             validate_mac_payload("perform_action", payload)
         outcome = payload.get("outcome")
         if outcome in IN_FLIGHT_OUTCOMES:
             # Still running. Say that, and say where to look again.
-            return _in_flight()
+            return _in_flight(
+                payload.get("operation_id") if self.local_request is not None else None
+            )
         if outcome not in SETTLED_OUTCOMES:
             raise HubClientError("invalid_response", status_code)
-        return {
-            key: value
-            for key, value in payload.items()
-            if key not in {"protocol", "state", "operation_id"}
-        }
+        hidden = (
+            {"protocol", "state"}
+            if self.local_request is not None
+            else {
+                "protocol",
+                "state",
+                "operation_id",
+            }
+        )
+        return {key: value for key, value in payload.items() if key not in hidden}
 
     async def calendar_read(self, device_id: str, start_ms: int, end_ms: int) -> dict:
         """The user's whole agenda for ``[start_ms, end_ms)``, however many pages it takes.
@@ -523,9 +525,7 @@ class HubClient:
 
     async def _meetings_call(self, path: str, request: dict, device_id: str) -> dict:
         credentials = self.config.meetings
-        if credentials is None:
-            raise HubClientError("meetings_not_configured")
-        response = await self._post(
+        response = await self._request(
             path,
             canonical({**request, **self._agent()}),
             credentials,
@@ -538,27 +538,23 @@ class HubClient:
             raise _failure(payload, response.status_code)
         return payload
 
-    async def _post(
-        self,
-        path: str,
-        body: bytes,
-        credentials: Credentials,
-        protocol: str,
-        timeout: float,
-        device: str | None,
-    ) -> httpx.Response:
-        return await self._request("POST", path, body, credentials, protocol, timeout, device)
-
     async def _request(
         self,
-        method: str,
         path: str,
         body: bytes,
-        credentials: Credentials,
+        credentials: Credentials | None,
         protocol: str,
         timeout: float,
         device: str | None,
+        *,
+        method: str = "POST",
     ) -> httpx.Response:
+        if self.local_request is not None:
+            return await self.local_request(path, body)
+        if credentials is None:
+            raise HubClientError(
+                "meetings_not_configured" if protocol == MEETINGS_PROTOCOL else "config_invalid"
+            )
         started = time.monotonic()
         code = "answered"
         try:

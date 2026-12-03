@@ -30,6 +30,14 @@ approval card carry different authority.
 The [F1b contract](../contracts/agents-v1.md#f1b--kimen-surfaces-and-native-cards)
 has the permission flags and request examples.
 
+## Use tools during a turn
+
+Ask the hub owner for the tool scopes the installation needs. Read
+`GET /v1/agents/tools` for the current tool schemas. Pass the original
+conversation ID, turn ID and claim grant when invoking a tool. For a Mac
+action, keep its idempotency key and operation ID with your execution record
+so you can recover its outcome. See the [tool wire contract](../contracts/agents-v1.md#call-orbit-tools-f1c).
+
 ## Try with the echo consumer
 
 Run the standard-library Python example against an isolated hub. For local

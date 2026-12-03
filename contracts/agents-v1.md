@@ -315,3 +315,68 @@ queue and its own device credential.
 
 See the [Python echo consumer](../integrations/example-agent/echo.py) and the
 [agent guide](../docs/external-agents.md) for a runnable example.
+
+## Call Orbit tools (F1c)
+
+`GET /v1/agents/tools` returns `{"tools": [...]}` with the names, descriptions
+and `inputSchema` values from Orbit's MCP catalogue. A tool appears when the installation has its `tools:<group>` permission and
+the corresponding group is enabled in Orbit Settings. Both checks are applied
+again at invocation. Tool permissions are opt-in. The hub owner can grant them
+when registering an installation, for example:
+
+```sh
+orbit-hub --config orbit.toml agents add-external --id birch --name Birch \
+  --permission events:read --permission messages:write --permission tools:screen
+```
+
+The Orbit groups are `screen`, `control`, `calendar`, `meetings`, `files`,
+`generated_ui` and `notes`. The ungrouped tools have explicit scopes
+`tools:devices` (`orbit_devices`), `tools:attachments` (`orbit_attachment`)
+and `tools:skills` (`orbit_skill`).
+
+`POST /v1/agents/tools/{name}` takes the IDs from a mailbox event, the grant
+from its claim and arguments from the tool's schema. For example, send this
+body to `POST /v1/agents/tools/orbit_windows`:
+
+```json
+{
+  "conversation_id": "1fa29ba7-2be2-4799-b7e8-25340f9dbe04",
+  "turn_id": "1f6c575a-faf2-443c-8502-ca66aa04158c",
+  "grant": "<attempt grant>",
+  "arguments": {}
+}
+```
+
+The body limit is **262144 bytes**. Successful HTTP calls return the MCP
+tool result as JSON. Read `isError` (defaults to false if omitted) and the
+typed `content` blocks. A result can contain text, structured data or images.
+Tool-level failures may return HTTP 200 with `isError: true` and a diagnostic
+code. HTTP refusals use the usual agents-v1 error envelope.
+
+The hub binds a device tool to the Mac or other paired device that owns the
+turn. Omit the optional `device` argument to use it. If supplied, use that
+device's ID or exact name. The device must support the requested capability.
+Device discovery only describes the turn's device. Attachments are limited
+to the assigned conversation, and skills are the agent's own enabled skills.
+Meeting and vault tools use the hub's existing personal meeting and Notes
+collections. To include a Kimen surface in an answer, call `emit_ui` before
+sending the final text. The surface and the final text share one history row.
+
+For `orbit_perform_action`, persist a fresh lowercase UUID and send it as
+`Idempotency-Key`. The hub reserves the operation before sending it to the
+Mac. The response includes the `operation_id` and an outcome such as
+`in_progress`, `performed` or `unknown`. Use `orbit_action_result` with that
+ID and the original turn and grant to read the outcome, even after the turn
+closes or Stop is requested. If the HTTP response was lost, repeat the
+original action call with its original key and arguments to recover its
+receipt. The same key within the attempt cannot dispatch the action twice.
+A different action with that key is refused as `idempotency_collision`.
+Keep the receipt locally if needed after the turn's retention window. If the
+Mac's receipt is lost, the hub records `unknown`. Check the action's effect
+before deciding whether to request any new action.
+
+An unknown tool returns `tool_not_found` (404), a missing scope
+`permission_missing` (403), and a disabled Orbit group
+`agent_access_disabled` (403). A device outside the turn returns
+`device_outside_turn` (403). New work requires an open, uncancelled attempt.
+Credential rotation or revocation also fences receipt reads.

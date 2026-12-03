@@ -75,6 +75,10 @@ def mount_routes(app: FastAPI, hub: composition.Hub) -> None:
     }
     plugins.mount(app, hub.plugins, identity, calls)
 
+    from .external_agents.tool_routes import mount as mount_agent_tools
+
+    mount_agent_tools(app, hub)
+
 
 def _mount_meetings(app: FastAPI, hub: composition.Hub, identity, transport) -> None:
     """Notes and meetings, the two private bridges, pairing and health."""

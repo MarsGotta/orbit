@@ -200,6 +200,23 @@ class ChatRepository:
         ).fetchone()
         return self._open_text(session_id, row["role"], row["body"])
 
+    def current_prompt(self, db, session_id: str):
+        return db.execute(
+            "SELECT id, created_at_ms FROM messages WHERE session_id=? AND role='user'"
+            " ORDER BY id DESC LIMIT 1",
+            (session_id,),
+        ).fetchone()
+
+    def current_surface_answer(self, db, session_id: str):
+        prompt = self.current_prompt(db, session_id)
+        if prompt is None:
+            return None
+        row = db.execute(
+            "SELECT id FROM messages WHERE session_id=? AND ui_turn=?",
+            (session_id, prompt["id"]),
+        ).fetchone()
+        return (prompt["id"], row["id"]) if row else None
+
     def emit_ui(
         self, session_id: str, user_message_id: int, surface: dict, now_ms: int, *, transaction=None
     ):
