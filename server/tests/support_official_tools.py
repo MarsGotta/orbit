@@ -421,6 +421,7 @@ def claude_tools(server, editing):
 
 def codex():
     thread = str(uuid4())
+    developer_instructions = ""
     turn = None
     waiting = None
     server = None
@@ -473,6 +474,10 @@ def codex():
             record({"method": method, "params": params})
             actions.codex_extensions(params["config"], record, method)
             thread = params.get("threadId", thread)
+            context = Path(os.environ["CODEX_HOME"]) / f"fixture-instructions-{thread}"
+            if method == "thread/start":
+                context.write_text(params.get("developerInstructions", ""))
+            developer_instructions = context.read_text() if context.exists() else ""
             server = params["config"]["mcp_servers"]["orbit"]
             send(
                 {
@@ -515,6 +520,11 @@ def codex():
                 }
             )
             text = str(params["input"])
+            if "Check the Alder context" in text:
+                record({"model_instructions": developer_instructions, "thread": thread})
+                notify("item/agentMessage/delta", itemId="text-1", delta="Context checked.")
+                end()
+                continue
             if GENUI_PROMPT in text or 'UI action "choose_bay"' in text:
                 if GENUI_PROMPT in text:
                     asyncio.run(

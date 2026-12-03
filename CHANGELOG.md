@@ -9,6 +9,12 @@ English and Spanish; labels quoted below may use either language.
 
 ### Added
 
+- Settings can save a response language, tone and notes about the person on
+  the hub. Conversation instructions can be edited or removed from the chat
+  header. Claude Code, OpenAI-compatible agents and compatible `agents-v1`
+  connectors receive the current settings with each new turn. Codex reads them
+  when the conversation starts.
+
 - OpenClaw can connect to Orbit through the Orbit channel plugin. It uses
   agents-v1 for live text, Kimen actions, clarification cards, authorized tools,
   and Stop.

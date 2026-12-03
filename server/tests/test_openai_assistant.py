@@ -13,6 +13,7 @@ import base64
 import json
 import logging
 import os
+from dataclasses import replace
 from uuid import uuid4
 
 import pytest
@@ -996,3 +997,64 @@ def test_a_valid_entry_for_anthropic_and_a_local_server(tmp_path, mcp_toml):
         "http://127.0.0.1:11434/v1",
         None,
     )
+
+
+def test_orbit_context_changes_without_rewriting_model_history(environment, orbit_hub_for_tools):
+    settings, store, speech = environment
+    _, mcp_config = orbit_hub_for_tools
+    provider = FakeProvider(Text(("Done.",)), Text(("Done.",)), Text(("Done.",)))
+    preferences = "/v1/settings/conversation-preferences"
+    owner = {"Authorization": "Bearer " + device(store)["token"]}
+    with serve(provider.app) as provider_url:
+        settings = replace(settings, agents=(entry(provider_url, mcp_config),))
+        app = create_app(settings, store=store, speech=speech)
+        with (
+            TestClient(app, base_url="https://localhost") as http,
+            http.websocket_connect("wss://localhost/v1/ws", headers=owner) as ws,
+        ):
+            assert next_event(ws)["event"] == "ready"
+            first_prefs = {"language": "en", "tone": "f6-alder-tone", "about_you": "f6-alder-about"}
+            assert http.put(preferences, headers=owner, json=first_prefs).status_code == 200
+            first = turn_frames(ws, send(ws, "Invent a workshop agenda."))
+            session = first[0]["data"]["session_id"]
+            instructions = f"/v1/sessions/{session}/instructions"
+            assert (
+                http.put(instructions, headers=owner, json={"text": "f6-birch-turn"}).status_code
+                == 200
+            )
+            second_prefs = {
+                "language": "es",
+                "tone": "f6-cedar-tone",
+                "about_you": "f6-cedar-about",
+            }
+            assert http.put(preferences, headers=owner, json=second_prefs).status_code == 200
+            assert (
+                turn_frames(ws, send(ws, "Add a break.", session))[-1]["event"] == "chat.completed"
+            )
+            assert http.put(instructions, headers=owner, json={"text": ""}).status_code == 200
+            assert (
+                http.put(
+                    preferences, headers=owner, json={**second_prefs, "language": "auto"}
+                ).status_code
+                == 200
+            )
+            assert turn_frames(ws, send(ws, "Finish it.", session))[-1]["event"] == "chat.completed"
+
+    system_text = []
+    for request in provider.requests:
+        messages = request["messages"]
+        system = "\n".join(
+            message["content"] for message in messages if message["role"] == "system"
+        )
+        assert "You are Lyra" in system
+        assert "f6-" not in json.dumps(
+            [message for message in messages if message["role"] != "system"]
+        )
+        system_text.append(system)
+    first, second, third = system_text
+    assert "Reply in English" in first and "f6-alder-tone" in first
+    assert "f6-cedar-tone" not in first
+    assert "Reply in Spanish" in second and "f6-birch-turn" in second
+    assert "f6-cedar-about" in second and "f6-alder" not in second
+    assert "f6-cedar-tone" in third and "f6-birch-turn" not in third
+    assert "Reply in" not in third

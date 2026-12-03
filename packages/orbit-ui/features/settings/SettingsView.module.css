@@ -423,3 +423,41 @@
   width: 100%;
   max-width: 600px;
 }
+
+.conversationPreferences {
+  display: grid;
+  padding: var(--o-space-12);
+  gap: var(--o-space-12);
+}
+
+.preferenceField,
+.preferenceActions {
+  display: flex;
+  gap: var(--o-space-6);
+  font: var(--o-text-control);
+}
+
+.preferenceField {
+  flex-direction: column;
+}
+
+.preferenceText {
+  inline-size: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  padding: var(--o-space-8) var(--o-space-12);
+  border: 1px solid var(--o-line2);
+  border-radius: var(--o-radius-lg);
+  background: var(--o-surface);
+  color: var(--o-ink);
+  font: var(--o-text-body);
+}
+
+.preferenceHelp {
+  color: var(--o-ink3);
+  font: var(--o-text-meta);
+}
+
+.preferenceActions {
+  align-items: center;
+}

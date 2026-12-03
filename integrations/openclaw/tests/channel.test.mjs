@@ -222,3 +222,23 @@ test("replays a lost claim response and suppresses callbacks after Stop", { time
   assert.deepEqual(hub.claims[0], hub.claims[1]);
   assert.deepEqual(hub.writes.map(({ body }) => body.type), ["text.progress", "turn.finished"]);
 });
+
+test("uses each turn's system context without putting it in the prompt", { timeout: 8000 }, async (t) => {
+  const first = event("message.received", undefined, undefined, { text: "Open the workshop." });
+  const click = event("ui.action", first.conversation_id, undefined, { action: "reserve", values: {} });
+  const last = event("message.received", first.conversation_id, undefined, { text: "Close the workshop." });
+  first.orbit_context = { version: 1, system_prompt: "f6-alder-style" };
+  click.orbit_context = { version: 1, system_prompt: "f6-birch-style" };
+  last.orbit_context = { version: 1, system_prompt: "" };
+  const expected = new Map([[first.event_id, "f6-alder-style"], [click.event_id, "f6-birch-style"]]);
+  const hub = await fixture(t, (params) => {
+    assert.equal(params.extraSystemPrompt, expected.get(params.runId));
+    assert.doesNotMatch(params.prompt, /f6-/);
+    return answer("Done");
+  });
+  for (const item of [first, click, last]) {
+    hub.push(item);
+    const result = await hub.waitWrite(outputFor(item, "turn.finished"));
+    assert.equal(result.body.status, "completed");
+  }
+});

@@ -700,3 +700,20 @@
     transition: none;
   }
 }
+
+.instructionText {
+  inline-size: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  padding: var(--o-space-8) var(--o-space-12);
+  border: 1px solid var(--o-line2);
+  border-radius: var(--o-radius-lg);
+  background: var(--o-surface);
+  color: var(--o-ink);
+  font: var(--o-text-body);
+}
+
+.instructionBytes {
+  color: var(--o-ink3);
+  font: var(--o-text-meta);
+}

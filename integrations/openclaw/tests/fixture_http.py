@@ -15,6 +15,8 @@ BIRCH = "Birch Workshop meets in bay four."
 CEDAR = "Cedar Workshop meets in bay six."
 CLICKED = "Ada Vale chose bay four."
 FALLBACK = "Use bay four."
+CLEARED = "Finish scheduling the Birch Workshop."
+CLEARED_REPLY = "The schedule is complete."
 MODEL = "fixture-orbit"
 
 
@@ -34,6 +36,9 @@ def plan(user, earlier):
             ("orbit_tool", {"name": "orbit_windows", "arguments": {"fixture_late": True}}),
             ("orbit_ask", {"question": "Which bay?", "choices": ["Bay four", "Bay six"]}),
         ]
+    if CLEARED in user:
+        assert FIRST in json.dumps(earlier)
+        return CLEARED_REPLY, []
     raise AssertionError("Unexpected model request")
 
 

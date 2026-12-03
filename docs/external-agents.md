@@ -72,3 +72,12 @@ previous credential is rejected.
 The [OpenClaw channel](openclaw-orbit.md) uses the same endpoints and permissions.
 Its isolated acceptance script drives an installed gateway and a real hub,
 with a model and two paired Macs simulated on loopback.
+
+## Conversation preferences and instructions
+
+Orbit can add the person's response language, tone, notes about them and the
+instructions for the current conversation. Agents-v1 includes a versioned
+`orbit_context` in each new message or Kimen action. Use its prompt as
+system context for the current turn alongside the agent's personality.
+The Hermes plugin and OpenClaw channel do this. Changes apply when the next
+turn is admitted. See the [mailbox contract](../contracts/agents-v1.md#read-the-mailbox).

@@ -15,6 +15,7 @@ from uuid import uuid4
 
 from ..assistant import handover
 from ..assistant.backend import ImageBlock, TextBlock
+from ..assistant.orbit_context import current_orbit_instructions, turn_system_prompt
 from ..attachments import Stored, turn_parts
 from ..genui import SUPPORTED_AGENTS
 from ..genui.turn import TurnGrant, current_grant
@@ -44,6 +45,12 @@ MAX_WAITING_TURNS = 4
 class UiActionTurn:
     details: dict
     accepted: Callable[[int], None]
+
+
+@dataclass(frozen=True)
+class AdmittedPrompt:
+    text: str
+    system_prompt: str
 
 
 class TurnSender:
@@ -95,19 +102,21 @@ class TurnSender:
             else:
                 if connection is not None:
                     await runtime.resumes.wait_history(agent_id, binding, connection, loading)
-                upstream_text = await self._commit(params, request_id, admitted, meeting, ui_action)
+                prompt = await self._commit(params, request_id, admitted, meeting, ui_action)
         if waits:
             try:
                 await runtime.resumes.wait_history(agent_id, binding, connection, loading)
-                upstream_text = await self._commit(params, request_id, admitted, meeting, ui_action)
+                prompt = await self._commit(params, request_id, admitted, meeting, ui_action)
             finally:
                 runtime.resumes.release(session_id)
-        if upstream_text is not None:
+        if prompt is not None:
             # A failure here fails the turn itself: nothing reached the agent.
-            blocks = await self._blocks(session_id, agent_id, upstream_text, attached)
-            await self._prompt(session_id, agent_id, connection, binding, blocks)
+            blocks = await self._blocks(session_id, agent_id, prompt.text, attached)
+            await self._prompt(
+                session_id, agent_id, connection, binding, blocks, prompt.system_prompt
+            )
         async with runtime.conversations.committing(session_id):
-            if upstream_text is not None:
+            if prompt is not None:
                 runtime.apply_state(session_id, TurnState.STREAMING)
             # An interrupt that landed while the prompt waited already moved
             # the persisted state to interrupting; apply_state skips the
@@ -147,6 +156,8 @@ class TurnSender:
         runtime.resumes.refuse_other_reopen(session_id, connection)
         if session_id is None:
             session_id = await self._open_session(params, agent_id, connection)
+        elif session is not None and agent.kind == "codex" and not session["stored_id"]:
+            await self._open_session(params, agent_id, connection, draft=session_id)
         await self._turn_settled(session_id)
         self._startable(session_id)
         binding, loading = await runtime.resumes.reopen(session_id, agent_id, connection)
@@ -184,7 +195,13 @@ class TurnSender:
             )
 
     async def _open_session(
-        self, params, agent_id: str, connection, *, external_installation_id: str | None = None
+        self,
+        params,
+        agent_id: str,
+        connection,
+        *,
+        external_installation_id: str | None = None,
+        draft: str | None = None,
     ) -> str:
         runtime = self.runtime
         agent = runtime.agents.get(agent_id)
@@ -192,21 +209,33 @@ class TurnSender:
             runtime_id = stored_id = str(uuid4())
             epoch = ""
         else:
-            created = await agent.integration.start(
-                agent_id, agent.name, connection.create_session, round(runtime.now() * 1000)
-            )
+            system_prompt = ""
+            if agent.kind == "codex":
+                with runtime.store.read_snapshot() as db:
+                    system_prompt = turn_system_prompt(runtime.store, db, draft)
+            scope = current_orbit_instructions.set(system_prompt)
+            try:
+                created = await agent.integration.start(
+                    agent_id, agent.name, connection.create_session, round(runtime.now() * 1000)
+                )
+            finally:
+                current_orbit_instructions.reset(scope)
             runtime_id, stored_id, epoch = created.session_id, created.stored_id, connection.epoch
         if runtime.revoked or not runtime.store.devices.is_active(runtime.device):
             raise HubError("revoked", "Device revoked")
-        session_id = runtime.store.chat.create_session(
-            runtime.device,
-            agent_id,
-            runtime_id,
-            stored_id,
-            epoch,
-            runtime.now(),
-            external_installation_id=external_installation_id,
-        )
+        if draft is None:
+            session_id = runtime.store.chat.create_session(
+                runtime.device,
+                agent_id,
+                runtime_id,
+                stored_id,
+                epoch,
+                runtime.now(),
+                external_installation_id=external_installation_id,
+            )
+        else:
+            runtime.store.chat.resume_session(runtime.device, draft, runtime_id, stored_id, epoch)
+            session_id = draft
         if connection is not None:
             runtime.bindings[agent_id, runtime_id] = session_id
         if params.handover_from is not None:
@@ -241,7 +270,9 @@ class TurnSender:
         # A conversation whose agent has left the configuration.
         return agents.get(owner).id
 
-    async def _commit(self, params, request_id: str, admitted: tuple, meeting, ui_action) -> str:
+    async def _commit(
+        self, params, request_id: str, admitted: tuple, meeting, ui_action
+    ) -> AdmittedPrompt | None:
         """Commit the turn under its conversation's lock; the text for the agent."""
         session_id, agent_id, connection, binding, _ = admitted
         runtime = self.runtime
@@ -287,7 +318,7 @@ class TurnSender:
 
     async def _commit_turn(
         self, params, request_id, session_id, agent_id, state, meeting, ui_action, *, mailbox
-    ) -> str | None:
+    ) -> AdmittedPrompt | None:
         runtime = self.runtime
         tracked_input_type = (
             "interface action"
@@ -305,9 +336,14 @@ class TurnSender:
         now_ms = round(runtime.now() * 1000)
         agent_kind = runtime.agents.get(agent_id).kind
         text = meeting.visible if meeting is not None else params.text
-        if mailbox:
-            with runtime.store.transaction() as db:
-                user_message_id = self._save_user(session_id, params, text, now_ms, ui_action, db)
+        with runtime.store.transaction() as db:
+            system_prompt = (
+                turn_system_prompt(runtime.store, db, session_id)
+                if not mailbox and agent_kind in {"openai", "claude-code"}
+                else ""
+            )
+            user_message_id = self._save_user(session_id, params, text, now_ms, ui_action, db)
+            if mailbox:
                 runtime.store.external_agents.admit(
                     db,
                     agent_id,
@@ -327,8 +363,6 @@ class TurnSender:
                     "UPDATE sessions SET status=? WHERE id=?",
                     (advance(submitting, TurnState.STREAMING).value, session_id),
                 )
-        else:
-            user_message_id = self._save_user(session_id, params, text, now_ms, ui_action)
         runtime.events.previews.pop(session_id, None)
         runtime.events.retries.pop(session_id, None)
         runtime.turn_ids[session_id] = request_id
@@ -363,9 +397,9 @@ class TurnSender:
         if mailbox:
             runtime.store.external_agents.notify()
             return None
-        return upstream_text
+        return AdmittedPrompt(upstream_text, system_prompt)
 
-    def _save_user(self, session_id, params, text, now_ms, ui_action, transaction=None):
+    def _save_user(self, session_id, params, text, now_ms, ui_action, transaction):
         # The visible text of a meeting question excludes its transcript.
         return self.runtime.store.chat.append_message(
             session_id,
@@ -380,13 +414,17 @@ class TurnSender:
             transaction=transaction,
         )
 
-    async def _prompt(self, session_id, agent_id, connection, binding, blocks) -> None:
+    async def _prompt(
+        self, session_id, agent_id, connection, binding, blocks, system_prompt
+    ) -> None:
         runtime = self.runtime
         try:
             marker = current_grant.set(runtime.ui_turns.get(session_id))
+            orbit_instructions = current_orbit_instructions.set(system_prompt)
             try:
                 await connection.prompt(binding["runtime_id"], blocks)
             finally:
+                current_orbit_instructions.reset(orbit_instructions)
                 current_grant.reset(marker)
         except HubError as exc:
             # The submit may have reached the agent; never resend it. A terminal
@@ -440,6 +478,12 @@ class TurnSender:
         anything reaches an agent when there is no question to carry."""
         runtime = self.runtime
         source = runtime.store.chat.session(runtime.device, params.handover_from)
+        if not source["stored_id"]:
+            raise HubError(
+                "conversation_not_started",
+                "Send the first message before handing over this draft",
+                409,
+            )
         page = await runtime.run_store(
             lambda: runtime.store.chat.session_messages(
                 runtime.device, params.handover_from, None, SESSION_MESSAGES_PAGE_LIMIT

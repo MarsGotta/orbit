@@ -421,6 +421,9 @@ agents-v1 installation. NULL selects the agent's built-in backend, including
 the Hermes WebSocket for older Hermes conversations. When the hub starts, an
 in-flight conversation on a built-in backend becomes `outcome_unknown`.
 Open agents-v1 turns retain their durable mailbox state.
+A Codex draft saved before its first message belongs to its device and agent.
+Its `runtime_id`, `stored_id` and `epoch` are empty until the hub starts the
+Codex thread. The first message retains the draft's conversation ID.
 
 | column | type | null | key | default | sealed |
 |---|---|---|---|---|---|
@@ -439,6 +442,43 @@ Open agents-v1 turns retain their durable mailbox state.
 | references | `device_id` | `devices(id)` |
 
 Written by: `storage/chat.py`; `storage/database.py` at start.
+
+#### `conversation_preferences`
+
+One optional row per hub. The JSON object holds the response language, tone
+and text about the person. With no row, language is automatic and both texts
+are empty.
+
+| column | type | null | key | default | sealed |
+|---|---|---|---|---|---|
+| `id` | `INTEGER` | yes | 1 |  |  |
+| `body` | `BLOB` | no |  |  | json, `conversation-preferences` |
+
+| kind | columns | detail |
+|---|---|---|
+| check | `id = 1` | |
+
+Written by: `assistant/orbit_context.py`.
+
+#### `conversation_instructions`
+
+One optional row per conversation. Clearing the text deletes the row. The
+foreign key deletes the row when its conversation is deleted. The migration
+creates both tables if missing. Existing conversations start without
+instructions.
+
+| column | type | null | key | default | sealed |
+|---|---|---|---|---|---|
+| `session_id` | `TEXT` | yes | 1 |  |  |
+| `body` | `BLOB` | no |  |  | text, `conversation-instructions:{session_id}` |
+
+| kind | columns | detail |
+|---|---|---|
+| references | `session_id` | `sessions(id)` |
+
+Written by: `assistant/orbit_context.py`. The hub commits an agents-v1 input
+and its snapshot in the same transaction. The snapshot is part of the existing
+sealed mailbox event, with the same retention.
 
 #### `messages`
 

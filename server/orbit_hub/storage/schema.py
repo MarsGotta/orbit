@@ -14,6 +14,7 @@ from cryptography.exceptions import InvalidTag
 from .. import safety
 from ..assistant.agent_config import SCHEMA as AGENT_CONFIG_SCHEMA
 from ..assistant.handover import SCHEMA as HANDOVER_SCHEMA
+from ..assistant.orbit_context import SCHEMA as ORBIT_CONTEXT_SCHEMA
 from ..assistant.roster import SCHEMA as ROSTER_SCHEMA
 from ..attachments import SCHEMA as ATTACHMENTS_SCHEMA
 from ..external_agents.schema import SCHEMA as EXTERNAL_AGENTS_SCHEMA
@@ -155,6 +156,7 @@ def migrate(db, encrypt: Callable[[bytes, str], bytes]) -> None:
     db.executescript(DELETIONS_SCHEMA)
     # Each agent's personality, skills and access groups.
     db.executescript(AGENT_CONFIG_SCHEMA)
+    db.executescript(ORBIT_CONTEXT_SCHEMA)
     # Each agent's profile, the primary, the agents added from Orbit,
     # their accounts, and which conversation another was handed over from.
     db.executescript(ROSTER_SCHEMA)

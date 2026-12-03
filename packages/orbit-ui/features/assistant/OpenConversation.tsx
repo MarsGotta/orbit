@@ -6,6 +6,7 @@ import type { AppView as AppSnapshot } from "../../state/app-view";
 import type { StepWait } from "./AgentWork";
 import { ConversationHeader } from "./ConversationHeader";
 import { ConversationTools } from "./ConversationTools";
+import { ConversationInstructionControl } from "./ConversationInstructions";
 import { speakingShown, turnInFlight } from "./conversation";
 import { MessageList } from "./MessageList";
 import { PendingCard } from "../../shared/conversation/PendingCard";
@@ -196,6 +197,11 @@ export function Conversation({
         send={thread.send}
         snapshot={thread.snapshot}
       >
+        <ConversationInstructionControl
+          sessionId={chat.session_id}
+          thread={thread.with}
+          send={thread.send}
+        />
         <ConversationTools
           inFlight={turnInFlight(chat)}
           messages={messages}

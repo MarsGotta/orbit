@@ -54,9 +54,13 @@ class ChatRepository:
         now: float,
         *,
         external_installation_id: str | None = None,
+        session_id: str | None = None,
+        transaction=None,
     ) -> str:
-        session_id = str(uuid4())
-        with self.store.transaction() as db:
+        session_id = session_id if session_id is not None else str(uuid4())
+        with (
+            nullcontext(transaction) if transaction is not None else self.store.transaction() as db
+        ):
             self.store.ensure_capacity(1024)
             db.execute(
                 "INSERT INTO sessions(id,device_id,runtime_id,stored_id,epoch,status,created,"
@@ -89,7 +93,7 @@ class ChatRepository:
     def sessions_after(
         self, device: str | None, before: str | None, limit: int = SESSION_LIST_LIMIT
     ) -> tuple[list[dict], int, str | None]:
-        """One page of conversations, newest first, after `before`.
+        """One page of started conversations, newest first, after `before`.
 
         `None` reads the owner's conversations across paired Macs. Runtime
         callers still pass their device to select its own session bindings.
@@ -102,26 +106,29 @@ class ChatRepository:
             anchor = None
             if before is not None:
                 anchor = db.execute(
-                    "SELECT created,id FROM sessions WHERE id=? AND (? IS NULL OR device_id=?)",
+                    "SELECT created,id FROM sessions WHERE id=? AND stored_id <> ''"
+                    " AND (? IS NULL OR device_id=?)",
                     (before, device, device),
                 ).fetchone()
                 if anchor is None:
                     raise HubError("session_not_found", _UNKNOWN_SESSION)
             created = anchor["created"] if anchor is not None else None
-            # The extra row proves that another page exists. No stored row is cut.
+            # A Codex draft has no stored vendor ID until its first message.
+            # The extra started row proves that another page exists.
             rows = db.execute(
                 "SELECT s.id,s.created,s.agent_id,"
                 " (SELECT created_at_ms FROM messages m WHERE m.session_id=s.id"
                 "  ORDER BY m.id DESC LIMIT 1) AS last_ms,"
                 " (SELECT COUNT(*) FROM messages m WHERE m.session_id=s.id) AS count"
-                " FROM sessions s WHERE (? IS NULL OR s.device_id=?) "
+                " FROM sessions s WHERE s.stored_id <> '' AND (? IS NULL OR s.device_id=?) "
                 "AND (? IS NULL OR s.created < ? OR (s.created = ? AND s.id > ?)) "
                 "ORDER BY s.created DESC, s.id ASC LIMIT ?",
                 (device, device, before, created, created, before, limit + 1),
             ).fetchall()
             total = int(
                 db.execute(
-                    "SELECT COUNT(*) AS total FROM sessions WHERE (? IS NULL OR device_id=?)",
+                    "SELECT COUNT(*) AS total FROM sessions WHERE stored_id <> ''"
+                    " AND (? IS NULL OR device_id=?)",
                     (device, device),
                 ).fetchone()["total"]
             )
@@ -139,6 +146,14 @@ class ChatRepository:
         ]
         next_cursor = page[-1]["id"] if len(rows) > limit else None
         return page, total, next_cursor
+
+    def discard_draft(self, db, session_id: str) -> None:
+        """Discard an owned, unstarted draft in the instructions transaction."""
+        # Older hubs could record a handover from a draft. Keep its destination
+        # conversation and drop the origin link when that draft is discarded.
+        db.execute("DELETE FROM session_handovers WHERE from_session_id=?", (session_id,))
+        # The foreign key drops the encrypted instructions with the draft.
+        db.execute("DELETE FROM sessions WHERE id=?", (session_id,))
 
     def set_status(self, session_id: str, status: str) -> None:
         with self.store.transaction() as db:

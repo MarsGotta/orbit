@@ -1,4 +1,12 @@
 export const settingsInline = {
+  conversationPreferences: "Conversation preferences",
+  codexPreferencesHelp: "Changes apply to new Codex conversations.",
+  responseLanguage: "Response language",
+  automaticResponseLanguage: "Automatic",
+  conversationTone: "Tone",
+  aboutYou: "What Orbit knows about you",
+  contextUnavailable: "Could not read the conversation settings from the hub.",
+  contextBytes: (bytes: number, max: number) => `${bytes} / ${max} bytes`,
   vaultFunctionHelp: "Saved for the next distillation and review job.",
   assistantFunctionHelp: "Applies to OpenAI-compatible assistants; the model must support tools.",
   functions: "Functions",

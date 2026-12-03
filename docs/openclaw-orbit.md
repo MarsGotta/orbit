@@ -78,3 +78,9 @@ For the repository gate, Node 22 runs the runtime double through the hub's
 pytest suite. The real gateway check uses OpenClaw's supported Node version.
 On a Mac, run Orbit Pruebas against an isolated hub and confirm the draft,
 Kimen click, question receipt, screen read, and Stop in the app.
+
+## Conversation preferences and instructions
+
+The channel applies the current Orbit settings with the runtime's
+`extraSystemPrompt` for each message or Kimen action. OpenClaw keeps its
+configured personality. Orbit's text stays out of the user's message.

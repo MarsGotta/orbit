@@ -419,6 +419,59 @@ def turns(mac, other_mac, provider, url, token, profile):
     return conversation, grant
 
 
+def check_turn_context(mac, http, provider):
+    preferences = "/v1/settings/conversation-preferences"
+    before = len(provider.requests)
+    first, second, directions = (
+        "f6-hermes-alder",
+        "f6-hermes-birch",
+        "f6-hermes-directions",
+    )
+    persona = {"language": "en", "tone": first, "about_you": ""}
+    http.put(preferences, json=persona).raise_for_status()
+    turn = mac.turn("Check the Birch workshop hours")
+    session = mac.take("chat.session", turn)["session_id"]
+    assert mac.take("chat.completed", turn)["text"] == SUCCESS
+
+    instructions = f"/v1/sessions/{session}/instructions"
+    http.put(preferences, json={**persona, "tone": second}).raise_for_status()
+    http.put(instructions, json={"text": directions}).raise_for_status()
+    turn = mac.turn("Check the Birch workshop schedule", session_id=session)
+    assert mac.take("chat.completed", turn)["text"] == SUCCESS
+
+    http.put(preferences, json={"language": "auto", "tone": "", "about_you": ""}).raise_for_status()
+    http.put(instructions, json={"text": ""}).raise_for_status()
+    turn = mac.turn("Finish the Birch workshop schedule", session_id=session)
+    assert mac.take("chat.completed", turn)["text"] == SUCCESS
+
+    requests = [item["messages"] for item in provider.requests[before:] if item.get("stream")]
+    assert len(requests) == 3
+    for messages, current in zip(requests, ((first,), (second, directions), ()), strict=True):
+        system = "\n".join(str(row["content"]) for row in messages if row["role"] == "system")
+        assert "Birch workshop keeper" in system
+        for marker in (first, second, directions):
+            assert (marker in system) == (marker in current)
+            assert all(
+                marker not in str(row["content"]) for row in messages if row["role"] != "system"
+            )
+    assert all(
+        value not in http.get(f"/v1/sessions/{session}/messages").text
+        for value in (first, second, directions)
+    )
+    return first, second, directions
+
+
+def check_context_privacy(root, profile, markers):
+    with sqlite3.connect(profile / "state.db") as db:
+        user_messages = json.dumps(
+            db.execute("SELECT content FROM messages WHERE role='user'").fetchall()
+        )
+    logs = [root / "gateway.log", root / "hub/serve.log", *profile.glob("logs/*.log")]
+    for marker in markers:
+        assert marker not in user_messages
+        assert all(marker.encode() not in path.read_bytes() for path in logs if path.is_file())
+
+
 def exercise(args, root):
     config = prepare(root / "hub", secrets.token_bytes(32))
     pair = run(config, "pair-code").strip()
@@ -433,12 +486,18 @@ def exercise(args, root):
             cedar_pair = run(config, "pair-code").strip()
             other = pair_device(url, cedar_pair, "Cedar Workshop Mac")
             profile = fixture_profile(root, provider)
+            (profile / "SOUL.md").write_text("You are the Birch workshop keeper.\n")
             with (
                 hermes(args, root, profile, url, token),
+                httpx.Client(
+                    base_url=url, headers={"Authorization": f"Bearer {paired['token']}"}
+                ) as http,
                 fixture_mac(url, paired) as mac,
                 fixture_mac(url, other) as other_mac,
             ):
                 conversation, grant = turns(mac, other_mac, provider, url, token, profile)
+                markers = check_turn_context(mac, http, provider)
+            check_context_privacy(root, profile, markers)
         with serving(config, port=port) as url, hermes(args, root, profile, url, token):
             with fixture_mac(url, paired) as mac:
                 turn = mac.turn("Birch after restart", session_id=conversation)
@@ -471,7 +530,7 @@ def exercise(args, root):
 
     print(
         "Hermes real: concurrent turns, late callback, Kimen click, approval, clarification, "
-        "read and Mac effect, progress, failure, Stop and restart passed"
+        "read and Mac effect, progress, failure, Stop, restart and current system context passed"
     )
 
 

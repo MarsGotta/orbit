@@ -17,6 +17,7 @@ from .codex_policy import thread_config
 from .codex_rpc import MAX_SERVER_REQUESTS, CodexRpc, RpcError
 from .deletion import command_deletion
 from .official_tools import OPEN_TIMEOUT_SECONDS, VendorProcess
+from .orbit_context import current_orbit_instructions
 
 
 class CodexProcess(VendorProcess):
@@ -49,7 +50,6 @@ class CodexProcess(VendorProcess):
                 "approvalPolicy": "untrusted",
                 "approvalsReviewer": "user",
                 "sandbox": "danger-full-access",
-                "developerInstructions": instructions_text(self.backend.instructions()) or "",
                 "config": {
                     **thread_config(self.workspace),
                     # The outer jail is the only kernel sandbox. Codex cannot
@@ -61,6 +61,15 @@ class CodexProcess(VendorProcess):
             if self.resuming:
                 params["threadId"] = self.session_id
                 params["excludeTurns"] = True
+            else:
+                # Codex retains the opening developer prompt when a thread resumes.
+                params["developerInstructions"] = (
+                    instructions_text(
+                        self.backend.instructions(),
+                        orbit_instructions=current_orbit_instructions.get(),
+                    )
+                    or ""
+                )
             answer = await self.rpc.call(
                 "thread/resume" if self.resuming else "thread/start", params, OPEN_TIMEOUT_SECONDS
             )

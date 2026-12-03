@@ -136,3 +136,15 @@ timeout 600s server/.venv/bin/python integrations/hermes/orbit/tests/deimos_real
   --hermes-checkout /path/to/hermes-agent \
   --hermes-python /path/to/hermes-runtime/bin/python
 ```
+
+## Conversation preferences and instructions
+
+The Orbit plugin passes the current preferences and conversation instructions
+in Hermes's `MessageEvent.channel_prompt`. Hermes sends them as system context
+for that turn alongside the profile's personality. Hermes can retain the
+system context in its session database. The text is kept out of user messages.
+
+Hermes conversations pinned to WebSocket, including older Deimos
+conversations, continue on that transport. Their `prompt.submit` contract
+rejects per-turn system context. Deimos receives these settings when its
+conversation is pinned to the Orbit plugin.

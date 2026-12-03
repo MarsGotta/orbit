@@ -70,6 +70,10 @@ and at most **262144 bytes** of encoded JSON, including its cursor and envelope.
     "type": "message.received",
     "conversation_id": "1fa29ba7-2be2-4799-b7e8-25340f9dbe04",
     "turn_id": "1f6c575a-faf2-443c-8502-ca66aa04158c",
+    "orbit_context": {
+      "version": 1,
+      "system_prompt": "Apply these alongside your existing personality and skills.\n\nThe person's preferences in Orbit:\nTone: Concise"
+    },
     "data": {
       "text": "When does the Birch Workshop start?",
       "context": "[Orbit · Ada’s Mac · text]",
@@ -85,6 +89,19 @@ hub-supplied meeting context. `data.context` gives the origin and input mode.
 `data.attachments` lists attachment IDs. The text contract carries attachment
 references, with no attachment read operation. A `turn.cancel_requested`
 event carries the same envelope and has an empty `data` object.
+
+Each new `message.received` and `ui.action` has an `orbit_context` object.
+Version `1` contains a UTF-8 `system_prompt`: Orbit's owner preferences and
+the conversation's instructions, labelled separately when present. The hub
+takes this snapshot when it admits the turn. Re-delivery gives the same
+snapshot, even if the owner has edited the settings in the meantime. An empty
+prompt clears any Orbit context applied to the previous input. Events from
+older hubs and events already queued before the upgrade may omit the field.
+Ignore an unrecognized context version.
+
+Append this text to the runtime's existing system instructions for this turn.
+Keep it out of user messages, reply text and diagnostics. Tool receipts,
+interruptions and other control events carry no `orbit_context`.
 
 Save the opaque cursor only after recording the page or handling its events.
 A page (even an empty one) returns the next cursor. Repeating a read can deliver

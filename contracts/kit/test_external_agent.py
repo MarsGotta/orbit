@@ -333,6 +333,17 @@ def test_mac_0171_audio_with_the_external_echo(tmp_path, call):
             echo = echo_consumer(configuration, url, permissions=("events:read", "messages:write"))
             with device_client(url, paired["token"]) as http:
                 provision_voice(http, tts)
+                assert (
+                    http.put(
+                        "/v1/settings/conversation-preferences",
+                        json={
+                            "language": "en",
+                            "tone": "Brief",
+                            "about_you": "I run Birch Workshop.",
+                        },
+                    ).status_code
+                    == 200
+                )
                 echo_voice_turn(http, url, echo, phrase, call)
 
 
@@ -438,3 +449,71 @@ def deimos_voice_ready(url, http, phrase):
     assert audio.headers["X-Orbit-Speech-Kind"] == "clip"
     assert audio.headers["X-Orbit-Speech-Provider"] == VoiceProvider.MODEL
     return agent
+
+
+def test_external_inputs_keep_the_settings_at_admission(ui_clients):
+    http, mac, echo = ui_clients
+    model_inputs = []
+
+    def fixture_model(text, *, system_prompt):
+        model_inputs.append((text, system_prompt))
+        return "Echo: " + text
+
+    echo.reply = fixture_model
+    route = "/v1/settings/conversation-preferences"
+    prefs = {
+        "language": "en",
+        "tone": "f6-alder-style",
+        "about_you": "f6-alder-profile",
+    }
+    assert http.put(route, json=prefs).status_code == 200
+    session, turn, path, grant = start(mac, echo)
+    notice = output(echo, path, grant, "ui.publish", spec=GENUI_SPEC, fallback="Bay four.")
+    receive(mac, "chat.ui", turn)
+    output(echo, path, grant, "message", text="The workshop has space.")
+    output(echo, path, grant, "turn.finished", status="completed")
+    receive(mac, "chat.completed", turn)
+
+    instructions = f"/v1/sessions/{session}/instructions"
+    assert http.put(instructions, json={"text": "f6-birch-directions"}).status_code == 200
+    next_turn = send(mac, "chat.send", session_id=session, text="Open the workshop.")
+    receive(mac, "chat.session", next_turn)
+    [queued] = echo.request("/events?wait=0")["events"]
+    assert queued["orbit_context"]["version"] == 1
+    original = queued["orbit_context"]["system_prompt"]
+    assert "Reply in English" in original and "f6-alder-profile" in original
+    assert "f6-birch-directions" in original
+
+    assert (
+        http.put(route, json={**prefs, "tone": "f6-cedar-style", "language": "auto"}).status_code
+        == 200
+    )
+    assert http.put(instructions, json={"text": ""}).status_code == 200
+    [same] = echo.request("/events?wait=0")["events"]
+    assert same == queued
+    assert echo.step(wait=0) == 1
+    receive(mac, "chat.completed", next_turn)
+
+    click = send(
+        mac,
+        "chat.ui.action",
+        session_id=session,
+        message_id=str(notice["message_id"]),
+        surface_id=notice["surface_id"],
+        revision=notice["revision"],
+        action="reserve",
+        node_id="reserve",
+        values={},
+    )
+    receive(mac, "chat.ui.action.accepted", click)
+    [action] = echo.request("/events?wait=0")["events"]
+    current = action["orbit_context"]["system_prompt"]
+    assert action["type"] == "ui.action" and action["orbit_context"]["version"] == 1
+    assert "f6-cedar-style" in current and "f6-alder-profile" in current
+    assert "f6-alder-style" not in current and "f6-birch-directions" not in current
+    assert "Reply in" not in current
+    assert "f6-" not in json.dumps(action["data"])
+    assert echo.step(wait=0) == 1
+    assert receive(mac, "chat.completed", click)["text"] == "Echo: reserve"
+    assert model_inputs == [("Open the workshop.", original), ("reserve", current)]
+    assert "f6-" not in http.get(f"/v1/sessions/{session}/messages").text

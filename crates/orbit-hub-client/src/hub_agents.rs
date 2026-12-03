@@ -103,6 +103,8 @@ async fn refusal(response: reqwest::Response) -> Box<AgentOutcome> {
 
 /// What an accepted call answers that the Mac reads.
 enum Answer {
+    ConversationPreferences,
+    ConversationInstructions,
     AiSettings,
     TranscriptionSettings,
     Config,
@@ -116,6 +118,13 @@ impl Answer {
     /// answers with nothing it reads: it is done, and the screen reads again.
     fn of(call: &AgentCall) -> Option<Self> {
         match call {
+            AgentCall::ConversationPreferences | AgentCall::SaveConversationPreferences { .. } => {
+                Some(Self::ConversationPreferences)
+            }
+            AgentCall::ConversationInstructions { .. }
+            | AgentCall::SaveConversationInstructions { .. } => {
+                Some(Self::ConversationInstructions)
+            }
             AgentCall::AiSettings
             | AgentCall::AiProviderSave { .. }
             | AgentCall::AiFunctionSave { .. }
@@ -146,6 +155,10 @@ impl Answer {
 
     fn read(self, bytes: &[u8]) -> Result<AgentOutcome, Box<AgentOutcome>> {
         let outcome = match self {
+            Self::ConversationPreferences => serde_json::from_slice(bytes)
+                .map(|settings| AgentOutcome::ConversationPreferences { settings }),
+            Self::ConversationInstructions => serde_json::from_slice(bytes)
+                .map(|instructions| AgentOutcome::ConversationInstructions { instructions }),
             Self::AiSettings => {
                 serde_json::from_slice(bytes).map(|settings| AgentOutcome::AiSettings { settings })
             }

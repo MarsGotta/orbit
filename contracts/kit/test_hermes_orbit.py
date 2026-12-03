@@ -429,3 +429,36 @@ def refused_turn(mac, turn):
         if frame["id"] == turn and frame["event"] in {"error", "chat.completed"}:
             assert frame["event"] == "error"
             return frame["data"]
+
+
+def test_plugin_passes_orbit_context_as_system_context(hermes):
+    adapter, _ = register_plugin()
+    event = {
+        "event_id": "input",
+        "conversation_id": "birch",
+        "turn_id": "first",
+        "type": "ui.action",
+        "data": {"action": "open", "values": {}},
+        "orbit_context": {"version": 1, "system_prompt": "f6-birch-system"},
+    }
+
+    async def exercise():
+        captured = []
+
+        async def receive(ingress):
+            captured.append(ingress)
+
+        async def claim(_attempt):
+            return True
+
+        adapter.handle_message = receive
+        adapter.claim = claim
+        adapter.journal = SimpleNamespace(
+            prepare=lambda *_: ("claim", False), started=lambda _: None
+        )
+        await adapter.submit(event)
+        [ingress] = captured
+        assert getattr(ingress, "channel_prompt", None) == "f6-birch-system"
+        assert "f6-birch-system" not in ingress.text
+
+    asyncio.run(exercise())

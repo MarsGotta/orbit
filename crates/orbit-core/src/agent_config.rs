@@ -5,6 +5,12 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+mod conversation;
+pub use conversation::{
+    ConversationInstructions, ConversationPreferenceSettings, ConversationPreferences,
+    ResponseLanguage,
+};
+
 /// Orbit's tool access groups. The original groups remain required; a
 /// missing original group fails the read instead of being treated as off.
 /// The newer notes group uses its historical on default for an older hub.
@@ -145,6 +151,20 @@ pub struct SkillDocument {
     ts(export_to = "../../packages/orbit-ui/bridge/generated/")
 )]
 pub enum AgentCall {
+    ConversationPreferences,
+    SaveConversationPreferences {
+        preferences: ConversationPreferences,
+    },
+    ConversationInstructions {
+        session_id: String,
+    },
+    SaveConversationInstructions {
+        session_id: String,
+        text: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "ts", ts(optional))]
+        draft_agent_id: Option<String>,
+    },
     AiSettings,
     AiProviderSave {
         provider_id: String,
@@ -390,6 +410,12 @@ impl AgentRefusal {
     ts(export_to = "../../packages/orbit-ui/bridge/generated/")
 )]
 pub enum AgentOutcome {
+    ConversationPreferences {
+        settings: ConversationPreferenceSettings,
+    },
+    ConversationInstructions {
+        instructions: ConversationInstructions,
+    },
     AiSettings {
         settings: crate::ai_config::AiSettings,
     },

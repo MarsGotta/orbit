@@ -10,6 +10,8 @@ import { chooseTheme, useThemeChoice, type ThemeChoice } from "../../design/them
 
 import { Group, List, SectionHeading } from "../../shared/SettingsLayout";
 import { LanguageSetting } from "./LanguageSetting";
+import type { AgentPort } from "../../shared/agent/agent-port";
+import { ConversationPreferences } from "./ConversationPreferences";
 import type { SettingsFrameSections } from "./frame-sections";
 import styles from "./SettingsView.module.css";
 
@@ -75,11 +77,13 @@ function Appearance() {
 
 /** Settings › General: the account, this Mac, the look, the start and the updates. */
 export function GeneralSection({
+  agent,
   frame,
   onReopenOnboarding,
   send,
   snapshot,
 }: {
+  agent?: AgentPort;
   frame?: SettingsFrameSections;
   onReopenOnboarding: (mode?: "pair") => void;
   send: Send;
@@ -115,6 +119,12 @@ export function GeneralSection({
         </List>
       </Group>
       <LanguageSetting send={send} />
+      {agent && settings.hub.paired && (
+        <ConversationPreferences
+          key={settings.hub.device_id_short ?? settings.hub.url ?? undefined}
+          agent={agent}
+        />
+      )}
       <Group label={base.settings.appearance}>
         <Appearance />
       </Group>
