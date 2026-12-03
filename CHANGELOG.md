@@ -26,6 +26,12 @@ English and Spanish; labels quoted below may use either language.
   with streamed replies, Kimen, native cards and access to their registered
   Orbit tools. See `docs/hermes-orbit.md`.
 
+### Changed
+
+- Orbit manages dictation and read-aloud for every assistant. Settings › AI
+  sets the listening provider and default voice. Each assistant can select and
+  preview an Orbit voice. The hub reports retired voice settings at startup.
+
 ## [0.17.2] - 2026-12-03
 
 ### Added

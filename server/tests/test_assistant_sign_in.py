@@ -350,10 +350,12 @@ def test_an_agent_orbit_cannot_sign_in_says_so(signing):
 def test_what_the_hub_learns_of_an_account_is_published(environment, tmp_path):
     settings, store, adapter = environment
     settings = replace(settings, assistant_tools=adapters(tmp_path))
-    agents = Agents.from_settings(settings, adapter, adapter, None, Roster(store))
+    agents = Agents.from_settings(settings, adapter, None, Roster(store))
     added = agents.add("codex", Profile("Phobos", "", "c2"), 1).id
     published = []
-    agents.changed = lambda: published.append(agents.public_agent(agents.by_id[added], 1))
+    agents.changed = lambda: published.append(
+        agents.public_agent(agents.by_id[added], 1, voice=False)
+    )
     seen = []
     for fact, values in [
         ("signed_in", {}),
@@ -411,14 +413,14 @@ def test_what_the_hub_learns_of_an_account_is_published(environment, tmp_path):
     ]
     assert len(published) == 6
     # Kept by the hub across a restart.
-    again = Agents.from_settings(settings, adapter, adapter, None, Roster(store))
-    assert again.public_agent(again.by_id[added], 2)["account"] == "signed_in"
+    again = Agents.from_settings(settings, adapter, None, Roster(store))
+    assert again.public_agent(again.by_id[added], 2, voice=False)["account"] == "signed_in"
     # A never signed-in agent asked to sign in stays signed out, not expired.
     other = agents.add("claude-code", Profile("Ares", "", "c3"), 2).id
     agents.observe(other, "auth_required")
     assert agents.account(other).state == "signed_out"
     agents.observe(other, "usage", used_percent=72, window="seven_day", resets_at_ms=9000)
-    assert agents.public_agent(agents.by_id[other], 3)["usage"] == {
+    assert agents.public_agent(agents.by_id[other], 3, voice=False)["usage"] == {
         "used_percent": 72,
         "window": "seven_day",
         "resets_at_ms": 9000,
@@ -433,7 +435,7 @@ def test_an_account_fact_the_disk_refuses_still_reaches_the_macs(environment, tm
     settings, store, adapter = environment
     settings = replace(settings, assistant_tools=adapters(tmp_path))
     roster = Roster(store)
-    agents = Agents.from_settings(settings, adapter, adapter, None, roster)
+    agents = Agents.from_settings(settings, adapter, None, roster)
     added = agents.add("codex", Profile("Phobos", "", "c2"), 1).id
     published = []
     agents.changed = lambda: published.append(agents.account(added).state)

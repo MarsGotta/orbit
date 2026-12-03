@@ -4,12 +4,12 @@ import asyncio
 import re
 
 from fastapi import Request
-from pydantic import ValidationError
+from pydantic import TypeAdapter, ValidationError
 
 from ..errors import HubError
 from ..log import in_store
 from .discovery import discover
-from .types import OPENROUTER_URL, Choice, Provider
+from .types import OPENROUTER_URL, Choice, Provider, Voice, VoiceChoice, VoiceId
 
 # 64 provider records bounds the encrypted settings document and settings UI;
 # independent of the per-provider model count and inference concurrency.
@@ -81,9 +81,9 @@ def check_named(named, catalogue):
 def mount(app, registry, identity, bounded_body, executor, changed=lambda: None):
     lock = asyncio.Lock()
 
-    async def payload(request, model):
+    async def payload(request, model, maximum=MAX_SETTINGS_BYTES):
         try:
-            return model.model_validate_json(await bounded_body(request, MAX_SETTINGS_BYTES))
+            return model.model_validate_json(await bounded_body(request, maximum))
         except ValidationError:
             raise HubError(
                 "ai_settings_invalid",
@@ -140,5 +140,40 @@ def mount(app, registry, identity, bounded_body, executor, changed=lambda: None)
         async with lock:
             active(device)
             await in_store(executor, registry.choose, function, choice)
+            changed()
+            return await in_store(executor, registry.public)
+
+    mount_voices(app, registry, identity, executor, changed, lock, payload, active)
+
+
+def mount_voices(app, registry, identity, executor, changed, lock, payload, active):
+    @app.put("/v1/settings/ai/voices/{voice_id}")
+    async def save_voice(voice_id: str, request: Request):
+        device = identity(request)
+        try:
+            TypeAdapter(VoiceId).validate_python(voice_id)
+        except ValidationError:
+            raise HubError(
+                "ai_voice_invalid", "Voice ID must have 1–64 lowercase letters, digits or dashes"
+            ) from None
+        # The longest identifiers and model escaped as JSON fit within 4 KiB.
+        # This limits the settings request, independent of synthesis.
+        voice = await payload(request, Voice, 4096)
+        refuse_busy(lock)
+        async with lock:
+            active(device)
+            await in_store(executor, registry.save_voice, voice_id, voice)
+            changed()
+            return await in_store(executor, registry.public)
+
+    @app.put("/v1/settings/ai/default-voice")
+    async def choose_voice(request: Request):
+        device = identity(request)
+        # One 64-character voice ID or null, plus its JSON envelope.
+        choice = await payload(request, VoiceChoice, 1024)
+        refuse_busy(lock)
+        async with lock:
+            active(device)
+            await in_store(executor, registry.choose_default_voice, choice.voice_id)
             changed()
             return await in_store(executor, registry.public)

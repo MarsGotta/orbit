@@ -246,7 +246,9 @@ fn agent_reply(method: &str, path: &str, body: &str) -> (&'static str, Value) {
                                       "description": "Resume el día.", "enabled": true}]}
             }),
         ),
-        ("PUT", "/v1/agents/vega/access") => ("200 OK", json!({"ok": true})),
+        ("PUT", "/v1/agents/vega/access" | "/v1/agents/vega/voice") => {
+            ("200 OK", json!({"ok": true}))
+        }
         // The library is full: the third skill is refused with its numbers.
         ("PUT", "/v1/agents/vega/skills/notas-de-viaje") if body.contains("content") => (
             "409 Conflict",
@@ -561,5 +563,49 @@ async fn malformed_proposal_identifiers_are_request_errors_without_http_effects(
         }
     ));
     assert!(hub.seen.lock().unwrap().is_empty());
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn orbit_voice_orders_reach_the_named_settings_and_agent_routes() -> Result<(), Box<dyn Error>>
+{
+    let hub = hub().await?;
+    let (_directory, _daemon, app) = paired_client(&hub).await?;
+    let orders = [
+        json!({"call": "ai_voice_save", "voice_id": "cedar", "voice": {
+            "provider_id": "fixture", "model": "tts", "voice": "cedar"
+        }}),
+        json!({"call": "ai_default_voice", "voice_id": "cedar"}),
+        json!({"call": "voice", "agent_id": "vega", "voice_id": null}),
+    ];
+    for (index, order) in orders.into_iter().enumerate() {
+        let answer =
+            tokio::time::timeout(CALL_BUDGET, app.agent(serde_json::from_value(order)?)).await??;
+        if index < 2 {
+            assert!(matches!(answer.outcome, AgentOutcome::AiSettings { .. }));
+        } else {
+            assert!(matches!(answer.outcome, AgentOutcome::Done));
+        }
+    }
+    let seen = hub.seen.lock().unwrap();
+    let expected = [
+        (
+            "/v1/settings/ai/voices/cedar",
+            json!({
+                "provider_id": "fixture", "model": "tts", "voice": "cedar"
+            }),
+        ),
+        (
+            "/v1/settings/ai/default-voice",
+            json!({"voice_id": "cedar"}),
+        ),
+        ("/v1/agents/vega/voice", json!({"voice_id": null})),
+    ];
+    assert_eq!(seen.len(), expected.len());
+    for (request, (path, body)) in seen.iter().zip(expected) {
+        assert_eq!(request.method, "PUT");
+        assert_eq!(request.path, path);
+        assert_eq!(serde_json::from_str::<Value>(&request.body)?, body);
+    }
     Ok(())
 }

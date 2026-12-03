@@ -39,7 +39,6 @@ from .roster import (
     Roster,
     profile_refusal,
 )
-from .speech import SpeechBackend
 from .tool_availability import ToolUnavailable, missing
 
 if TYPE_CHECKING:
@@ -55,8 +54,6 @@ class Agent:
     kind: str
     settings: Any
     backend: AssistantBackend
-    # Its dictation and read-aloud; None for a kind without a voice.
-    speech: SpeechBackend | None = None
     # Its backend as the hub runs it: bounded starts, the last one's failure.
     integration: Integration = field(default_factory=Integration)
 
@@ -72,18 +69,7 @@ class Agent:
         """What answers: `claude-code` or `codex` for an official-tool agent, else its kind."""
         return self.kind
 
-    def voice(self) -> SpeechBackend:
-        """The agent's read-aloud, or the refusal that names the agent and why it has none."""
-        if self.speech is None or getattr(self.speech, "unvoiced", False):
-            raise HubError(
-                "speech_not_configured",
-                f"{self.name} («{self.id}») does not have speech: the assistant of type {self.kind} does not have a voice for reading aloud",
-                http_status=503,
-                numbers={"agent_id": self.id},
-            )
-        return self.speech
-
-    def capabilities(self) -> list[str]:
+    def capabilities(self, voice: bool) -> list[str]:
         # A list of names, as contracts/hub-v1.md fixes and the Mac decodes
         # (`HubAgent.capabilities: Vec<String>`): an object would make the
         # Mac refuse the whole `ready`.
@@ -92,7 +78,7 @@ class Agent:
             name
             for name, accepted in (
                 ("images", capabilities.images),
-                ("voice", capabilities.voice or getattr(self.speech, "overridden", False)),
+                ("voice", voice),
                 ("resume", capabilities.resume),
             )
             if accepted
@@ -112,9 +98,8 @@ class Agents:
 
     Two defaults, kept apart on purpose. `default` is `orbit.toml`'s: it owns
     conversations stored before agents existed, speaks for an orbit-mcp that
-    names no agent, dictates with its own dictation when no `listening` is
-    chosen (`Transcriber.interactive`) and lends its voice to an agent without
-    one, so changing the primary never moves those. `primary_id` is the
+    names no agent and is the identity selected by an older Mac
+    that omits an agent from the speech request. `primary_id` is the
     profile's: `ready`'s `default_agent_id` and the agent of a turn that
     names none."""
 
@@ -133,6 +118,7 @@ class Agents:
         # Both shipped services, with any `[assistant_tools]` overrides applied.
         self.tools = dict(tools or {})
         self.build = build
+        self.voiced: Callable[[Sequence[str]], set[str]] = lambda _: set()
         self.configured_names = {agent.id: agent.name for agent in agents}
         self.profiles: dict[str, Profile] = {}
         self.accounts: dict[str, Account] = {}
@@ -158,13 +144,11 @@ class Agents:
         cls,
         settings: Settings,
         backend: AssistantBackend | None = None,
-        speech: SpeechBackend | None = None,
         configs: AgentConfigStore | None = None,
         roster: Roster | None = None,
     ) -> Agents:
         """The configured agents and those added from Orbit (`roster`), each
-        on its kind's backend and speech, or all on `backend` and `speech`
-        when they are given: tests drive the hub with doubles. `configs` holds
+        on its kind's backend, or on `backend` when given for tests. `configs` holds
         what the hub keeps of each agent's personality and skills; without
         it, an agent has none. Raises `ValueError` naming the agent and the
         cause when one cannot be built or there are more than `MAX_AGENTS`."""
@@ -185,9 +169,6 @@ class Agents:
                 backend
                 if backend is not None and agent.kind != "external"
                 else KINDS[agent.kind].backend(settings, agent, instructions(agent.id)),
-                speech
-                if speech is not None and agent.kind != "external"
-                else KINDS[agent.kind].speech(settings, agent),
             )
 
             if agent.kind in SERVICE_NAMES and hasattr(built.backend, "workspaces"):
@@ -281,15 +262,19 @@ class Agents:
     def public(self) -> list[dict]:
         """The agents as `ready` and `agents.changed` list them to the Mac."""
         self.sync_external()
-        return [self.public_agent(agent, position) for position, agent in enumerate(self.by_id.values())]  # fmt: skip
+        voiced = self.voiced(tuple(self.by_id))
+        return [
+            self.public_agent(agent, position, agent.id in voiced)
+            for position, agent in enumerate(self.by_id.values())
+        ]
 
-    def public_agent(self, agent: Agent, position: int) -> dict:
+    def public_agent(self, agent: Agent, position: int, voice: bool) -> dict:
         profile = self.profiles.get(agent.id)
         public = {
             "id": agent.id,
             "name": agent.name,
             "kind": agent.kind,
-            "capabilities": agent.capabilities(),
+            "capabilities": agent.capabilities(voice),
             "service": agent.service,
             "description": profile.description if profile is not None else "",
             # Until someone chooses one, the four colours in turn.

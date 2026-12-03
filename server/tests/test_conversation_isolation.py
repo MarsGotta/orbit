@@ -100,7 +100,7 @@ class Connection:
 
 
 class Backend:
-    capabilities = Capabilities(images=False, resume=True, history=True, voice=False)
+    capabilities = Capabilities(images=False, resume=True, history=True)
 
     def __init__(self, **options):
         self.options = options

@@ -512,6 +512,7 @@ async fn read_aloud_names_the_agent_of_the_open_conversation() -> Result<()> {
     let (seen, mut work_events) = speech_hub(&mut runtime).await?;
     runtime
         .command(Command::Speak {
+            agent_id: None,
             message_id: "answer-atlas".into(),
             text: "Respuesta sintética".into(),
         })
@@ -556,6 +557,7 @@ async fn read_aloud_to_a_hub_without_agents_names_none() -> Result<()> {
     let (seen, mut work_events) = speech_hub(&mut runtime).await?;
     runtime
         .command(Command::Speak {
+            agent_id: None,
             message_id: "answer-default".into(),
             text: "Respuesta sintética".into(),
         })
@@ -586,6 +588,7 @@ async fn a_voice_fails(runtime: &mut Runtime, agent_id: Option<&str>) -> Result<
     let (seen, mut work_events) = speech_hub(runtime).await?;
     runtime
         .command(Command::Speak {
+            agent_id: None,
             message_id: "answer-voice".into(),
             text: "Respuesta sintética".into(),
         })
@@ -959,5 +962,31 @@ async fn a_handover_opens_a_conversation_that_names_the_one_it_takes_over() -> R
     assert_eq!(runtime.state.agent_id(), Some("atlas"));
     // Only its first turn names it.
     assert_eq!(runtime.assistant.handover_from, None);
+    Ok(())
+}
+
+#[tokio::test]
+async fn voice_preview_names_the_agent_of_the_settings_card() -> Result<()> {
+    let (_directory, mut runtime, _hub, _helper) = with_hub()?;
+    ready(&mut runtime, a_voice_beside_the_default()).await?;
+    runtime
+        .command(Command::SessionOpen {
+            id: SESSION.into(),
+            agent_id: Some("atlas".into()),
+        })
+        .await?;
+    let (seen, mut work_events) = speech_hub(&mut runtime).await?;
+    runtime
+        .command(Command::Speak {
+            agent_id: Some("default".into()),
+            message_id: "voice-preview-default".into(),
+            text: "Muestra sintética".into(),
+        })
+        .await?;
+    let body = speech_request(&mut runtime, &seen, &mut work_events).await?;
+    assert_eq!(
+        body,
+        json!({"text": "Muestra sintética", "agent_id": "default"})
+    );
     Ok(())
 }

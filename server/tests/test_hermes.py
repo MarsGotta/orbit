@@ -2,7 +2,6 @@
 
 import asyncio
 import json
-import logging
 import os
 from dataclasses import replace
 from uuid import uuid4
@@ -10,10 +9,13 @@ from uuid import uuid4
 import httpx
 import pytest
 from conftest import device, only
+from support_audio import wav_bytes
+from support_synthetic_stt import form_fields
 from websockets.asyncio.server import serve
 
 from orbit_hub.assistant.backend import MessageChunk, ResumedSession, TextBlock
-from orbit_hub.assistant.hermes import HermesBackend, HermesSpeech
+from orbit_hub.assistant.hermes import HermesBackend
+from orbit_hub.meeting_transcription import MeetingTranscriber
 from orbit_hub.protocol import HubError, SendParams
 from orbit_hub.runtime import DeviceRuntime
 
@@ -388,79 +390,59 @@ async def test_session_create_declares_orbit_and_the_device(environment, tmp_pat
     assert "Sample Mac" in received[1]["params"]["title"]
 
 
-async def test_transcription_contract_is_json_not_multipart(environment, tmp_path, monkeypatch):
+async def test_dictation_provider_contract_is_multipart(environment):
     settings, _, _ = environment
-    configured = replace(settings, hermes_credential_file=credential(tmp_path))
+    audio = wav_bytes(b"\x10\x00" * 16000)
     requests = []
 
     def reply(request):
         requests.append(request)
-        return httpx.Response(200, json={"ok": True, "transcript": "", "provider": "synthetic"})
+        return httpx.Response(200, json={"text": ""})
 
-    original = httpx.AsyncClient
-    monkeypatch.setattr(
-        "orbit_hub.assistant.hermes_speech.httpx.AsyncClient",
-        lambda **kwargs: original(transport=httpx.MockTransport(reply), **kwargs),
+    transcriber = MeetingTranscriber(
+        settings.meeting_transcription,
+        client_factory=lambda: httpx.AsyncClient(transport=httpx.MockTransport(reply)),
     )
-    assert await HermesSpeech(configured, configured.profile).transcribe(b"fixture") == ""
-    assert requests[0].url.path == "/api/audio/transcribe"
-    assert requests[0].url.params["profile"] == "deimos"
-    assert requests[0].headers["X-Hermes-Session-Token"] == "synthetic-token-only"
-    assert json.loads(requests[0].content) == {
-        "data_url": "data:audio/wav;base64,Zml4dHVyZQ==",
-        "mime_type": "audio/wav",
-    }
+    assert (await transcriber.transcribe(audio)).text == ""
+    [request] = requests
+    assert request.url.path == "/v1/audio/transcriptions"
+    fields = form_fields(request.headers["content-type"], request.content)
+    assert fields["file"][2] == audio
+    assert fields["response_format"][2] == b"verbose_json"
 
 
-async def test_http_failure_names_provider_status(environment, tmp_path, monkeypatch):
+async def test_http_failure_names_provider_status(environment):
     settings, _, _ = environment
-    configured = replace(settings, hermes_credential_file=credential(tmp_path))
-    original = httpx.AsyncClient
-    monkeypatch.setattr(
-        "orbit_hub.assistant.hermes_speech.httpx.AsyncClient",
-        lambda **kwargs: original(
-            transport=httpx.MockTransport(
-                lambda _request: httpx.Response(503, text="private body")
-            ),
-            **kwargs,
+    transcriber = MeetingTranscriber(
+        settings.meeting_transcription,
+        client_factory=lambda: httpx.AsyncClient(
+            transport=httpx.MockTransport(lambda _request: httpx.Response(503, text="private body"))
         ),
     )
+    from test_error_reports import LogLines
 
-    records: list[logging.LogRecord] = []
-    handler = logging.Handler()
-    handler.emit = records.append
-    logging.getLogger("orbit_hub").addHandler(handler)
-    try:
-        with pytest.raises(HubError) as failure:
-            await HermesSpeech(configured, configured.profile).transcribe(b"synthetic wav")
-    finally:
-        logging.getLogger("orbit_hub").removeHandler(handler)
+    with LogLines() as logged, pytest.raises(HubError) as failure:
+        await transcriber.transcribe(wav_bytes(b"\x10\x00" * 16000))
     assert failure.value.code == "transcription_http_error"
     assert failure.value.numbers == {"provider_status": 503}
     assert "private body" not in str(failure.value)
-    # The log line says which status Hermes answered, as a number.
-    [logged] = [
-        record
-        for record in records
-        if getattr(record, "event", None) == "hermes_transcription_failed"
-    ]
-    assert logged.numbers == {"provider_status": 503}
-    assert all("private body" not in str(record.__dict__) for record in records)
+    [line] = logged.with_event("meeting_transcription_failed")
+    assert line["code"] == "transcription_http_error"
+    assert line["numbers"] == {"provider_status": 503}
+    assert "private body" not in json.dumps(logged.lines)
 
 
-async def test_connect_timeout_uses_connection_budget(environment, tmp_path, monkeypatch):
+async def test_connect_timeout_uses_connection_budget(environment):
     settings, _, _ = environment
-    configured = replace(settings, hermes_credential_file=credential(tmp_path))
 
     def expire(_request):
         raise httpx.ConnectTimeout("synthetic connection timeout")
 
-    original = httpx.AsyncClient
-    monkeypatch.setattr(
-        "orbit_hub.assistant.hermes_speech.httpx.AsyncClient",
-        lambda **kwargs: original(transport=httpx.MockTransport(expire), **kwargs),
+    transcriber = MeetingTranscriber(
+        settings.meeting_transcription,
+        client_factory=lambda: httpx.AsyncClient(transport=httpx.MockTransport(expire)),
     )
     with pytest.raises(HubError) as failure:
-        await HermesSpeech(configured, configured.profile).transcribe(b"synthetic wav")
+        await transcriber.transcribe(wav_bytes(b"\x10\x00" * 16000))
     assert failure.value.code == "transcription_connection_timeout"
     assert failure.value.numbers == {"timeout_ms": 10_000}

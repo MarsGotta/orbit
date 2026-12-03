@@ -1,4 +1,4 @@
-"""Direct STT for durable meetings, separate from interactive Hermes dictation.
+"""Direct STT for durable meetings and interactive dictation.
 
 Endpoint, model and decoding hints belong to the mandatory hub configuration.
 """
@@ -218,12 +218,13 @@ class MeetingTranscriber:
             # Deliberately opaque: the endpoint's own error text can quote the
             # audio's transcript back, and hub errors are written to logs that
             # must not carry conversation content.
-            report(event="meeting_transcription_failed", code="transcription_failed")
-            raise from_provider(
+            failure = from_provider(
                 exc,
                 timeout_ms=int(self.request_timeout * 1000),
                 connect_timeout_ms=int(CONNECT_TIMEOUT_SECONDS * 1000),
-            ) from exc
+            )
+            report(event="meeting_transcription_failed", code=failure.code, numbers=failure.numbers)
+            raise failure from exc
 
 
 # The second real measurement (October 2026) supersedes the first: whole

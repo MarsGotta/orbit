@@ -100,6 +100,15 @@ pub struct SkillsConfig {
     ts(export_to = "../../packages/orbit-ui/bridge/generated/")
 )]
 pub struct AgentConfig {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub voice_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub voices: Option<Vec<crate::ai_config::OrbitVoice>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub default_voice_id: Option<String>,
     pub agent_id: String,
     /// `hermes`, `openai`, `claude-code`, `codex`, or a kind this Mac does not know yet.
     pub kind: String,
@@ -144,6 +153,17 @@ pub enum AgentCall {
     AiFunctionSave {
         function: String,
         choice: crate::ai_config::AiChoice,
+    },
+    AiVoiceSave {
+        voice_id: String,
+        voice: crate::ai_config::OrbitVoiceInput,
+    },
+    AiDefaultVoice {
+        voice_id: Option<String>,
+    },
+    Voice {
+        agent_id: String,
+        voice_id: Option<String>,
     },
     TranscriptionSettings,
     TranscriptionSave {

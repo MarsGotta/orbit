@@ -124,16 +124,13 @@ def _mount_devices(app: FastAPI, hub: composition.Hub, identity) -> None:
     from .ws import mount as mount_ws
 
     settings, store, now, executor = hub.settings, hub.store, hub.now, hub.store_executor
-    agent_routes.mount(app, settings, hub.agents, hub.configs, identity, bounded_body)
+    agent_routes.mount(app, settings, hub.agents, hub.configs, hub.ai, identity, bounded_body)
     assistant_routes.mount(
         app, settings, hub.agents, hub.configs, hub.runtimes, hub.sign_ins, identity,
         bounded_body, now,
     )  # fmt: skip
     attachment_routes.mount(app, store, identity, bounded_body, executor, now, hub.captures)
-    audio.mount(
-        app, store, identity, bounded_body, validate_wav, settings, hub.agents,
-        hub.transcriptions, hub.turn_inputs,
-    )  # fmt: skip
+    audio.mount(app, hub, identity, bounded_body, validate_wav)
     capture_routes.mount(
         app, store, identity, bounded_body, validate_wav, settings, hub.captures, executor,
         hub.prepare_signal, now,

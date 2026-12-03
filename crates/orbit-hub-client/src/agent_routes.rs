@@ -1,7 +1,7 @@
 //! HTTP paths and request bodies for agent and AI settings calls.
 use orbit_core::{
     agent_config::AgentCall,
-    ai_config::{AiChoice, AiProviderInput},
+    ai_config::{AiChoice, AiProviderInput, OrbitVoiceInput},
 };
 use reqwest::{Method, Url};
 use serde_json::Value;
@@ -36,6 +36,9 @@ pub(super) fn route(call: &AgentCall) -> HubRoute {
             provider,
         } => provider_route(provider_id, provider),
         AiFunctionSave { function, choice } => function_route(function, choice),
+        AiVoiceSave { voice_id, voice } => save_voice_route(voice_id, voice),
+        AiDefaultVoice { voice_id } => default_voice_route(voice_id),
+        Voice { voice_id, .. } => voice_choice_route(agent(&["voice"]), voice_id),
         TranscriptionSettings => transcription_route(Method::GET, None),
         TranscriptionSave { model, api_key } => transcription_route(
             Method::PUT,
@@ -78,14 +81,7 @@ pub(super) fn route(call: &AgentCall) -> HubRoute {
             description,
             color,
             access,
-        } => (
-            Method::POST,
-            agent(&[]),
-            Some(serde_json::json!({
-                "service": service, "name": name, "description": description,
-                "color": color, "access": access
-            })),
-        ),
+        } => add_route(service, name, description, color, access),
         Remove { .. } => (Method::DELETE, agent(&[]), None),
         SignIn { .. } => (Method::POST, agent(&["sign-in"]), None),
         SignInStatus { .. } => (Method::GET, agent(&["sign-in"]), None),
@@ -111,6 +107,7 @@ fn agent_id(call: &AgentCall) -> Option<&str> {
     match call {
         Config { agent_id }
         | WorkingFolder { agent_id, .. }
+        | Voice { agent_id, .. }
         | Personality { agent_id, .. }
         | Access { agent_id, .. }
         | Skill { agent_id, .. }
@@ -127,10 +124,56 @@ fn agent_id(call: &AgentCall) -> Option<&str> {
         AiSettings
         | AiProviderSave { .. }
         | AiFunctionSave { .. }
+        | AiVoiceSave { .. }
+        | AiDefaultVoice { .. }
         | Add { .. }
         | TranscriptionSettings
         | TranscriptionSave { .. } => None,
     }
+}
+
+fn save_voice_route(id: &str, voice: &OrbitVoiceInput) -> RouteParts {
+    (
+        Method::PUT,
+        ["v1", "settings", "ai", "voices", id]
+            .map(str::to_owned)
+            .into(),
+        Some(serde_json::json!(voice)),
+    )
+}
+
+fn default_voice_route(voice_id: &Option<String>) -> RouteParts {
+    voice_choice_route(
+        ["v1", "settings", "ai", "default-voice"]
+            .map(str::to_owned)
+            .into(),
+        voice_id,
+    )
+}
+
+fn voice_choice_route(segments: Vec<String>, voice_id: &Option<String>) -> RouteParts {
+    (
+        Method::PUT,
+        segments,
+        Some(serde_json::json!({ "voice_id": voice_id })),
+    )
+}
+
+fn add_route(
+    service: &str,
+    name: &str,
+    description: &str,
+    color: &str,
+    access: &orbit_core::agent_config::AccessGroups,
+) -> RouteParts {
+    (
+        Method::POST,
+        agent_segments(None, &[]),
+        Some(serde_json::json!({
+            "service": service, "name": name, "description": description,
+            "color": color, "access": access
+        })),
+    )
 }
 
 fn working_folder_route(segments: Vec<String>, path: &str) -> RouteParts {

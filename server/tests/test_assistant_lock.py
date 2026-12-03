@@ -85,7 +85,7 @@ class SlowStartConnection(StreamingConnection):
 
 
 class Backend:
-    capabilities = Capabilities(images=False, resume=True, history=True, voice=False)
+    capabilities = Capabilities(images=False, resume=True, history=True)
 
     def __init__(self, factory):
         self.factory = factory

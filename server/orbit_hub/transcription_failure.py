@@ -15,8 +15,7 @@ from .errors import HubError
 # noise during a call. A longer clip refused is a real failure and is named
 # (`transcription_provider_refused`). It does not limit how long a clip is.
 NO_SPEECH_REFUSAL_MAX_MS = 3_000
-# What Hermes's `/api/audio/transcribe` answers when its speech-to-text
-# refuses the audio; other statuses keep `transcription_http_error`.
+# The status for speech-to-text that refuses the audio; other statuses keep `transcription_http_error`.
 PROVIDER_REFUSED_STATUS = 400
 
 

@@ -13,11 +13,8 @@ Probed, in parallel, each the cheapest real way:
   ``hermes_url`` with no Hermes agent is not a dependency. No health route of
   Hermes is relied on: any HTTP answer below 500 to ``GET /`` counts, which
   proves the server is up and answering HTTP, not that a turn would succeed.
-  A Hermes agent's own dictation and read-aloud go through the same Hermes, so
-  they are not a separate dependency. Dictation and read-aloud chosen in
-  Settings › AI, and the dictation of an agent without its own, are other
-  services: the meeting STT above, or a provider the app chose, which is not
-  probed here.
+  Listening and Orbit voice providers chosen in Settings › AI are outside
+  these probes. The configured meeting transcriber is checked above.
 - ``processing``: the notes model (``[processing]``), only when configured;
   any HTTP answer below 500 to ``GET`` on its endpoint. A 5xx is what a proxy
   in front of a stopped model answers. No credential is sent.

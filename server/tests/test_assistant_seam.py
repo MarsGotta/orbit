@@ -88,7 +88,7 @@ class AgentDouble:
 
 
 class DoubleAssistant:
-    capabilities = Capabilities(images=False, resume=False, history=False, voice=False)
+    capabilities = Capabilities(images=False, resume=False, history=False)
 
     def __init__(self):
         self.connections: list[AgentDouble] = []

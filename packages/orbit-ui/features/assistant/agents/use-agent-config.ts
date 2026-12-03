@@ -9,7 +9,7 @@ import type { SkillDocument } from "../../../bridge/generated/SkillDocument";
 import type { AgentPort } from "../../../shared/agent/agent-port";
 
 /** Where an order was given, so its outcome is said there. */
-export type Place = "personality" | "access" | "skills" | "working_folder";
+export type Place = "personality" | "access" | "skills" | "working_folder" | "voice";
 
 export type Feedback =
   { place: Place; kind: "saving" | "saved" } | { place: Place; kind: "error"; text: string };

@@ -14,6 +14,9 @@ CONTEXT = "hub-ai-settings"
 # Protect the encrypted settings allocation and leave headroom for operator
 # descriptions in the existing Mac response envelope. Does not bound inference.
 MAX_REGISTRY_BYTES = 512 * 1024
+# Bound the voice picker and its share of the encrypted document. 64 permits
+# two entries per supported agent, independent of concurrent synthesis.
+MAX_VOICES = 64
 
 
 def privacy_line(function, provider, model):
@@ -27,11 +30,14 @@ class Registry:
     def read(self):
         with self.store.read_snapshot() as db:
             row = db.execute("SELECT body FROM ai_settings WHERE id=1").fetchone()
-            return (
-                json.loads(self.store.decrypt(row[0], CONTEXT))
-                if row
-                else {"providers": {}, "functions": {}}
-            )
+        return self._document(row)
+
+    def _document(self, row):
+        return (
+            json.loads(self.store.decrypt(row["body"], CONTEXT))
+            if row
+            else {"providers": {}, "functions": {}}
+        )
 
     def write(self, document):
         body = json.dumps(document).encode()
@@ -89,8 +95,9 @@ class Registry:
                 document["functions"].pop(function, None)
         self.write(document)
 
-    def selected(self, function):
-        doc = self.read()
+    def selected(self, function, doc=None):
+        if doc is None:
+            doc = self.read()
         choice = doc["functions"].get(function)
         if not choice or choice["provider_id"] in ("hub", "operator"):
             return None
@@ -109,16 +116,18 @@ class Registry:
         }
         # Never invalidate an in-use selection when correcting capabilities.
         for function, choice in document["functions"].items():
-            if choice["provider_id"] == provider_id:
-                self.check(function, choice["model"], entry)
+            if function in FUNCTIONS and choice["provider_id"] == provider_id:
+                self.check(FUNCTIONS[function], choice["model"], entry)
+        for voice in document.get("voices", {}).values():
+            if voice["provider_id"] == provider_id:
+                self.check("speech", voice["model"], entry)
         document["providers"][provider_id] = entry
         self.write(document)
 
     @staticmethod
-    def check(function, model, provider):
+    def check(capability, model, provider):
         if not any(
-            m["id"] == model and FUNCTIONS[function] in m["capabilities"]
-            for m in provider["models"]
+            m["id"] == model and capability in m["capabilities"] for m in provider["models"]
         ):
             raise HubError(
                 "ai_capability_missing", "The model lacks the capability this function needs"
@@ -138,9 +147,69 @@ class Registry:
             )
             if provider is None:
                 raise HubError("ai_provider_missing", "The selected provider does not exist")
-            self.check(function, choice.model, provider)
+            self.check(FUNCTIONS[function], choice.model, provider)
             document["functions"][function] = choice.model_dump()
         self.write(document)
+
+    def save_voice(self, voice_id, voice):
+        document = self.read()
+        voices = document.setdefault("voices", {})
+        if voice_id not in voices and len(voices) >= MAX_VOICES:
+            raise HubError(
+                "ai_voices_full",
+                f"There are {len(voices)} Orbit voices; the maximum is {MAX_VOICES}",
+                numbers={"count": len(voices), "max_count": MAX_VOICES},
+            )
+        provider = document["providers"].get(voice.provider_id)
+        if provider is None:
+            raise HubError(
+                "ai_provider_missing",
+                "The voice's provider is not configured",
+                numbers={"provider_id": voice.provider_id},
+            )
+        self.check("speech", voice.model, provider)
+        voices[voice_id] = voice.model_dump()
+        self.write(document)
+
+    def choose_default_voice(self, voice_id):
+        document = self.read()
+        self.check_voice(document, voice_id)
+        document["default_voice_id"] = voice_id
+        self.write(document)
+
+    @staticmethod
+    def check_voice(document, voice_id):
+        if voice_id is not None and voice_id not in document.get("voices", {}):
+            raise HubError(
+                "ai_voice_missing",
+                "The Orbit voice does not exist",
+                http_status=404,
+                numbers={"voice_id": voice_id},
+            )
+
+    def voice(self, agent_id, agent_name):
+        # Resolve the assignment and settings in one WAL snapshot: a voice
+        # save cannot land between those reads during synthesis.
+        with self.store.read_snapshot() as db:
+            row = db.execute(
+                "SELECT ai.body, choice.voice_id FROM ai_settings ai"
+                " LEFT JOIN agent_voice_choices choice ON choice.agent_id=? WHERE ai.id=1",
+                (agent_id,),
+            ).fetchone()
+        document = self._document(row)
+        assigned = row["voice_id"] if row is not None else None
+        voice_id = assigned if assigned is not None else document.get("default_voice_id")
+        if voice_id is None:
+            raise HubError(
+                "speech_not_configured",
+                f"{agent_name} ({agent_id}) has no selected voice and Orbit has no default voice",
+                http_status=503,
+                numbers={"agent_id": agent_id},
+            )
+        self.check_voice(document, voice_id)
+        voice = document["voices"][voice_id]
+        provider = document["providers"][voice["provider_id"]]
+        return {**voice, "base_url": provider["base_url"], "api_key": provider["api_key"]}
 
     def hub_provider(self):
         return {
@@ -188,4 +257,11 @@ class Registry:
                     "privacy_copies": privacy.copies,
                 }
             )
-        return {"providers": providers, "functions": functions}
+        return {"providers": providers, "functions": functions, **self.public_voices(document)}
+
+    @staticmethod
+    def public_voices(document):
+        return {
+            "voices": [{"id": id, **voice} for id, voice in document.get("voices", {}).items()],
+            "default_voice_id": document.get("default_voice_id"),
+        }

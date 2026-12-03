@@ -1,9 +1,11 @@
 import { useCopy } from "../../../i18n/CopyProvider";
+import type { AppCommand } from "../../../bridge/generated";
 import type { Agent } from "../../../bridge/generated/Agent";
 import { Button } from "../../../design/Button";
 import { useFeedback } from "../../../design/feedback";
 import { Skeleton } from "../../../design/Skeleton";
 import { SkeletonRows } from "../../../shared/SettingsLayout";
+import { VoiceCard } from "./VoiceCard";
 import { AccessCard } from "./AccessCard";
 import styles from "./Agents.module.css";
 
@@ -35,7 +37,15 @@ function Loading({ name }: { name: string }) {
  * switch is configuration, not a confirmation: it is sent as it is flipped,
  * and what the agent's kind does not allow is shown with its cause.
  */
-export function AgentCards({ agent, target }: { agent: AgentPort; target: Agent }) {
+export function AgentCards({
+  agent,
+  target,
+  send,
+}: {
+  agent: AgentPort;
+  target: Agent;
+  send?: (command: AppCommand) => unknown;
+}) {
   const copy = useCopy().agents;
   const { view, feedback, busy, reload, order, skill, say } = useAgentConfig(agent, target.id);
   const personalitySave = useFeedback();
@@ -71,6 +81,7 @@ export function AgentCards({ agent, target }: { agent: AgentPort; target: Agent 
       {config.working_folder !== undefined && (
         <WorkingFolderCard key={config.working_folder} path={config.working_folder} {...props} />
       )}
+      <VoiceCard config={config} send={send} {...props} />
       <AccessCard access={config.access} {...props} />
       <SkillsCard read={skill} say={say} skills={config.skills} {...props} />
     </div>

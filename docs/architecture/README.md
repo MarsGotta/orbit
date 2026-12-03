@@ -190,15 +190,9 @@ audio (`Store::discard_voice_note`).
 The hub asks the conversation's agent; text events return to the Mac. `POST /v1/audio/speech` gets
 the spoken response for native playback, and «Escuchar» reads an answer the same
 way. The request names the conversation's agent (`agent_id`, to a hub that lists
-its agents); the hub reads in that agent's voice, or in the default agent's when
-it has none of its own (`voice` absent from its `capabilities` in `ready`).
-Dictation is the hub's: the `listening` model chosen in Ajustes › IA when
-there is one; otherwise the default agent's own dictation (a Hermes profile's),
-or the hub's `[meeting_transcription]` for a default agent without one (Claude
-Code, Codex, an `openai` agent). The daemon remembers whether the last
-reading worked per voice that read, so one agent's failed voice is not reported
-for another, and the chat offers «Escuchar» only when the conversation's agent
-or the default agent has a voice; a hub without agents is offered it as before.
+its agents). The hub reads in the Orbit voice selected for that agent or the
+default Orbit voice. Dictation uses the `listening` model in Settings › AI,
+or the hub's `[meeting_transcription]` service when there is no selection.
 When the transcription fails, «Reintentar
 transcripción» sends the stored WAV again; if this Mac no longer holds it, the
 refusal says the audio is missing. During a meeting, dictation becomes

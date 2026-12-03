@@ -22,6 +22,11 @@ CREATE TABLE IF NOT EXISTS transcription_preferences (
 CONTEXT = "hub-transcription-preference"
 
 
+# Budget for one interactive provider call, inside the worker's 240 s
+# queue plus inference budget. It does not limit meeting transcription.
+TRANSCRIPTION_TIMEOUT_SECONDS = 180
+
+
 class Selection(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, hide_input_in_errors=True)
     model: Model
@@ -122,26 +127,21 @@ class Transcriber:
         options = {"terms": terms} if isinstance(selected, OpenRouterTranscriber) else {}
         return await selected.transcribe(audio, language, final=final, prompt=prompt, **options)
 
-    async def interactive(self, speech, audio):
+    async def interactive(self, audio, override=None):
         from .ai.consumers import transcriber
         from .ai.registry import Registry
-        from .assistant.hermes_speech import TRANSCRIPTION_TIMEOUT_SECONDS
 
         registry = Registry(self.preferences.store)
-        chosen = registry.read()["functions"].get("listening", {}).get("provider_id")
-        provider = registry.selected("listening")
-        # Without a choice, the default agent dictates when it has dictation of
-        # its own (Hermes); one without (Claude Code, Codex) is heard by the
-        # hub's `[meeting_transcription]`, as when the hub is chosen.
-        unheard = provider is None and (speech is None or getattr(speech, "no_dictation", False))
-        if chosen == "hub" or unheard:
+        document = registry.read()
+        provider = registry.selected("listening", document)
+        if provider is None:
+            if override is not None and "listening" not in document["functions"]:
+                return await override.transcribe(audio)
             return (
                 await MeetingTranscriber(
                     self.configuration, timeout=TRANSCRIPTION_TIMEOUT_SECONDS
                 ).transcribe(audio)
             ).text
-        if provider is None:
-            return await speech.transcribe(audio)
         if provider["kind"] != "openrouter" or provider["model"] != "microsoft/mai-transcribe-2":
             return (
                 await transcriber(
@@ -149,8 +149,6 @@ class Transcriber:
                 ).transcribe(audio)
             ).text
         selected = OpenRouterTranscriber(provider["api_key"], self.configuration)
-        # Same 180 s provider budget as existing interactive STT, inside the
-        # worker's 240 s queue+inference budget and the Mac's 250 s HTTP budget.
         selected.timeout = TRANSCRIPTION_TIMEOUT_SECONDS
         return (await selected.transcribe(audio)).text
 

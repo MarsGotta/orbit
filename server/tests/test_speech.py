@@ -1,113 +1,76 @@
-"""The speech contract against synthetic Hermes transports; no real profile is contacted."""
+"""Orbit's provider transport and the Mac's clip response."""
 
-import base64
 import json
-import os
-from dataclasses import replace
 
 import httpx
 import pytest
 from conftest import device
 from support_app import client
 
-from orbit_hub.assistant.hermes import HermesSpeech
+from orbit_hub.ai.speech import synthesize
 from orbit_hub.assistant.speech import MAX_SPEECH_CLIP_BYTES, SpeechClip
 from orbit_hub.protocol import HubError
 
+VOICE = {
+    "base_url": "https://voice.example.test/v1",
+    "model": "fixture-model",
+    "voice": "fixture-voice",
+    "api_key": "synthetic-token-only",
+}
 ORIGINAL_ASYNC_CLIENT = httpx.AsyncClient
-
-
-def credential(tmp_path):
-    path = tmp_path / "synthetic-speech-credential"
-    if path.exists():
-        return path
-    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    try:
-        os.write(descriptor, b"synthetic-token-only")
-    finally:
-        os.close(descriptor)
-    return path
 
 
 def install_http(monkeypatch, reply):
     monkeypatch.setattr(
-        "orbit_hub.assistant.hermes_speech.httpx.AsyncClient",
+        "orbit_hub.ai.speech.httpx.AsyncClient",
         lambda **kwargs: ORIGINAL_ASYNC_CLIENT(transport=httpx.MockTransport(reply), **kwargs),
     )
 
 
 @pytest.mark.parametrize(
-    ("mime_type", "audio", "provider"),
+    ("mime_type", "audio"),
     [
-        ("audio/mpeg", b"synthetic-mp3", "synthetic-profile-a"),
-        ("audio/wav", b"RIFFsynthetic-wave", "synthetic-profile-b"),
+        ("audio/mpeg", b"synthetic-mp3"),
+        ("audio/wav", b"RIFFsynthetic-wave"),
     ],
 )
-async def test_default_uses_profile_clip_without_opening_stream(
-    environment, tmp_path, monkeypatch, mime_type, audio, provider
-):
-    settings, _, _ = environment
+async def test_named_voice_returns_the_provider_clip(monkeypatch, mime_type, audio):
     requests = []
 
     def reply(request):
         requests.append(request)
-        return httpx.Response(
-            200,
-            json={
-                "ok": True,
-                "data_url": f"data:{mime_type};base64,{base64.b64encode(audio).decode()}",
-                "mime_type": mime_type,
-                "provider": provider,
-            },
-        )
+        return httpx.Response(200, content=audio, headers={"content-type": mime_type})
 
     install_http(monkeypatch, reply)
-    configured = replace(settings, hermes_credential_file=credential(tmp_path))
-    speech = HermesSpeech(configured, configured.profile)
+    result = await synthesize(VOICE, "frase sintética")
+    assert result == SpeechClip(mime_type, VOICE["model"], audio)
+    [request] = requests
+    assert request.url.path == "/v1/audio/speech"
+    assert request.headers["authorization"] == "Bearer synthetic-token-only"
+    assert json.loads(request.content) == {
+        "model": VOICE["model"],
+        "voice": VOICE["voice"],
+        "input": "frase sintética",
+        "response_format": "mp3",
+    }
 
-    result = await speech.synthesize("frase sintética")
 
-    assert result == SpeechClip(mime_type, provider, audio)
-    assert len(requests) == 1
-    assert requests[0].url.path == "/api/audio/speak"
-    assert requests[0].headers["X-Hermes-Session-Token"] == "synthetic-token-only"
-    assert json.loads(requests[0].content) == {"text": "frase sintética", "profile": "deimos"}
-
-
-async def test_unavailable_speech_and_oversized_clip_are_typed(environment, tmp_path, monkeypatch):
-    settings, _, _ = environment
-
-    def unavailable(_request):
-        return httpx.Response(503, json={"ok": False})
-
-    install_http(monkeypatch, unavailable)
-
-    configured = replace(settings, hermes_credential_file=credential(tmp_path))
+async def test_unavailable_speech_and_oversized_clip_are_typed(monkeypatch):
+    install_http(monkeypatch, lambda _: httpx.Response(503, json={"error": "private body"}))
     with pytest.raises(HubError) as error:
-        await HermesSpeech(configured, configured.profile).synthesize("frase")
-    assert error.value.code == "speech_unavailable"
-
+        await synthesize(VOICE, "frase")
+    assert error.value.code == "speech_http_error"
+    assert error.value.numbers == {"provider_status": 503}
+    assert "private body" not in str(error.value)
     oversized = b"x" * (MAX_SPEECH_CLIP_BYTES + 1)
-
-    def too_large(_request):
-        return httpx.Response(
-            200,
-            json={
-                "ok": True,
-                "data_url": "data:audio/mp4;base64," + base64.b64encode(oversized).decode(),
-                "mime_type": "audio/mp4",
-                "provider": "synthetic-large",
-            },
-        )
-
-    install_http(monkeypatch, too_large)
-    configured = replace(
-        settings,
-        hermes_credential_file=credential(tmp_path),
+    install_http(
+        monkeypatch,
+        lambda _: httpx.Response(200, content=oversized, headers={"content-type": "audio/mp4"}),
     )
     with pytest.raises(HubError) as error:
-        await HermesSpeech(configured, configured.profile).synthesize("frase")
+        await synthesize(VOICE, "frase")
     assert error.value.code == "speech_too_large"
+    assert error.value.numbers == {"bytes": len(oversized), "max_bytes": MAX_SPEECH_CLIP_BYTES}
 
 
 @pytest.mark.parametrize("mime_type", ["audio/mpeg", "audio/wav"])

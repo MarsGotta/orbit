@@ -25,8 +25,10 @@ from support_audio import wav_bytes
 from support_openai_compatible import serve
 from support_synthetic_stt import SyntheticStt
 
+from orbit_hub.ai.registry import Registry
 from orbit_hub.app import create_app
 from orbit_hub.assistant import openai
+from orbit_hub.assistant.agent_config import AgentConfigStore
 from orbit_hub.assistant.agents import KINDS, Agent, Agents
 from orbit_hub.assistant.backend import (
     Capabilities,
@@ -41,7 +43,7 @@ from orbit_hub.assistant.backend import (
     StoredConversation,
     TurnError,
 )
-from orbit_hub.assistant.hermes import HermesAgent, HermesSpeech
+from orbit_hub.assistant.hermes import HermesAgent
 from orbit_hub.assistant.tool_settings import ToolSettings
 from orbit_hub.protocol import ApprovalParams, HubError, SendParams
 from orbit_hub.runtime import DeviceRuntime
@@ -192,7 +194,7 @@ def test_ready_lists_every_kind_with_what_it_accepts(environment, tmp_path, spee
             "id": "atlas",
             "name": "Atlas",
             "kind": "hermes",
-            "capabilities": ["images", "voice", "resume"],
+            "capabilities": ["images", "resume"],
             "service": "hermes",
             "color": "c1",
             **profile,
@@ -201,9 +203,7 @@ def test_ready_lists_every_kind_with_what_it_accepts(environment, tmp_path, spee
             "id": "lyra",
             "name": "Lyra",
             "kind": "openai",
-            # Voice is read-aloud, which only `[agents.speech]` gives it; images
-            # only `images = true`, false by default.
-            "capabilities": ["voice", "resume"] if speech else ["resume"],
+            "capabilities": ["resume"],
             "service": "openai",
             "color": "c2",
             **profile,
@@ -225,87 +225,64 @@ def test_ready_lists_every_kind_with_what_it_accepts(environment, tmp_path, spee
 # Speech ----------------------------------------------------------------------
 
 
-def test_each_agent_has_its_own_kind_of_voice(environment, tmp_path):
-    settings, _, _ = environment
-    agents = Agents.from_settings(replace(settings, agents=every_kind(tmp_path)))
-    atlas, lyra, vega = (agents.by_id[agent] for agent in ("atlas", "lyra", "vega"))
-    assert isinstance(atlas.speech, HermesSpeech) and atlas.speech.profile == "atlas-profile"
-    assert isinstance(lyra.speech, openai.OpenAISpeech) and lyra.speech.agent.id == "lyra"
-    assert vega.speech is None
-
-
-def test_the_implicit_agent_keeps_the_voice_of_its_profile(environment):
-    settings, _, _ = environment
-    agents = Agents.from_settings(replace(settings, profile="atlas-profile"))
-    assert isinstance(agents.default.speech, HermesSpeech)
-    assert agents.default.speech.profile == "atlas-profile"
-
-
-def atlas_voice(tmp_path, monkeypatch) -> tuple[list, object]:
-    """Atlas's Hermes voice on a synthetic transport: the requests it gets,
-    and the credential file a Hermes agent needs."""
+def atlas_voice(settings, store, monkeypatch, *, default=False):
+    """Provision an Orbit voice and intercept only its provider transport."""
     requests = []
 
     def reply(request):
         requests.append(request)
-        return httpx.Response(
-            200,
-            json={
-                "ok": True,
-                "data_url": "data:audio/mpeg;base64,c2ludGV0aWNv",
-                "mime_type": "audio/mpeg",
-                "provider": "voz-de-atlas",
-            },
-        )
+        return httpx.Response(200, content=b"synthetic", headers={"content-type": "audio/mpeg"})
 
     monkeypatch.setattr(
-        "orbit_hub.assistant.hermes_speech.httpx.AsyncClient",
+        "orbit_hub.ai.speech.httpx.AsyncClient",
         lambda **kwargs: ORIGINAL_ASYNC_CLIENT(transport=httpx.MockTransport(reply), **kwargs),
     )
-    token = tmp_path / "token"
-    token.write_text("synthetic-token-only")
-    token.chmod(0o600)
-    return requests, token
+    registry = Registry(store, settings)
+    document = registry.read()
+    document["providers"]["cedar"] = {
+        "id": "cedar",
+        "name": "Cedar",
+        "kind": "api",
+        "base_url": "https://voice.example.test/v1",
+        "api_key": None,
+        "models": [{"id": "cedar", "capabilities": ["speech"]}],
+    }
+    document["voices"] = {"cedar": {"provider_id": "cedar", "model": "cedar", "voice": "fixture"}}
+    if default:
+        document["default_voice_id"] = "cedar"
+    registry.write(document)
+    return requests
 
 
-def test_read_aloud_without_an_agent_uses_the_default_agent_voice(
-    environment, tmp_path, monkeypatch
-):
-    """A request that names no agent (a 0.9.0 Mac's) is the default agent's:
-    here Hermes's, with its profile, beside agents that have none of theirs."""
+def test_read_aloud_without_an_agent_uses_its_default_identity(environment, tmp_path, monkeypatch):
     settings, store, _ = environment
-    requests, token = atlas_voice(tmp_path, monkeypatch)
     configured = replace(
-        settings,
-        agents=tuple(reversed(every_kind(tmp_path))),
-        default_agent="atlas",
-        hermes_credential_file=token,
+        settings, agents=tuple(reversed(every_kind(tmp_path))), default_agent="atlas"
     )
+    requests = atlas_voice(settings, store, monkeypatch)
+    AgentConfigStore(store).choose_voice("atlas", "cedar")
     headers = {"Authorization": "Bearer " + device(store)["token"]}
     with hub(configured, store) as http:
         response = http.post("/v1/audio/speech", headers=headers, json={"text": "frase"})
     assert response.status_code == 200, response.text
-    assert response.headers["X-Orbit-Speech-Provider"] == "voz-de-atlas"
-    assert [request.url.path for request in requests] == ["/api/audio/speak"]
-    assert b'"profile":"atlas-profile"' in requests[0].content.replace(b" ", b"")
+    assert response.headers["X-Orbit-Speech-Provider"] == "cedar"
+    assert [request.url.path for request in requests] == ["/v1/audio/speech"]
+    assert json.loads(requests[0].content)["voice"] == "fixture"
 
 
 def test_read_aloud_uses_the_voice_of_the_agent_it_names(environment, tmp_path, monkeypatch):
-    """The default agent has no voice; the conversation's agent has one, and
-    its answer is read with it."""
     settings, store, _ = environment
-    requests, token = atlas_voice(tmp_path, monkeypatch)
-    configured = replace(
-        settings, agents=every_kind(tmp_path), default_agent="vega", hermes_credential_file=token
-    )
+    configured = replace(settings, agents=every_kind(tmp_path), default_agent="vega")
+    requests = atlas_voice(settings, store, monkeypatch)
+    AgentConfigStore(store).choose_voice("atlas", "cedar")
     headers = {"Authorization": "Bearer " + device(store)["token"]}
     with hub(configured, store) as http:
         response = http.post(
             "/v1/audio/speech", headers=headers, json={"text": "frase", "agent_id": "atlas"}
         )
     assert response.status_code == 200, response.text
-    assert response.headers["X-Orbit-Speech-Provider"] == "voz-de-atlas"
-    assert b'"profile":"atlas-profile"' in requests[0].content.replace(b" ", b"")
+    assert response.headers["X-Orbit-Speech-Provider"] == "cedar"
+    assert json.loads(requests[0].content)["voice"] == "fixture"
 
 
 def test_read_aloud_for_an_unknown_agent_is_refused_with_its_id(environment, tmp_path):
@@ -326,20 +303,16 @@ def test_read_aloud_for_an_unknown_agent_is_refused_with_its_id(environment, tmp
 def test_read_aloud_for_an_agent_without_a_voice_is_in_the_default_voice(
     environment, tmp_path, monkeypatch
 ):
-    """The default agent has a voice; the one named has none of its own, and
-    its answer is read with the default agent's."""
     settings, store, _ = environment
-    requests, token = atlas_voice(tmp_path, monkeypatch)
-    configured = replace(
-        settings, agents=every_kind(tmp_path), default_agent="atlas", hermes_credential_file=token
-    )
+    requests = atlas_voice(settings, store, monkeypatch, default=True)
+    configured = replace(settings, agents=every_kind(tmp_path), default_agent="atlas")
     headers = {"Authorization": "Bearer " + device(store)["token"]}
     with hub(configured, store) as http:
         response = http.post(
             "/v1/audio/speech", headers=headers, json={"text": "frase", "agent_id": "vega"}
         )
     assert response.status_code == 200, response.text
-    assert response.headers["X-Orbit-Speech-Provider"] == "voz-de-atlas"
+    assert response.headers["X-Orbit-Speech-Provider"] == "cedar"
     assert len(requests) == 1
 
 
@@ -386,7 +359,7 @@ def test_a_default_agent_without_a_voice_refuses_read_aloud_naming_it_but_dictat
     body = response.json()
     assert body["code"] == "speech_not_configured"
     assert body["refusal"]["agent_id"] == "vega"
-    assert "Vega" in body["message"] and "claude-code" in body["message"]
+    assert "Vega" in body["message"] and "Orbit has no default voice" in body["message"]
 
 
 def test_a_generic_default_agent_dictates_but_without_speech_does_not_read_aloud(
@@ -405,7 +378,9 @@ def test_a_generic_default_agent_dictates_but_without_speech_does_not_read_aloud
     assert read.status_code == 503
     assert read.json()["code"] == "speech_not_configured"
     assert read.json()["refusal"]["agent_id"] == "lyra"
-    assert "Lyra" in read.json()["message"] and "[agents.speech]" in read.json()["message"]
+    assert (
+        "Lyra" in read.json()["message"] and "Orbit has no default voice" in read.json()["message"]
+    )
 
 
 # Two agents in one runtime -----------------------------------------------------
@@ -468,7 +443,7 @@ class TwoWayConnection:
 class TwoWayBackend:
     def __init__(self, name, *, history=True, asks=True):
         self.name, self.asks = name, asks
-        self.capabilities = Capabilities(images=False, resume=True, history=history, voice=False)
+        self.capabilities = Capabilities(images=False, resume=True, history=history)
         self.connections, self.answers, self.resumes = [], [], []
 
     def connection(self, device, device_name, on_event):

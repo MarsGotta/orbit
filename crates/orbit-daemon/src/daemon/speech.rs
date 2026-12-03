@@ -13,6 +13,7 @@ pub(super) struct ReadAloud {
     remaining: std::collections::VecDeque<String>,
     clip_done: bool,
     current_text: String,
+    preview_agent: Option<String>,
 }
 
 impl Runtime {
@@ -70,7 +71,12 @@ impl Runtime {
     /// «Escuchar»: the hub's voice reads `text`, the answer `message_id`.
     /// A new one replaces the one being read (the helper stops a playback
     /// when another one starts). Each refusal names its cause.
-    pub(super) fn speak(&mut self, message_id: String, text: String) -> Result<()> {
+    pub(super) fn speak(
+        &mut self,
+        message_id: String,
+        text: String,
+        agent_id: Option<String>,
+    ) -> Result<()> {
         if self.state.privacy_stopped() {
             return Err(Refusal::PrivacyStopped { since_ms: None }.into());
         }
@@ -97,7 +103,7 @@ impl Runtime {
         if self.link.token.is_none() {
             return Err(Refusal::NotPaired.into());
         }
-        self.begin_reading(message_id, text);
+        self.begin_reading(message_id, text, agent_id);
         Ok(())
     }
 
@@ -138,7 +144,7 @@ impl Runtime {
         };
         // The turn's own voice replaces an answer the user was hearing, and
         // is named like one: «Escuchar» says «Parar» while it sounds.
-        self.begin_reading(message_id, text);
+        self.begin_reading(message_id, text, None);
     }
 
     pub(super) fn ask_call_presence(&mut self) {
@@ -157,11 +163,12 @@ impl Runtime {
             self.begin_reading(
                 "call-presence".into(),
                 super::spoken_copy::copy(locale).call_question.into(),
+                None,
             );
         }
     }
 
-    fn begin_reading(&mut self, message_id: String, text: String) {
+    fn begin_reading(&mut self, message_id: String, text: String, preview_agent: Option<String>) {
         let mut remaining = orbit_core::speech::parts(&text);
         let Some(first) = remaining.pop_front() else {
             return;
@@ -173,6 +180,7 @@ impl Runtime {
             remaining,
             clip_done: false,
             current_text: first.clone(),
+            preview_agent,
         });
         self.play_speech(first, playback_id);
     }
@@ -258,9 +266,15 @@ impl Runtime {
         let events = self.work_events.clone();
         let generation = self.state.generation();
         // The voice of the agent the answer is from: the open conversation's.
-        let agent_id = self.turn_agent_id();
-        // What the result says is remembered for the voice that reads it.
-        let voice = self.reading_voice();
+        let preview_agent = self
+            .assistant
+            .read_aloud
+            .as_ref()
+            .and_then(|read| read.preview_agent.clone());
+        let voice = preview_agent
+            .clone()
+            .unwrap_or_else(|| self.reading_voice());
+        let agent_id = preview_agent.or_else(|| self.turn_agent_id());
         // A replay request does not erase a known capability. The worker's
         // result may update it; until then the last observed fact still holds.
         self.assistant.speech_task.replace_logical(
@@ -424,6 +438,7 @@ mod tests {
         assert_eq!(speaking(&runtime), serde_json::Value::Null);
         runtime
             .command(Command::Speak {
+                agent_id: None,
                 message_id: "answer-1".into(),
                 text: "La sala Norte tiene 8 plazas.".into(),
             })
@@ -506,6 +521,7 @@ mod tests {
         for id in ["answer-1", "answer-2"] {
             runtime
                 .command(Command::Speak {
+                    agent_id: None,
                     message_id: id.into(),
                     text: "Texto".into(),
                 })
@@ -530,6 +546,7 @@ mod tests {
         let (mut runtime, _native) = speakable(directory.path());
         runtime
             .command(Command::Speak {
+                agent_id: None,
                 message_id: "long-answer".into(),
                 text: "Una frase sintética sobre la sala Norte. ".repeat(90),
             })
@@ -561,6 +578,7 @@ mod tests {
         let (mut runtime, mut native) = speakable(directory.path());
         runtime
             .command(Command::Speak {
+                agent_id: None,
                 message_id: "late-answer".into(),
                 text: "La sala Norte está lista.".into(),
             })
@@ -595,6 +613,7 @@ mod tests {
         let text = "x".repeat(orbit_core::MAX_TEXT_BYTES + 1);
         let error = runtime
             .command(Command::Speak {
+                agent_id: None,
                 message_id: "long".into(),
                 text,
             })
@@ -613,6 +632,7 @@ mod tests {
         crate::daemon::authority_fixture::set(&mut runtime.state, "privacy_stopped", json!(true));
         let error = runtime
             .command(Command::Speak {
+                agent_id: None,
                 message_id: "stopped".into(),
                 text: "Texto".into(),
             })
@@ -638,6 +658,7 @@ mod tests {
         });
         let error = runtime
             .command(Command::Speak {
+                agent_id: None,
                 message_id: "call".into(),
                 text: "Texto".into(),
             })

@@ -1,6 +1,6 @@
 """Write-only credentials and bounded, typed AI settings inputs."""
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -10,7 +10,6 @@ Capability = Literal["text", "transcription", "word_timestamps", "speech", "tool
 FUNCTIONS = {
     "meeting_transcription": "word_timestamps",
     "listening": "transcription",
-    "speech": "speech",
     "meeting_notes": "text",
     "vault": "text",
     "assistants": "tools",
@@ -69,3 +68,24 @@ class Provider(Input):
 class Choice(Input):
     provider_id: str = Field(min_length=1, max_length=64, pattern=r"^[a-z0-9-]+$")
     model: str = Field(min_length=1, max_length=256)
+
+
+# A provider's voice is a short identifier. Bound the settings and outbound
+# request metadata independently of the size of the text or generated audio.
+MAX_ORBIT_VOICE_NAME_CHARS = 64
+VoiceId = Annotated[str, Field(min_length=1, max_length=64, pattern=r"^[a-z0-9-]+$")]
+
+
+class Voice(Choice):
+    voice: str = Field(min_length=1, max_length=MAX_ORBIT_VOICE_NAME_CHARS)
+
+    @field_validator("voice")
+    @classmethod
+    def name(cls, value):
+        if not value.strip() or any(ord(char) < 32 or ord(char) == 127 for char in value):
+            raise ValueError("Voice must be a non-empty provider identifier without controls")
+        return value
+
+
+class VoiceChoice(Input):
+    voice_id: VoiceId | None

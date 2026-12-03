@@ -114,6 +114,20 @@ async def select(http, owner, function, provider="cedar", model="cedar"):
     )
 
 
+async def choose_orbit_voice(http, owner):
+    headers = bearer(owner)
+    voice = await http.put(
+        "/v1/settings/ai/voices/cedar",
+        headers=headers,
+        json={"provider_id": "cedar", "model": "cedar", "voice": "fixture"},
+    )
+    assert voice.status_code == 200, voice.text
+    chosen = await http.put(
+        "/v1/settings/ai/default-voice", headers=headers, json={"voice_id": "cedar"}
+    )
+    assert chosen.status_code == 200, chosen.text
+
+
 async def test_discovers_two_endpoints_and_keeps_credentials_on_hub(environment, caplog):
     settings, store, adapter = environment
     app = create_app(settings, store=store, assistant=adapter, speech=adapter)
@@ -134,7 +148,12 @@ async def test_discovers_two_endpoints_and_keeps_credentials_on_hub(environment,
             }
         ]
         assert providers["birch"]["models"] == [{"id": "birch", "capabilities": ["text", "tools"]}]
-        assert (await select(http, owner, "speech", "birch", "birch")).status_code == 400
+        voice = await http.put(
+            "/v1/settings/ai/voices/birch",
+            headers=bearer(owner),
+            json={"provider_id": "birch", "model": "birch", "voice": "fixture"},
+        )
+        assert voice.status_code == 400, voice.text
         assert KEY not in json.dumps(result) + caplog.text
         assert KEY.encode() not in store._db.serialize()
         assert {p for p, _, _ in first.requests} == {
@@ -146,7 +165,12 @@ async def test_discovers_two_endpoints_and_keeps_credentials_on_hub(environment,
             http, owner, b, "birch", models=[{"id": "birch", "capabilities": ["text", "speech"]}]
         )
         assert corrected.status_code == 200, corrected.text
-        assert (await select(http, owner, "speech", "birch", "birch")).status_code == 200
+        voice = await http.put(
+            "/v1/settings/ai/voices/birch",
+            headers=bearer(owner),
+            json={"provider_id": "birch", "model": "birch", "voice": "fixture"},
+        )
+        assert voice.status_code == 200, voice.text
 
 
 async def test_bad_key_and_slow_endpoint_refused_without_saving(environment, monkeypatch, caplog):
@@ -252,7 +276,7 @@ async def test_each_function_routes_its_choice_without_changing_the_others(envir
 
     from pydantic import SecretStr
 
-    from orbit_hub.ai.consumers import FunctionProcessing, FunctionSpeech, assistant_model
+    from orbit_hub.ai.consumers import FunctionProcessing, assistant_model
     from orbit_hub.ai.registry import Registry
     from orbit_hub.assistant.openai_settings import OpenAIAgentSettings
     from orbit_hub.processing.client import ProcessingClient
@@ -272,7 +296,6 @@ async def test_each_function_routes_its_choice_without_changing_the_others(envir
         for function in (
             "meeting_transcription",
             "listening",
-            "speech",
             "meeting_notes",
             "vault",
             "assistants",
@@ -285,9 +308,12 @@ async def test_each_function_routes_its_choice_without_changing_the_others(envir
         endpoint.requests.clear()
         transcriber = Transcriber(store, settings.meeting_transcription)
         assert (await transcriber.transcribe(audio, final=True)).text == "Hola"
-        assert await transcriber.interactive(adapter, audio) == "Hola"
-        speech = FunctionSpeech(registry, adapter)
-        assert (await speech.synthesize("Hola")).body == b"fake-mp3"
+        assert await transcriber.interactive(audio) == "Hola"
+        await choose_orbit_voice(http, owner)
+        current = (await http.get("/v1/settings/ai", headers=bearer(owner))).json()
+        assert current["functions"] == initial
+        spoken = await http.post("/v1/audio/speech", headers=bearer(owner), json={"text": "Hola"})
+        assert spoken.content == b"fake-mp3"
         configuration = ProcessingConfiguration(
             endpoint=url + "/v1/chat/completions",
             model="operator",
@@ -307,7 +333,7 @@ async def test_each_function_routes_its_choice_without_changing_the_others(envir
         finally:
             await processing.close()
         generic = OpenAIAgentSettings(
-            "openai", url + "/v1", "operator", None, Path("/tmp/synthetic-mcp"), False, None
+            "openai", url + "/v1", "operator", None, Path("/tmp/synthetic-mcp"), False
         )
         model = assistant_model(registry, generic)
         from pydantic_ai import Agent
@@ -366,7 +392,7 @@ async def test_default_listening_and_speech_survive_a_meeting_only_override(envi
         )
         assert heard.json()["text"] == "Hola"
         assert endpoint.requests[-1][1] == "cedar"
-        assert (await select(http, owner, "speech")).status_code == 200
+        await choose_orbit_voice(http, owner)
         spoken = await http.post("/v1/audio/speech", headers=bearer(owner), json={"text": "Hola"})
         assert spoken.content == b"fake-mp3"
         assert endpoint.requests[-1][0] == "audio/speech"
@@ -495,14 +521,16 @@ def test_listening_and_speech_are_independent_without_an_operator_voice(environm
             json={"kind": "local", "name": "Cedro", "base_url": url},
         )
         assert saved.status_code == 200, saved.text
-        assert (
-            http.put(
-                "/v1/settings/ai/functions/speech",
-                headers=headers,
-                json={"provider_id": "cedar", "model": "cedar"},
-            ).status_code
-            == 200
+        voice = http.put(
+            "/v1/settings/ai/voices/cedar",
+            headers=headers,
+            json={"provider_id": "cedar", "model": "cedar", "voice": "fixture"},
         )
+        assert voice.status_code == 200, voice.text
+        chosen = http.put(
+            "/v1/settings/ai/default-voice", headers=headers, json={"voice_id": "cedar"}
+        )
+        assert chosen.status_code == 200, chosen.text
         assert (
             http.post("/v1/audio/speech", headers=headers, json={"text": "Hola"}).content
             == b"fake-mp3"

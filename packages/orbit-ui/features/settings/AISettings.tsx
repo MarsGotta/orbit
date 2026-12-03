@@ -4,6 +4,7 @@ import type { AppView } from "../../state/app-view";
 import { agentsOf } from "../../state/agents";
 import type { AgentPort } from "../../shared/agent/agent-port";
 import { AIFunctions } from "./AIFunctions";
+import { OrbitVoices } from "./OrbitVoices";
 import { AIProviders } from "./AIProviders";
 import { Group, List, Row, SectionHeading } from "../../shared/SettingsLayout";
 import { useAISettings } from "../../shared/ai-settings/use-ai-settings";
@@ -20,6 +21,7 @@ export function AISettings({ agent, snapshot }: { agent?: AgentPort; snapshot?: 
     <>
       <SectionHeading title={copy.title} lead={copy.lead} />
       <AIProviders view={view} />
+      <OrbitVoices view={view} />
       <Group label={inlineCopy.subscriptions} help={inlineCopy.subscriptionsHelp}>
         <List>
           {subscriptions.map((a) => (

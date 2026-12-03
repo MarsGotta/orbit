@@ -5,7 +5,6 @@ working phase observable without depending on provider speed or sleeps.
 """
 
 import asyncio
-import base64
 import json
 import os
 import tempfile
@@ -14,7 +13,7 @@ from pathlib import Path
 
 import pytest
 from fastapi import Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from support_audio import wav_bytes
 from support_client_e2e import (
     BINARY,
@@ -25,7 +24,9 @@ from support_client_e2e import (
     tcp_server,
     until,
 )
+from support_synthetic_stt import SyntheticStt
 
+from orbit_hub.ai.registry import Registry
 from orbit_hub.app import create_app
 from orbit_hub.config import Settings
 from orbit_hub.storage import Store, initialize
@@ -34,14 +35,15 @@ pytestmark = pytest.mark.skipif(not BINARY, reason="Requires ORBIT_TEST_BINARY")
 
 
 @pytest.mark.parametrize("outcome", ["answered", "transcription_failed"])
-async def test_voice_working_notices_end_over_the_daemon_subscription(outcome, unit_stt):
+async def test_voice_working_notices_end_over_the_daemon_subscription(outcome):
     peer = SyntheticHermes()
     entered, release = asyncio.Event(), asyncio.Event()
-    route = next(route for route in peer.app.routes if route.path == "/api/audio/transcribe")
+    stt = SyntheticStt("Audio sintético de prueba.")
+    route = next(route for route in stt.app.routes if route.path == "/v1/audio/transcriptions")
     transcribe = route.endpoint
-    peer.app.router.routes.remove(route)
+    stt.app.router.routes.remove(route)
 
-    @peer.app.post("/api/audio/transcribe")
+    @stt.app.post("/v1/audio/transcriptions")
     async def gated_transcription(request: Request):
         entered.set()
         await release.wait()
@@ -49,15 +51,12 @@ async def test_voice_working_notices_end_over_the_daemon_subscription(outcome, u
             return JSONResponse({"code": "synthetic_stt_failure"}, status_code=503)
         return await transcribe(request)
 
-    @peer.app.post("/api/audio/speak")
-    async def speak():
-        audio = base64.b64encode(wav_bytes(b"\x00\x01" * 1600)).decode()
-        return {
-            "ok": True,
-            "data_url": f"data:audio/wav;base64,{audio}",
-            "mime_type": "audio/wav",
-            "provider": "fixture",
-        }
+    @stt.app.post("/v1/audio/speech")
+    async def speak(request: Request):
+        payload = await request.json()
+        assert payload["voice"] == "fixture-voice"
+        assert payload["model"] == "fixture-tts"
+        return Response(wav_bytes(b"\x00\x01" * 1600), media_type="audio/wav")
 
     with tempfile.TemporaryDirectory(prefix="notice-e2e-") as directory:
         root = Path(directory)
@@ -89,17 +88,18 @@ async def test_voice_working_notices_end_over_the_daemon_subscription(outcome, u
             return received
 
         try:
-            async with tcp_server(peer.app) as upstream:
+            async with tcp_server(peer.app) as upstream, tcp_server(stt.app) as audio_service:
                 settings = Settings(
                     profile="deimos",
                     data_dir=root / "hub",
                     key_file=root / "key",
                     hermes_url=upstream,
                     hermes_credential_file=credential,
-                    meeting_transcription=unit_stt.configuration(),
+                    meeting_transcription=stt.configuration(audio_service),
                     allow_insecure_localhost=True,
                     allowed_hosts=("127.0.0.1", "localhost"),
                 )
+                configure_voice(store, settings, audio_service)
                 async with tcp_server(create_app(settings, store=store)) as hub:
                     await device.start()
                     await device.request(
@@ -180,7 +180,7 @@ async def test_voice_working_notices_end_over_the_daemon_subscription(outcome, u
                         completed_ops.add(op)
                         elapsed.append(round(time.monotonic() - started, 3))
                     if outcome == "answered":
-                        assert peer.audio_calls == 3
+                        assert len(stt.audio) == 3
 
                         await until(
                             commands,
@@ -188,6 +188,7 @@ async def test_voice_working_notices_end_over_the_daemon_subscription(outcome, u
                                 sum(item["command"] == "playback_clip" for item in items) == 3
                             ),
                         )
+                    assert peer.audio_calls == 0
                     reports = [
                         json.loads(line)
                         for line in (device.data / "logs/report-daemon.log")
@@ -218,3 +219,21 @@ async def test_voice_working_notices_end_over_the_daemon_subscription(outcome, u
                 await writer.wait_closed()
             await device.close()
             store.close()
+
+
+def configure_voice(store, settings, endpoint):
+    registry = Registry(store, settings)
+    document = registry.read()
+    document["providers"]["fixture"] = {
+        "id": "fixture",
+        "name": "Fixture",
+        "kind": "api",
+        "base_url": endpoint,
+        "api_key": None,
+        "models": [{"id": "fixture-tts", "capabilities": ["speech"]}],
+    }
+    document["voices"] = {
+        "fixture": {"provider_id": "fixture", "model": "fixture-tts", "voice": "fixture-voice"},
+    }
+    document["default_voice_id"] = "fixture"
+    registry.write(document)

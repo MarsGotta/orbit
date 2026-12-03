@@ -1,9 +1,4 @@
-"""Dictation and read-aloud, apart from the assistant.
-
-Separate from `AssistantBackend` because an assistant without a voice of its
-own needs another service for it. Meeting transcription is not here: it has
-its own transcriber (`meeting_transcription`).
-"""
+"""The hub clip format and the audio adapter accepted by app fixtures."""
 
 from dataclasses import dataclass
 from typing import Protocol

@@ -7,9 +7,10 @@ logs carry a personality or a skill's text.
 """
 
 from fastapi import Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict
 
+from ..ai.types import VoiceChoice
 from ..assistant.agent_config import (
     MAX_PERSONALITY_BYTES,
     AgentConfigStore,
@@ -28,7 +29,7 @@ from ..notes.http import parse as parse_body
 # code and numbers.
 PERSONALITY_BODY_BYTES = 6 * MAX_PERSONALITY_BYTES + 1024
 SKILL_BODY_BYTES = 6 * MAX_SKILL_BYTES + 1024
-# Access-group booleans or one: far under 1 KiB.
+# Access-group booleans or a 64-character voice identifier, plus JSON.
 SMALL_BODY_BYTES = 1024
 
 
@@ -66,7 +67,9 @@ class Enabled(Strict):
     enabled: bool
 
 
-def mount(app, settings, agents: Agents, configs: AgentConfigStore, identity, bounded_body):
+def mount(
+    app, settings, agents: Agents, configs: AgentConfigStore, registry, identity, bounded_body
+):
     def admin(agent):
         return KINDS[agent.kind].admin(settings, agent, configs)
 
@@ -77,6 +80,8 @@ def mount(app, settings, agents: Agents, configs: AgentConfigStore, identity, bo
         return {
             "agent_id": agent.id,
             "kind": agent.kind,
+            "voice_id": configs.voice(agent.id),
+            **registry.public_voices(registry.read()),
             **working_folder_config(settings, agent, configs),
             # Every kind lets Orbit change all three today; a field a kind did
             # not would say `editable: false` and its `cause`.
@@ -104,17 +109,9 @@ def mount(app, settings, agents: Agents, configs: AgentConfigStore, identity, bo
 
     mount_workspaces(app, settings, agents, configs, identity, bounded_body, configuration)
 
-    @app.put("/v1/agents/{agent_id}/personality")
-    async def write_personality(agent_id: str, request: Request):
-        identity(request)
-        agent = agents.get(agent_id)
-        text = body(
-            Personality, await bounded_body(request, PERSONALITY_BODY_BYTES), "Personality"
-        ).text
-        if (refusal := personality_refusal(text)) is not None:
-            raise refusal
-        await admin(agent).set_personality(text)
-        return JSONResponse(await configuration(agent))
+    mount_voice(app, agents, configs, registry, identity, bounded_body)
+
+    mount_personality(app, agents, admin, identity, bounded_body, configuration)
 
     @app.put("/v1/agents/{agent_id}/access")
     async def write_access(agent_id: str, request: Request):
@@ -163,6 +160,42 @@ def mount(app, settings, agents: Agents, configs: AgentConfigStore, identity, bo
         agent = agents.get(agent_id)
         await admin(agent).delete_skill(name)
         return JSONResponse(await configuration(agent))
+
+
+def mount_personality(app, agents, admin, identity, bounded_body, configuration):
+    @app.put("/v1/agents/{agent_id}/personality")
+    async def write_personality(agent_id: str, request: Request):
+        identity(request)
+        agent = agents.get(agent_id)
+        text = parse_body(
+            await bounded_body(request, PERSONALITY_BODY_BYTES),
+            Personality,
+            "invalid_agent_config",
+            "Personality",
+        ).text
+        if (refusal := personality_refusal(text)) is not None:
+            raise refusal
+        await admin(agent).set_personality(text)
+        return JSONResponse(await configuration(agent))
+
+
+def mount_voice(app, agents, configs, registry, identity, bounded_body):
+    @app.put("/v1/agents/{agent_id}/voice")
+    async def write_voice(agent_id: str, request: Request):
+        device = identity(request)
+        choice = parse_body(
+            await bounded_body(request, SMALL_BODY_BYTES),
+            VoiceChoice,
+            "invalid_agent_config",
+            "Voice",
+        ).voice_id
+        agent = agents.get(agent_id)
+        if not configs.store.devices.is_active(device):
+            raise HubError("revoked", "Device revoked")
+        registry.check_voice(registry.read(), choice)
+        configs.choose_voice(agent.id, choice)
+        agents.changed()
+        return Response(status_code=204)
 
 
 def mount_workspaces(app, settings, agents, configs, identity, bounded_body, configuration):

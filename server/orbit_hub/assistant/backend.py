@@ -30,8 +30,6 @@ class Capabilities:
     # False: it keeps none, and the hub hands it the conversation it stores
     # when it resumes.
     history: bool
-    # The backend has a `SpeechBackend` of its own for dictation and read-aloud.
-    voice: bool
 
 
 @dataclass(frozen=True)

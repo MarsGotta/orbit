@@ -201,11 +201,6 @@ orbit_mcp_config = "/opt/orbit/config/mcp.toml"   # required: orbit-mcp's TOML, 
 # api_key_file = "/opt/orbit/secrets/lyra.key"    # 0600; required with provider = "anthropic"
 # provider = "anthropic"                          # "openai" (the default) or "anthropic"
 # images = true                                   # the model reads images; default false
-# [agents.speech]                                 # read-aloud; without it, no voice
-# base_url = "https://speech.example/v1"          # required in the table: POST {base_url}/audio/speech
-# model = "example-tts"                           # required in the table
-# voice = "example-voice"                         # required in the table
-# api_key_file = "/opt/orbit/secrets/speech.key"  # 0600, optional
 
 [[agents]]
 id = "claude"
@@ -239,17 +234,27 @@ agent `default` of a hub without `[[agents]]`, belong to the default agent
 or as `default_agent`, with the same `profile`, so they resume where they were
 kept.
 
-Dictation is the hub's, because its request names no conversation. With a
-`listening` model chosen in Ajustes › IA, that model hears it. Without a choice,
-a default `hermes` agent dictates through its profile, and any other default
-agent (Claude Code, Codex, `openai`) is heard by the hub's
-`[meeting_transcription]`.
+### Dictation and Orbit voices
 
-Read-aloud is the `speech` model chosen in Ajustes › IA, or else the agent's own
-voice: a `hermes` agent's profile, an `openai` agent's `[agents.speech]`; a
-Claude Code or Codex agent has none. Without one, the hub refuses the request
-with `speech_not_configured`, naming the agent and why, and `ready` does not
-list `voice` among that agent's capabilities.
+Choose the provider and model for listening in **Settings › AI**. Without a
+choice, the hub sends dictation to `[meeting_transcription]`.
+
+To set up speech, add a provider with an OpenAI-compatible `/audio/speech`
+endpoint and a model with the Speech capability. In **Orbit voices**, enter
+the provider's voice name, save it and choose a default. In each assistant's
+settings you can select a saved voice and preview it. These choices apply
+to every agent kind. The paired settings API described in
+[hub-v1](../contracts/hub-v1.md) also supports provisioning by the operator.
+
+For a hub that used Hermes speech, `[agents.speech]` or the former AI speech
+model setting, record the intended provider, model and voice name before
+upgrading. Provision the Orbit voice on the upgraded hub before relying on
+read-aloud. Older TOML still loads. At startup,
+`orbit_voice_startup` lists the effective voice for each affected agent
+with a code for the retired configuration. If `voice_id` is null, choose an
+Orbit voice or set the default. Read-aloud returns `speech_not_configured`
+until that choice is made. The text remains available. The hub reports a
+provider failure with its cause and keeps the selected voice.
 
 ### Host tools and working folders
 
@@ -607,7 +612,7 @@ with `ORBIT_MCP_CONFIG` set to `orbit_mcp_config` and `ORBIT_MCP_AGENT` to the
 agent's id; the agent gets Orbit's tools and no shell or server files. The
 conversation is the one the hub stores: the model receives its newest messages
 up to 65 536 characters, and is told how many older ones were left out.
-Dictation uses `[meeting_transcription]`; read-aloud needs `[agents.speech]`.
+Dictation and read-aloud use the hub's [Orbit voice settings](#dictation-and-orbit-voices).
 The hub does not retry provider requests; a failure reaches the Mac with its
 cause.
 

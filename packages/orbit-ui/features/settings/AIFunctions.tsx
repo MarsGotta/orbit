@@ -83,9 +83,16 @@ export function AIFunctions({ view }: { view: View }) {
   return (
     <Group label={inlineCopy.functions} help={inlineCopy.functionsHelp}>
       <List busy={view.busy}>
-        {view.settings.functions.map((fn) => (
-          <FunctionRow key={fn.id} fn={fn} providers={view.settings?.providers ?? []} view={view} />
-        ))}
+        {view.settings.functions
+          .filter((fn) => fn.id !== "speech" || view.settings?.voices === undefined)
+          .map((fn) => (
+            <FunctionRow
+              key={fn.id}
+              fn={fn}
+              providers={view.settings?.providers ?? []}
+              view={view}
+            />
+          ))}
         <Row title={inlineCopy.diarization} help={inlineCopy.diarizationHelp} />
       </List>
     </Group>
