@@ -17,6 +17,13 @@ publishes replies using [agents-v1](../contracts/agents-v1.md).
    attempt. When an execution is uncertain after a restart, recover the original
    attempt using your record and report its known outcome or `uncertain`.
 
+Bind reply and tool callbacks to the exact input event before handing them
+to your runtime. A session key groups conversation history across turns.
+Keep a separate binding keyed by the event ID, validate it when each callback
+runs, and retire it on Stop or completion. Resolve the grant in the adapter
+from that binding. Keep credentials and grants out of the model's prompt,
+tool schemas and arguments, transcripts, and diagnostics.
+
 ## Interfaces and native cards
 
 Publish a Kimen surface with `ui.publish` before your final message. Treat a
@@ -61,3 +68,7 @@ that waits after claiming, press Stop in one conversation and check that its
 cancel event names that turn, late text is refused, and the other conversation
 still answers. Rotate the test credential while a poll waits and check that the
 previous credential is rejected.
+
+The [OpenClaw channel](openclaw-orbit.md) uses the same endpoints and permissions.
+Its isolated acceptance script drives an installed gateway and a real hub,
+with a model and two paired Macs simulated on loopback.

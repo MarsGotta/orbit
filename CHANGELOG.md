@@ -9,6 +9,10 @@ English and Spanish; labels quoted below may use either language.
 
 ### Added
 
+- OpenClaw can connect to Orbit through the Orbit channel plugin. It uses
+  agents-v1 for live text, Kimen actions, clarification cards, authorized tools,
+  and Stop.
+
 - Hub owners can register external assistants with `orbit-hub agents`. The
   agents-v1 API delivers conversation turns and Stop requests and accepts live
   text and durable replies.

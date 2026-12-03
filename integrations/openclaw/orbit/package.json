@@ -1,0 +1,9 @@
+{
+  "name": "@orbit/openclaw-channel",
+  "private": true,
+  "type": "module",
+  "openclaw": {
+    "extensions": ["./index.mjs"],
+    "install": { "minHostVersion": ">=2026.9.3" }
+  }
+}
