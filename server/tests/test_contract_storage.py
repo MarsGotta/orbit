@@ -842,6 +842,13 @@ async def write_everything(distillation_client) -> Written:
     configs.set_working_folder("default", "/home/example/project")
     Preferences(store).save("whisper", "invented-transcription-key")
     session, ui_action = await asyncio.to_thread(write_chat, app, owner, attachment)
+    preferences = {"language": "es", "tone": "Brief", "about_you": "I run Cedar Workshop."}
+    assert (
+        await client.put("/v1/settings/conversation-preferences", json=preferences)
+    ).status_code == 200
+    instructions = f"/v1/sessions/{session}/instructions"
+    assert (await client.put(instructions, json={"text": "Use metric units."})).status_code == 200
+
     await asyncio.to_thread(write_external_chat, app, owner)
     operation = (str(uuid4()), {"method": "chat.send", "session_id": session, "text": "Hello"})
     store.operations.reserve(device, *operation)
@@ -1040,6 +1047,8 @@ async def test_the_hub_reads_what_the_contract_seals(environment, distillation_c
     seal = Seal(settings.key_file.read_bytes(), value)
     paths = [
         f"/v1/sessions/{written.session}/messages",
+        f"/v1/sessions/{written.session}/instructions",
+        "/v1/settings/conversation-preferences",
         f"/v1/recordings/{written.meeting}",
         f"/v1/recordings/{written.meeting}/turns",
         f"/v1/recordings/{written.meeting}/note",

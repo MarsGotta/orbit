@@ -28,6 +28,17 @@ export const hubRequestRefusals = {
   operation_conflict: () => "El ID ya pertenece a otra operación",
   outcome_unknown: () => "Control ya recibido; no se repetirá automáticamente",
   permission_choice_unavailable: () => "Esta petición ofrece una vez o denegar",
+  conversation_context_too_large: (n) => {
+    const labels: Record<string, string> = {
+      tone: "Tono",
+      about_you: "Lo que Orbit sabe de ti",
+      text: "Instrucciones de la conversación",
+    };
+    const field =
+      typeof n.field === "string" && Object.hasOwn(labels, n.field) ? labels[n.field] : undefined;
+    if (field === undefined || n.bytes === undefined || n.max_bytes === undefined) return undefined;
+    return `${field} ocupa ${formatQuantity(n.bytes)} bytes y el máximo es ${formatQuantity(n.max_bytes)}.`;
+  },
   personality_too_large: (n) =>
     n.bytes === undefined || n.max_bytes === undefined
       ? undefined

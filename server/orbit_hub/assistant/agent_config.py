@@ -71,11 +71,10 @@ SKILLS_INSTRUCTIONS = (
     f"When a request matches one, call {SKILL_TOOL} with its name to load its "
     "instructions, and follow them:"
 )
-# The longest `instructions_text` can be: the personality at its bound, the
-# preface, and `MAX_SKILLS` lines of `- name: description` at the standard's
-# maxima, four bytes a character. This describes the largest instruction
-# payload given to an SDK or app-server, independent of conversation history.
-# Personality and skill bounds provide the actual admission limits.
+# The longest agent profile instructions can be: the personality at its
+# bound, the preface, and `MAX_SKILLS` lines of `- name: description` at the
+# standard's maxima, four bytes a character. Orbit's turn context has its own
+# field limits. Personality and skill bounds provide the actual admission limits.
 MAX_INSTRUCTIONS_TEXT_BYTES = (
     MAX_PERSONALITY_BYTES
     + len("\n\n")
@@ -85,18 +84,19 @@ MAX_INSTRUCTIONS_TEXT_BYTES = (
 )
 
 
-def instructions_text(current: AgentInstructions) -> str | None:
-    """What an agent is told of its personality and skills, or None when it
-    has neither: the personality, then each enabled skill by name and
-    description, to be loaded with `SKILL_TOOL`. Every kind the hub keeps
-    them for is told this same text: an `openai` agent at every turn, Claude
-    Code in its session's system prompt, Codex in its developer instructions."""
+def instructions_text(current: AgentInstructions, *, orbit_instructions: str = "") -> str | None:
+    """The personality, enabled skills and any Orbit instructions for this turn.
+
+    Skills are named and described here and loaded with `SKILL_TOOL`.
+    """
     parts = []
     if current.personality.strip():
         parts.append(current.personality)
     if current.skills:
         listing = "\n".join(f"- {skill.name}: {skill.description}" for skill in current.skills)
         parts.append(f"{SKILLS_INSTRUCTIONS}\n{listing}")
+    if orbit_instructions:
+        parts.append(orbit_instructions)
     return "\n\n".join(parts) or None
 
 

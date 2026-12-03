@@ -2,6 +2,8 @@
 import type { AgentConfig } from "./AgentConfig";
 import type { AgentRefusal } from "./AgentRefusal";
 import type { AiSettings } from "./AiSettings";
+import type { ConversationInstructions } from "./ConversationInstructions";
+import type { ConversationPreferenceSettings } from "./ConversationPreferenceSettings";
 import type { SignInAttempt } from "./SignInAttempt";
 import type { SkillDocument } from "./SkillDocument";
 import type { TranscriptionSettings } from "./TranscriptionSettings";
@@ -10,4 +12,4 @@ import type { TranscriptionSettings } from "./TranscriptionSettings";
  * What came of one call. `Failed` is the Mac's side: it could not ask the
  * hub (not paired, privacy stop, no link) or could not read its answer.
  */
-export type AgentOutcome = { "outcome": "ai_settings", settings: AiSettings, } | { "outcome": "transcription_settings", settings: TranscriptionSettings, } | { "outcome": "config", config: AgentConfig, } | { "outcome": "skill", skill: SkillDocument, } | { "outcome": "done" } | { "outcome": "added", agent_id: string, } | { "outcome": "sign_in", attempt: SignInAttempt, } | { "outcome": "refused", refusal: AgentRefusal, } | { "outcome": "failed", refusal: Record<string, unknown>, };
+export type AgentOutcome = { "outcome": "conversation_preferences", settings: ConversationPreferenceSettings, } | { "outcome": "conversation_instructions", instructions: ConversationInstructions, } | { "outcome": "ai_settings", settings: AiSettings, } | { "outcome": "transcription_settings", settings: TranscriptionSettings, } | { "outcome": "config", config: AgentConfig, } | { "outcome": "skill", skill: SkillDocument, } | { "outcome": "done" } | { "outcome": "added", agent_id: string, } | { "outcome": "sign_in", attempt: SignInAttempt, } | { "outcome": "refused", refusal: AgentRefusal, } | { "outcome": "failed", refusal: Record<string, unknown>, };

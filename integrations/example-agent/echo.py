@@ -79,7 +79,14 @@ class EchoAgent:
                 return 0
             raise
         data = event["data"]
-        text = ("Echo: " + (data["action"] if event["type"] == "ui.action" else data["text"]))[:TEXT_CHARS]
+        user_input = data["action"] if event["type"] == "ui.action" else data["text"]
+        context = event.get("orbit_context")
+        system_prompt = ""
+        if isinstance(context, dict) and context.get("version") == 1:
+            prompt = context.get("system_prompt")
+            if isinstance(prompt, str):
+                system_prompt = prompt
+        text = self.reply(user_input, system_prompt=system_prompt)
         try:
             for output in (
                 {"type": "text.progress", "seq": 1, "text": text},
@@ -100,6 +107,11 @@ class EchoAgent:
                 str(uuid4()),
             )
         return 1
+
+    def reply(self, text: str, *, system_prompt: str) -> str:
+        # The echo needs no model. A model-backed consumer can use
+        # system_prompt in its system context for this input.
+        return ("Echo: " + text)[:TEXT_CHARS]
 
 
 def main():

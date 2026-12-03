@@ -724,8 +724,8 @@ variables such as `HOME` and `PATH` are inherited. Do not pass API credentials
 when the agent should use its subscription.
 
 Personality and enabled skills reach Claude as the SDK's appended system
-prompt on every turn and Codex as `developerInstructions` when starting or
-resuming a thread. Skills are loaded through `orbit_skill`. Neither backend
+prompt on every turn and Codex as `developerInstructions` when starting a
+thread. Skills are loaded through `orbit_skill`. Neither backend
 writes personality files into the account directory. An existing Codex
 `AGENTS.md` from an older hub is no longer needed and can be removed by the
 operator after upgrading.
@@ -841,6 +841,27 @@ those labels unless already known. Both vendors report usage windows and
 reset times when available. A refusal, rather than an inferred percentage,
 marks the account as at its plan limit.
 
+## Conversation preferences
+
+Settings › General holds the response language, tone and notes about the person
+for this hub. Automatic language adds no instruction. An open conversation's
+header lets the person add or remove instructions just for that conversation.
+The hub encrypts these settings.
+
+The OpenAI-compatible and Claude Code adapters append the current Orbit
+instructions to the agent's personality and skill descriptions on each turn. Agents-v1
+delivers them as system context to compatible consumers, including the Orbit
+connectors for Hermes and OpenClaw. Deimos receives them in conversations on
+the plugin transport. The Hermes WebSocket's `prompt.submit` refuses per-turn
+system instructions, so its conversations continue without these settings.
+
+For Codex, save any conversation instructions from the header before sending
+the first message. At `thread/start`, the hub appends the preferences and
+conversation instructions to the personality and skill descriptions in
+`developerInstructions`. Preference changes apply to new Codex conversations.
+Codex 0.164.0 keeps the opening developer prompt in its model input on subsequent
+turns and after `thread/resume`, so Orbit omits that field when resuming.
+
 ## External agents
 
 Register an installation from the hub host, as the owner of the hub's data:
@@ -883,8 +904,8 @@ What Orbit can change depends on the agent's kind:
   `orbit-mcp`'s `orbit_skill` tool when it needs them.
 - **`claude-code` and `codex`**: everything, kept in the hub's database.
   Claude receives the text through the SDK's appended system prompt on every
-  turn; Codex receives it as `developerInstructions` when opening or resuming
-  its thread. Both load enabled skills through `orbit_skill`. No skills folder
+  turn; Codex receives it as `developerInstructions` when opening its thread.
+  Both load enabled skills through `orbit_skill`. No skills folder
   is written, and Claude loads no user or project settings.
 
 - **`hermes`**: the profile's own `SOUL.md` and skills, through Hermes's

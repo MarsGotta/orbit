@@ -51,6 +51,7 @@ function Section({
     case "general":
       return (
         <GeneralSection
+          agent={agent}
           frame={frame}
           onReopenOnboarding={onReopenOnboarding}
           send={send}

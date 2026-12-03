@@ -208,6 +208,10 @@ export class Mailbox {
       runtimePluginToolGrant: { pluginId: "orbit", toolNames },
       abortSignal: attempt.signal,
       onPartialReply: (payload) => attempt.progress(payload),
+      extraSystemPrompt:
+        event.orbit_context?.version === 1 && typeof event.orbit_context.system_prompt === "string"
+          ? event.orbit_context.system_prompt || undefined
+          : undefined,
       prompt,
     });
   }

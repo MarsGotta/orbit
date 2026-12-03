@@ -6,6 +6,7 @@ import hmac
 import json
 from uuid import uuid4
 
+from ..assistant.orbit_context import turn_system_prompt
 from ..errors import HubError
 from .identity import authenticate
 from .protocol import EVENTS_READ, PAGE_BYTES, PAGE_EVENTS, RETENTION_SECONDS, VERSION
@@ -56,17 +57,21 @@ class Mailbox:
             "UPDATE external_installations SET seq=seq+1 WHERE agent_id=? RETURNING seq",
             (agent_id,),
         ).fetchone()[0]
-        body = encode(
-            {
-                "version": VERSION,
-                "event_id": event_id,
-                "seq": seq,
-                "type": kind,
-                "conversation_id": conversation,
-                "turn_id": turn,
-                "data": data,
+        envelope = {
+            "version": VERSION,
+            "event_id": event_id,
+            "seq": seq,
+            "type": kind,
+            "conversation_id": conversation,
+            "turn_id": turn,
+            "data": data,
+        }
+        if kind in {"message.received", "ui.action"}:
+            envelope["orbit_context"] = {
+                "version": 1,
+                "system_prompt": turn_system_prompt(self.store, db, conversation),
             }
-        )
+        body = encode(envelope)
         # A 256 KiB page must always be able to carry one event and its signed
         # cursor. Use the actual envelope size, including JSON punctuation.
         size = len(self.pack(self.cursor("", 0, 0), [body]))

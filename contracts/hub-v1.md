@@ -55,6 +55,9 @@ the date as the visible title. Every paired Mac can list the owner's conversatio
 across devices. These authenticated reads do not grant another device's live
 runtime binding.
 
+Codex drafts whose thread has yet to start are excluded from `sessions` and
+`total`. A draft ID is not a valid `before` cursor and returns `404 session_not_found`.
+
 `GET /v1/sessions/{id}/messages?before=&limit=` returns
 `{"messages":[{"id":integer,"role":"user"|"assistant","text":string,
 "at_ms":integer|null,"kind":"text"|"voice","duration_ms"?:integer,
@@ -1707,6 +1710,47 @@ conversation's agent. The wake phrase hears every agent's name
 conversation of its own when the open one is another agent's.
 
 
+## Conversation preferences and instructions
+
+These routes use the paired device credential. They extend hub-v1 without
+changing the requests or responses used by Mac 0.17.1.
+
+- `GET /v1/settings/conversation-preferences` returns
+  `{preferences:{language,tone,about_you},max_tone_bytes,max_about_you_bytes}`.
+  Preferences belong to the hub. `language` is `auto`, `en` or `es`.
+  Initially it is `auto` and both texts are empty. In automatic mode Orbit
+  adds no language instruction.
+- `PUT /v1/settings/conversation-preferences` accepts
+  `{language,tone,about_you}` and returns the same shape as GET.
+- `GET /v1/sessions/{session_id}/instructions` returns `{text,max_bytes}`.
+  The request must come from the device that owns the conversation, as with
+  sending a turn. A conversation without instructions returns an empty text.
+- `PUT /v1/sessions/{session_id}/instructions` accepts `{text}` and returns
+  the same shape as GET. An empty or whitespace-only text removes the saved
+  instructions.
+- For a Codex conversation before its first message, `GET /v1/sessions/new/instructions`
+  returns the empty text and the instructions limit. The Mac chooses a UUIDv4
+  and sends `{text,draft_agent_id}` to `PUT /v1/sessions/{session_id}/instructions`
+  with that ID. A successful write creates a draft for its device and Codex
+  agent. Repeating the PUT with the same ID before the thread starts updates
+  the same draft. The first `chat.send` names that ID, starts the Codex thread,
+  and makes the conversation eligible for the list. Clearing instructions
+  with `{text:""}` discards an unstarted draft and its instructions. A draft PUT
+  requires both a canonical UUIDv4 and non-empty instructions, with a specific
+  `400 invalid_conversation_context` message for either failure. A draft PUT
+  after startup returns `409 conversation_started`. A `chat.send` handover from
+  an unstarted draft returns a `conversation_not_started` error.
+
+An oversized field returns `413 conversation_context_too_large` with
+`refusal.field`, `refusal.bytes` and `refusal.max_bytes`, measured in UTF-8.
+The independent HTTP body limit protects parsing before field validation.
+An invalid body returns `400 invalid_conversation_context`. The hub encrypts
+both settings at rest and omits the texts from diagnostics and chat history.
+An update applies on turn admission for Claude Code, OpenAI-compatible agents
+and compatible `agents-v1` consumers. Codex reads the settings at `thread/start`
+and retains that context on `thread/resume`. Existing admitted turns keep the
+context they already received.
+
 ## Agent configuration
 
 Settings › Agents reads and changes, for each agent of `ready`, its
@@ -1726,7 +1770,7 @@ Where each kind keeps them:
   `orbit-mcp`'s `orbit_skill` (see [Access groups](#access-groups)) when it
   needs them. An `openai` agent receives instructions on every turn; Claude
   receives an appended system prompt through the official SDK on every turn;
-  Codex receives `developerInstructions` when opening or resuming a thread.
+  Codex receives `developerInstructions` when opening a thread.
 - `hermes`: the profile's own `SOUL.md` and skills, through Hermes's panel
   (see Hermes refusals below). Nothing of them is stored in the hub.
 - Access groups: the hub's, for every kind.

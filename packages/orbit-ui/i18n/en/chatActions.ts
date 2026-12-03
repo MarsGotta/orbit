@@ -4,6 +4,10 @@ import { getLocale } from "../locale";
 /** What the chat says about copying, retrying, listening and editing an answer. */
 const base = {
   chatActions: {
+    conversationInstructions: "Conversation instructions",
+    instructionsHelp: "Saved for this conversation.",
+    codexInstructionsHelp: "Codex uses the instructions saved before the first message.",
+    removeInstructions: "Remove instructions",
     copy: "Copy",
     copied: "✓ Copied",
     // An icon's tooltip once it copied: the ✓ is the icon.

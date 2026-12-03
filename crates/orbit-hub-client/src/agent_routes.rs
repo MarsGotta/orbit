@@ -4,7 +4,7 @@ use orbit_core::{
     ai_config::{AiChoice, AiProviderInput, OrbitVoiceInput},
 };
 use reqwest::{Method, Url};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 pub(super) struct HubRoute {
     pub(super) method: Method,
@@ -30,6 +30,24 @@ pub(super) fn route(call: &AgentCall) -> HubRoute {
 
     let agent = |tail: &[&str]| agent_segments(agent_id(call), tail);
     let (method, segments, body) = match call {
+        ConversationPreferences => preferences_route(Method::GET, None),
+        SaveConversationPreferences { preferences } => {
+            preferences_route(Method::PUT, Some(serde_json::json!(preferences)))
+        }
+        ConversationInstructions { session_id } => {
+            instructions_route(Method::GET, session_id, None)
+        }
+        SaveConversationInstructions {
+            session_id,
+            text,
+            draft_agent_id,
+        } => {
+            let mut body = json!({ "text": text });
+            if let Some(agent_id) = draft_agent_id {
+                body["draft_agent_id"] = json!(agent_id);
+            }
+            instructions_route(Method::PUT, session_id, Some(body))
+        }
         AiSettings => read_route(),
         AiProviderSave {
             provider_id,
@@ -46,26 +64,15 @@ pub(super) fn route(call: &AgentCall) -> HubRoute {
         ),
         Config { .. } => (Method::GET, agent(&["config"]), None),
         WorkingFolder { path, .. } => working_folder_route(agent(&["working-folder"]), path),
-        Personality { text, .. } => (
-            Method::PUT,
-            agent(&["personality"]),
-            Some(serde_json::json!({ "text": text })),
-        ),
-        Access { groups, .. } => (
-            Method::PUT,
-            agent(&["access"]),
-            Some(serde_json::json!({ "groups": groups })),
-        ),
+        Personality { text, .. } => put(agent(&["personality"]), json!({ "text": text })),
+        Access { groups, .. } => put(agent(&["access"]), json!({ "groups": groups })),
         Skill { name, .. } => (Method::GET, agent(&["skills", name]), None),
-        SkillSave { name, content, .. } => (
-            Method::PUT,
-            agent(&["skills", name]),
-            Some(serde_json::json!({ "content": content })),
-        ),
-        SkillEnabled { name, enabled, .. } => (
-            Method::PUT,
+        SkillSave { name, content, .. } => {
+            put(agent(&["skills", name]), json!({ "content": content }))
+        }
+        SkillEnabled { name, enabled, .. } => put(
             agent(&["skills", name, "enabled"]),
-            Some(serde_json::json!({ "enabled": enabled })),
+            json!({ "enabled": enabled }),
         ),
         SkillDelete { name, .. } => (Method::DELETE, agent(&["skills", name]), None),
         Profile {
@@ -121,7 +128,11 @@ fn agent_id(call: &AgentCall) -> Option<&str> {
         | SignInCode { agent_id, .. }
         | SignInCancel { agent_id }
         | SignOut { agent_id } => Some(agent_id),
-        AiSettings
+        ConversationPreferences
+        | SaveConversationPreferences { .. }
+        | ConversationInstructions { .. }
+        | SaveConversationInstructions { .. }
+        | AiSettings
         | AiProviderSave { .. }
         | AiFunctionSave { .. }
         | AiVoiceSave { .. }
@@ -181,6 +192,30 @@ fn working_folder_route(segments: Vec<String>, path: &str) -> RouteParts {
         Method::PUT,
         segments,
         Some(serde_json::json!({ "path": path })),
+    )
+}
+
+fn put(segments: Vec<String>, body: Value) -> RouteParts {
+    (Method::PUT, segments, Some(body))
+}
+
+fn preferences_route(method: Method, body: Option<Value>) -> RouteParts {
+    (
+        method,
+        ["v1", "settings", "conversation-preferences"]
+            .map(str::to_owned)
+            .into(),
+        body,
+    )
+}
+
+fn instructions_route(method: Method, session: &str, body: Option<Value>) -> RouteParts {
+    (
+        method,
+        ["v1", "sessions", session, "instructions"]
+            .map(str::to_owned)
+            .into(),
+        body,
     )
 }
 

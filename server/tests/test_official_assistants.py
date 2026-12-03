@@ -145,6 +145,13 @@ def test_turn_streams_tools_approval_clarification_and_resumes(official, tmp_pat
                 "/v1/agents/helper/skills/resumen", headers=headers, json={"content": skill}
             )
             assert response.status_code == 200, response.text
+            if vendor == "claude-code":
+                result = http.put(
+                    "/v1/settings/conversation-preferences",
+                    headers=headers,
+                    json={"language": "en", "tone": "f6-alder-style", "about_you": ""},
+                )
+                assert result.status_code == 200
             image = uploaded(http, paired, "mapa.png", PNG)
             turn = send(ws, "chat.send", text=prompt, attachments=[image["id"]])
             session = until(ws, "chat.session", frames)["session_id"]
@@ -178,6 +185,19 @@ def test_turn_streams_tools_approval_clarification_and_resumes(official, tmp_pat
             http.websocket_connect("wss://localhost/v1/ws", headers=headers) as ws,
         ):
             until(ws, "ready", frames)
+            if vendor == "claude-code":
+                result = http.put(
+                    "/v1/settings/conversation-preferences",
+                    headers=headers,
+                    json={"language": "es", "tone": "f6-birch-style", "about_you": ""},
+                )
+                assert result.status_code == 200
+                result = http.put(
+                    f"/v1/sessions/{session}/instructions",
+                    headers=headers,
+                    json={"text": "f6-birch-directions"},
+                )
+                assert result.status_code == 200
             waiting = send(ws, "chat.send", text="WAIT", session_id=session)
             until(ws, "chat.delta", frames)
             send(ws, "chat.interrupt", session_id=session, turn_id=waiting)
@@ -207,6 +227,15 @@ def test_turn_streams_tools_approval_clarification_and_resumes(official, tmp_pat
             == "allow"
         )
         told = starts[0]["args"][starts[0]["args"].index("--append-system-prompt") + 1]
+        resumed = starts[-1]["args"][starts[-1]["args"].index("--append-system-prompt") + 1]
+        assert "Reply in English" in told and "f6-alder-style" in told
+        assert "f6-birch" not in told
+        assert "Reply in Spanish" in resumed and "f6-alder-style" not in resumed
+        assert "f6-birch-style" in resumed and "f6-birch-directions" in resumed
+        assert "Eres Ares, breve." in resumed and "resumen: Resume una reunión." in resumed
+        assert all(
+            "f6-" not in json.dumps(r["user_message"]) for r in records if "user_message" in r
+        )
         content = next(r["user_message"] for r in records if "user_message" in r)["message"][
             "content"
         ]
@@ -240,6 +269,228 @@ def test_turn_streams_tools_approval_clarification_and_resumes(official, tmp_pat
     assert SECRET not in json.dumps(frames) + caplog.text
     for database in settings.data_dir.glob("hub.sqlite3*"):
         assert SECRET.encode() not in database.read_bytes()
+
+
+@pytest.mark.parametrize("official", ["codex"], indirect=True)
+def test_codex_keeps_the_context_from_when_its_thread_opened(official, tmp_path, caplog):
+    _, _, _, _, headers, client = official
+    caplog.set_level(logging.DEBUG)
+    frames = []
+    path = "/v1/settings/conversation-preferences"
+    with mcp_hub() as url:
+        write_mcp_config(tmp_path, url)
+        with (
+            client() as http,
+            http.websocket_connect("wss://localhost/v1/ws", headers=headers) as ws,
+        ):
+            until(ws, "ready", frames)
+            for suffix, body in (
+                ("personality", {"text": "Alder workshop keeper"}),
+                (
+                    "skills/inventory",
+                    {
+                        "content": "---\nname: inventory\ndescription: Check stock.\n---\nCount each tray.\n"
+                    },
+                ),
+            ):
+                http.put(
+                    f"/v1/agents/helper/{suffix}", headers=headers, json=body
+                ).raise_for_status()
+            first = {"language": "en", "tone": "f6-alder-style", "about_you": "f6-alder-notes"}
+            http.put(path, headers=headers, json=first).raise_for_status()
+            assert http.get("/v1/sessions/new/instructions", headers=headers).json() == {
+                "text": "",
+                "max_bytes": 4096,
+            }
+            original = str(uuid4())
+            draft = f"/v1/sessions/{original}/instructions"
+            initial = {"draft_agent_id": "helper", "text": "f6-alder-directions"}
+            for _ in range(2):
+                saved = http.put(draft, headers=headers, json=initial)
+                assert saved.status_code == 200, saved.text
+            stranger = device(http.app.state.store)
+            other = {"Authorization": "Bearer " + stranger["token"]}
+            assert http.put(draft, headers=other, json=initial).status_code == 404
+            assert check_codex_context(ws, frames, original) == original
+            listing = http.get("/v1/sessions", headers=headers).json()
+            assert [row["id"] for row in listing["sessions"]] == [original]
+            assert listing["total"] == 1
+            second = {"language": "es", "tone": "f6-birch-style", "about_you": "f6-birch-notes"}
+            http.put(path, headers=headers, json=second).raise_for_status()
+            http.put(
+                f"/v1/sessions/{original}/instructions",
+                headers=headers,
+                json={"text": "f6-birch-directions"},
+            ).raise_for_status()
+            assert check_codex_context(ws, frames, original) == original
+            assert check_codex_context(ws, frames) != original
+        with (
+            client() as http,
+            http.websocket_connect("wss://localhost/v1/ws", headers=headers) as ws,
+        ):
+            until(ws, "ready", frames)
+            assert check_codex_context(ws, frames, original) == original
+
+    records = [json.loads(line) for line in (tmp_path / "record.jsonl").read_text().splitlines()]
+    first_thread, continued, second_thread, resumed = (
+        r for r in records if "model_instructions" in r
+    )
+    assert first_thread == continued == resumed
+    assert first_thread["thread"] != second_thread["thread"]
+    opening = first_thread["model_instructions"]
+    assert "Instructions for this conversation:\nf6-alder-directions" in opening
+    assert opening.index(first["about_you"]) < opening.index("Instructions for this conversation:")
+    assert "f6-alder-directions" not in second_thread["model_instructions"]
+    for row, current, previous, language in (
+        (first_thread, first, second, "English"),
+        (second_thread, second, first, "Spanish"),
+    ):
+        prompt = row["model_instructions"]
+        assert "Alder workshop keeper" in prompt and "inventory: Check stock." in prompt
+        heading = "The person's preferences in Orbit:"
+        assert heading in prompt, prompt
+        assert prompt.index("inventory: Check stock.") < prompt.index(heading)
+        assert all(
+            value in prompt
+            for value in (current["tone"], current["about_you"], f"Reply in {language}.")
+        )
+        assert all(
+            value not in prompt
+            for value in (previous["tone"], previous["about_you"], "f6-birch-directions")
+        )
+    (resume,) = (r["params"] for r in records if r.get("method") == "thread/resume")
+    assert resume["threadId"] == first_thread["thread"]
+    assert "f6-" not in json.dumps(resume)
+    assert all(
+        "f6-" not in json.dumps(r["params"]) for r in records if r.get("method") == "turn/start"
+    )
+    assert "f6-" not in json.dumps(frames) + caplog.text
+
+
+def check_codex_context(ws, frames, session=None):
+    send(ws, "chat.send", text="Check the Alder context", session_id=session)
+    opened = until(ws, "chat.session", frames)["session_id"]
+    assert until(ws, "chat.completed", frames)["text"] == "Context checked."
+    return opened
+
+
+def save_codex_draft(http, headers):
+    draft = str(uuid4())
+    response = http.put(
+        f"/v1/sessions/{draft}/instructions",
+        headers=headers,
+        json={"draft_agent_id": "helper", "text": "Use metric units for Alder Workshop."},
+    )
+    assert response.status_code == 200, response.text
+    return draft
+
+
+@pytest.mark.parametrize("official", ["codex"], indirect=True)
+def test_unstarted_codex_draft_is_outside_session_pagination(official):
+    _, _, store, paired, headers, client = official
+    older, newer = (
+        store.chat.create_session(paired["device_id"], "helper", label, label, "epoch", timestamp)
+        for label, timestamp in (("older", 10), ("newer", 20))
+    )
+    with client() as http:
+        draft = save_codex_draft(http, headers)
+        first = http.get("/v1/sessions", headers=headers, params={"limit": 1}).json()
+        assert [row["id"] for row in first["sessions"]] == [newer]
+        assert first["total"] == 2 and first["next"] == newer
+        second = http.get("/v1/sessions", headers=headers, params={"before": newer}).json()
+        assert [row["id"] for row in second["sessions"]] == [older]
+        assert second["total"] == 2 and second["next"] is None
+        assert all(page["sessions"][0]["message_count"] == 0 for page in (first, second))
+        assert (
+            http.get("/v1/sessions", headers=headers, params={"before": draft}).status_code == 404
+        )
+
+
+@pytest.mark.parametrize("official", ["codex"], indirect=True)
+def test_clearing_instructions_discards_the_unstarted_codex_draft(official):
+    _, _, store, paired, headers, client = official
+    started = store.chat.create_session(
+        paired["device_id"], "helper", "live", "stored", "epoch", 10
+    )
+    with client() as http:
+        draft = save_codex_draft(http, headers)
+        with store.transaction() as db:
+            db.execute("INSERT INTO session_handovers VALUES(?,?,?)", (started, draft, "helper"))
+        path = f"/v1/sessions/{draft}/instructions"
+        assert http.put(path, headers=headers, json={"text": ""}).status_code == 200
+        assert http.get(path, headers=headers).status_code == 404
+        assert http.get(f"/v1/sessions/{draft}/messages", headers=headers).status_code == 404
+        history = http.get(f"/v1/sessions/{started}/messages", headers=headers)
+        assert history.status_code == 200 and "handed_over_from" not in history.json()
+    with store.read_snapshot() as db:
+        assert db.execute("SELECT 1 FROM sessions WHERE id=?", (draft,)).fetchone() is None
+        assert (
+            db.execute(
+                "SELECT 1 FROM conversation_instructions WHERE session_id=?", (draft,)
+            ).fetchone()
+            is None
+        )
+
+
+@pytest.mark.parametrize("official", ["codex"], indirect=True)
+@pytest.mark.parametrize(
+    ("session", "text", "message"),
+    [
+        ("not-a-uuid", "Use metres.", "A draft needs a UUIDv4 conversation ID"),
+        (
+            "a507580b-401a-1e3c-bf45-b78f65918a10",
+            "Use metres.",
+            "A draft needs a UUIDv4 conversation ID",
+        ),
+        ("a507580b-401a-4e3c-bf45-b78f65918a10", "  ", "A draft needs non-empty instructions"),
+    ],
+)
+def test_codex_draft_refusal_names_the_invalid_field(official, session, text, message):
+    _, _, _, _, headers, client = official
+    with client() as http:
+        response = http.put(
+            f"/v1/sessions/{session}/instructions",
+            headers=headers,
+            json={"draft_agent_id": "helper", "text": text},
+        )
+    assert response.status_code == 400
+    assert response.json()["code"] == "invalid_conversation_context"
+    assert response.json()["message"] == message
+
+
+@pytest.mark.parametrize("official", ["codex"], indirect=True)
+def test_opening_a_codex_draft_for_display_does_not_start_it_or_allow_handover(official, tmp_path):
+    _, _, _, _, headers, client = official
+    frames = []
+    with mcp_hub() as url:
+        write_mcp_config(tmp_path, url)
+        with (
+            client() as http,
+            http.websocket_connect("wss://localhost/v1/ws", headers=headers) as ws,
+        ):
+            until(ws, "ready", frames)
+            draft = save_codex_draft(http, headers)
+            history = http.get(f"/v1/sessions/{draft}/messages", headers=headers)
+            assert history.status_code == 200 and history.json()["messages"] == []
+            send(ws, "chat.observe", session_id=draft)
+            snapshot = until(ws, "state.snapshot", frames)
+            assert snapshot["sessions"][0]["session_id"] == draft
+            assert not (tmp_path / "record.jsonl").exists()
+            request_id = send(
+                ws,
+                "chat.send",
+                handover_from=draft,
+                agent_id="helper",
+                text="Check the Alder context",
+            )
+            while (frame := ws.receive_json()).get("id") != request_id:
+                pass
+            assert frame["event"] == "error", frame
+            assert frame["data"]["code"] == "conversation_not_started"
+            path = f"/v1/sessions/{draft}/instructions"
+            assert http.put(path, headers=headers, json={"text": ""}).status_code == 200
+            assert http.get(path, headers=headers).status_code == 404
+            assert not (tmp_path / "record.jsonl").exists()
 
 
 def test_plan_limit_preserves_question_and_reports_reset(official, tmp_path, caplog):

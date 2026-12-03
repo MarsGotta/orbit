@@ -46,6 +46,7 @@ from .backend import (
 from .claude_transport import ConfiguredTransport
 from .deletion import command_deletion
 from .official_tools import MAX_AGENT_MESSAGE_BYTES, OPEN_TIMEOUT_SECONDS, VendorProcess
+from .orbit_context import current_orbit_instructions
 from .tool_availability import launch_failure
 
 # Pinned Claude Code 2.1.310 preset: local reads and searches, and the
@@ -145,7 +146,10 @@ class ClaudeProcess(VendorProcess):
             system_prompt={
                 "type": "preset",
                 "preset": "claude_code",
-                "append": instructions_text(self.backend.instructions()) or "",
+                "append": instructions_text(
+                    self.backend.instructions(), orbit_instructions=current_orbit_instructions.get()
+                )
+                or "",
             },
             permission_mode="default",
             can_use_tool=self.can_use_tool,

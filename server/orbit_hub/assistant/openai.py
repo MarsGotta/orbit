@@ -76,6 +76,7 @@ from .backend import (
 from .openai_settings import OpenAIAgentSettings, read_api_key
 from .openai_steps import TurnSteps
 from .openai_tools import OrbitTools, ToolTransportFailed
+from .orbit_context import current_orbit_instructions
 
 if TYPE_CHECKING:
     from ..config import Settings
@@ -440,7 +441,9 @@ class OpenAIConnection:
                 prompt,
                 model=self.backend.model_choice(),
                 message_history=history,
-                instructions=instructions_text(current),
+                instructions=instructions_text(
+                    current, orbit_instructions=current_orbit_instructions.get()
+                ),
                 toolsets=[self._tools],
                 usage_limits=UsageLimits(request_limit=MAX_MODEL_REQUESTS_PER_TURN),
             ) as events:

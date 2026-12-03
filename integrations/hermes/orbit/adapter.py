@@ -226,8 +226,18 @@ class OrbitAdapter(BasePlatformAdapter):
             references = json.dumps(payload["attachments"], ensure_ascii=False)
             text += f"\n\nOrbit attachment IDs are {references}."
         source = self.build_source(chat_id=attempt.chat, user_id=USER_ID, message_id=event_id)
+        context = event.get("orbit_context")
+        system_prompt = None
+        if isinstance(context, dict) and context.get("version") == 1:
+            prompt = context.get("system_prompt")
+            if isinstance(prompt, str):
+                system_prompt = prompt or None
         ingress = MessageEvent(
-            text=text, source=source, message_id=event_id, allow_gateway_control=False
+            text=text,
+            source=source,
+            message_id=event_id,
+            allow_gateway_control=False,
+            channel_prompt=system_prompt,
         )
         self.journal.started(event_id)
         self.attempts[event_id] = attempt

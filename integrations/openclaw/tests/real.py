@@ -6,6 +6,7 @@ import os
 import secrets
 import shutil
 import signal
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -25,6 +26,8 @@ from fixture_http import (
     BIRCH,
     CEDAR,
     CLICKED,
+    CLEARED,
+    CLEARED_REPLY,
     DRAFT,
     FALLBACK,
     FIRST,
@@ -220,7 +223,15 @@ def mac_at(url, paired, window):
         yield mac
 
 
-def exercise(first, other, release_stop):
+FIRST_CONTEXT = "f6-openclaw-alder"
+UPDATED_CONTEXT = "f6-openclaw-birch"
+DIRECTIONS = "f6-openclaw-directions"
+PREFERENCES = "/v1/settings/conversation-preferences"
+
+
+def exercise(first, other, release_stop, client, owner):
+    prefs = {"language": "en", "tone": FIRST_CONTEXT, "about_you": ""}
+    client.put(PREFERENCES, headers=owner, json=prefs).raise_for_status()
     a = first.turn(FIRST)
     b = other.turn(PARALLEL)
     # Both devices have to service the reads while their model turns overlap.
@@ -232,6 +243,11 @@ def exercise(first, other, release_stop):
         assert first.take("chat.completed", a)["text"] == BIRCH + "\n\n" + FALLBACK
         assert parallel.result(timeout=TURN_SECONDS)["text"] == CEDAR
     other_conversation = other.take("chat.session", b)["session_id"]
+    client.put(
+        PREFERENCES, headers=owner, json={**prefs, "tone": UPDATED_CONTEXT}
+    ).raise_for_status()
+    instructions = f"/v1/sessions/{conversation}/instructions"
+    client.put(instructions, headers=owner, json={"text": DIRECTIONS}).raise_for_status()
     click = first.send(
         "chat.ui.action",
         session_id=conversation,
@@ -253,6 +269,14 @@ def exercise(first, other, release_stop):
     assert first.take("interaction.resolved", response)["applied"]
     assert first.take("chat.completed", click)["text"] == CLICKED
     assert (first.reads, other.reads) == (1, 1)
+    client.put(
+        PREFERENCES,
+        headers=owner,
+        json={"language": "auto", "tone": "", "about_you": ""},
+    ).raise_for_status()
+    client.put(instructions, headers=owner, json={"text": ""}).raise_for_status()
+    cleared = first.send("chat.send", text=CLEARED, session_id=conversation)
+    assert first.take("chat.completed", cleared)["text"] == CLEARED_REPLY
     stopped = first.turn(STOP)
     stopped_conversation = first.take("chat.session", stopped)["session_id"]
     try:
@@ -267,6 +291,7 @@ def exercise(first, other, release_stop):
         (other_conversation, b),
         (conversation, click),
         (stopped_conversation, stopped),
+        (conversation, cleared),
     ]
 
 
@@ -276,7 +301,7 @@ def verify(root, calls, requests, turns, histories, token):
         for path, _, result in calls
         if path.endswith("/claim")
     }
-    assert len(claims) == len(turns) == 4
+    assert len(claims) == len(turns) == 5
     tools = [body for path, body, _ in calls if path.endswith("/tools/orbit_windows")]
     assert len(tools) == 2, "A retained callback reached the hub"
     for chat, turn in turns[:2]:
@@ -323,10 +348,49 @@ def verify(root, calls, requests, turns, histories, token):
         for file in files:
             if file.is_file():
                 assert marker.encode() not in file.read_bytes(), str(file.relative_to(root))
-    print("Wire: 4 grants, 4 finishes, 2 authorized reads, 1 native receipt, 0 late writes")
+    print("Wire: 5 grants, 5 finishes, 2 authorized reads, 1 native receipt, 0 late writes")
     print(
-        f"Privacy: 1 credential and 4 grants absent from {len(requests)} model requests, histories and logs"
+        f"Privacy: 1 credential and 5 grants absent from {len(requests)} model requests, histories and logs"
     )
+
+
+def verify_context(root, requests, histories):
+    markers = (FIRST_CONTEXT, UPDATED_CONTEXT, DIRECTIONS)
+    observed = set()
+    for request, _ in requests:
+        messages = request["messages"]
+        user = next(row["content"] for row in reversed(messages) if row["role"] == "user")
+        text = json.dumps(user)
+        if "Orbit interface action:" in text:
+            expected = (UPDATED_CONTEXT, DIRECTIONS)
+        elif FIRST in text or PARALLEL in text:
+            expected = (FIRST_CONTEXT,)
+        else:
+            assert STOP in text or CLEARED in text
+            expected = ()
+        observed.add(expected)
+        for marker in markers:
+            roles = [row["role"] for row in messages if marker in json.dumps(row["content"])]
+            assert roles == (["system"] if marker in expected else []), (
+                marker,
+                roles,
+                expected,
+            )
+    assert observed == {(FIRST_CONTEXT,), (UPDATED_CONTEXT, DIRECTIONS), ()}
+    for path in (root / "gateway.log", root / "openclaw.log", root / "hub/serve.log"):
+        if path.is_file():
+            assert all(marker.encode() not in path.read_bytes() for marker in markers)
+    assert all(marker not in json.dumps(histories) for marker in markers)
+    [database] = (root / "state/agents/main/agent").glob("*.sqlite")
+    with sqlite3.connect(database) as db:
+        user_rows = db.execute(
+            "SELECT event_json FROM transcript_events"
+            " WHERE json_extract(event_json, '$.message.role') = 'user'"
+        ).fetchall()
+    history = json.dumps(user_rows)
+    assert FIRST in history
+    for marker in markers:
+        assert marker not in history
 
 
 def main():
@@ -371,7 +435,8 @@ def main():
                 mac_at(hub, paired[0], "Birch seed tray") as first,
                 mac_at(hub, paired[1], "Cedar seed tray") as other,
             ):
-                turns = exercise(first, other, model.release_stop)
+                owner = {"Authorization": "Bearer " + paired[0]["token"]}
+                turns = exercise(first, other, model.release_stop, client, owner)
             histories = [
                 client.get(
                     f"/v1/sessions/{chat}/messages",
@@ -381,12 +446,15 @@ def main():
                     },
                 ).json()["messages"]
                 for (chat, _), device in zip(
-                    (turns[0], turns[1], turns[3]), (paired[0], paired[1], paired[0]), strict=True
+                    (turns[0], turns[1], turns[3]),
+                    (paired[0], paired[1], paired[0]),
+                    strict=True,
                 )
             ]
         verify(root, proxy.calls, model.requests, turns, histories, token)
+        verify_context(root, model.requests, histories)
         print(
-            f"{version}: simultaneous turns, late callback, Kimen, click, card receipt, authorized tool, progress and Stop passed"
+            f"{version}: simultaneous turns, late callback, Kimen, click, card receipt, authorized tool, progress, Stop and current system context passed"
         )
 
 
