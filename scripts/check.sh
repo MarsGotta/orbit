@@ -283,7 +283,7 @@ run_rust_zone() {
     --report cargo -- cargo test --locked --no-fail-fast "${app[@]}"
   check_run rust-clippy-pruebas "rust · strict clippy of the test bridge" --needs env-rust --cwd "$ROOT" -- \
     cargo clippy -p orbit-desktop --features pruebas --all-targets --locked -- -D warnings
-  check_run rust-test-pruebas "rust · Orbit Pruebas identity and test bridge" --needs env-rust --cwd "$ROOT" \
+  check_run rust-test-pruebas "rust · Orbit Pruebas identity and test bridge" --needs env-rust --needs env-ui --cwd "$ROOT" \
     --report cargo -- cargo test -p orbit-core -p orbit-desktop --features orbit-desktop/pruebas --locked --no-fail-fast
   # The engine built without its control client. Only this package: beside
   # orbit-app-core, whose dev-dependency on the engine asks for its default
@@ -369,12 +369,13 @@ if selected rust hub; then
   check_run daemon "build the daemon (before any test)" --needs env-rust --cwd "$ROOT" -- \
     "${DAEMON_BUILD[@]}"
 fi
+# The Rust test bridge and the hub harness both run Node with the interface's jsdom.
+if selected rust hub ui; then
+  check_run env-ui "environment · interface (node, pnpm)" --cwd "$ROOT" -- check_ui_environment
+fi
 if selected rust; then run_rust_zone; fi
 if selected guards hub; then
   check_run env-hub "environment · hub (server/.venv)" --cwd "$ROOT" -- check_hub_environment
-fi
-if selected hub ui; then
-  check_run env-ui "environment · interface (node, pnpm)" --cwd "$ROOT" -- check_ui_environment
 fi
 if selected guards; then run_guards_zone; fi
 if selected hub; then run_hub_zone; fi
