@@ -1227,7 +1227,10 @@ Written by: `external_agents/mailbox.py`.
 One receipt per output key and turn. The body is JSON with IDs and status
 metadata. The digest is lowercase hex of HMAC-SHA256 with a derived key over
 the compact UTF-8 JSON array `["output", normalized_output_without_grant]`
-with sorted keys. Deleting a closed turn cascades to its receipts.
+with sorted keys. For a tool effect, the key is `tool:<operation_id>`, the
+digest is the operation fingerprint and the body is `{}`. This entry records
+the turn's ownership of the action and commits with the device's operation
+reservation. Deleting a closed turn cascades to its receipts.
 
 | column | type | null | key | default | sealed |
 |---|---|---|---|---|---|
@@ -1241,7 +1244,7 @@ with sorted keys. Deleting a closed turn cascades to its receipts.
 |---|---|---|
 | references | `conversation_id, turn_id` | `external_turns(conversation_id, turn_id)` |
 
-Written by: `external_agents/repository.py`.
+Written by: `external_agents/repository.py` and `external_agents/tool_access.py`.
 
 The external-agent signing key is HMAC-SHA256 of the UTF-8 label
 `orbit.external-agents.v1` under the storage key. Attempt grants and cursors

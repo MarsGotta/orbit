@@ -211,7 +211,7 @@ async def call(hub, arguments, context) -> CallToolResult:
     if "fallback" in arguments and not isinstance(fallback, str):
         return refusal("ui_schema", "Provide a plain-text fallback string or omit it")
     try:
-        scope = turn_scope(context)
+        scope = None if getattr(hub, "local_request", None) is not None else turn_scope(context)
         receipt = await hub.agent_request(
             PATH,
             scope=scope,

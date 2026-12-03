@@ -8,6 +8,7 @@ from time import monotonic
 
 from mcp.types import CallToolResult, ImageContent, TextContent
 
+from orbit_hub.errors import HubError
 from orbit_hub.log import bind_op
 
 from ..config import Config, ConfigError
@@ -56,18 +57,31 @@ class ToolRunner:
 
     async def invoke(self, operation, device=None) -> CallToolResult:
         started = monotonic()
-        bind_op(None)
+        turn_bound = getattr(self.hub_client, "local_request", None) is not None
+        if not turn_bound:
+            bind_op(None)
         selection = None
 
         async def select():
             nonlocal selection
-            selection = await device_selection(self.current_config(), self.hub_client, device)
+            config = self.current_config()
+            name = config.default_device if turn_bound else device
+            selection = await device_selection(config, self.hub_client, name)
             return selection
 
         try:
             result = await operation(select)
         except HubClientError as exc:
             result = error_result(exc, selection)
+            if turn_bound:
+                # The HTTP caller uses the same diagnostic fields as the MCP text renderer.
+                refusal = exc.detail.get("refusal")
+                result.structured_content = {
+                    **(refusal if isinstance(refusal, dict) else {}),
+                    "code": exc.code,
+                }
+        except HubError:
+            raise
         except Exception:  # noqa: BLE001 -- MCP must return every failure as a tool result
             selected = selection.requested_name if selection is not None else device
             result = unexpected_result(selected, started)

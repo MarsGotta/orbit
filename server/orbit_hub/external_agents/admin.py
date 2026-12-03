@@ -13,7 +13,9 @@ def commands(parser):
     )
     add.add_argument("--id", required=True)
     add.add_argument("--name", required=True)
-    add.add_argument("--permission", choices=PERMISSIONS, action="append")
+    from .tool_access import TOOL_PERMISSIONS
+
+    add.add_argument("--permission", choices=(*PERMISSIONS, *TOOL_PERMISSIONS), action="append")
     for action in ("rotate", "revoke"):
         actions.add_parser(action).add_argument("id")
 

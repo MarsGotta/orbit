@@ -125,16 +125,27 @@ class ExternalAgents:
             )
         )
 
+    def assigned_attempt(self, db, digest, conversation, turn, grant, *, receipt_only=False):
+        caller = identity.authenticate(db, digest, EVENTS_READ)
+        row = _assigned(db, caller.agent_id, conversation, turn)
+        self._verify_grant(caller, row, grant)
+        if not receipt_only:
+            _open(row)
+        return caller, row
+
+    def _verify_grant(self, caller, row, grant):
+        if row["claim_generation"] != caller.generation or not hmac.compare_digest(
+            self._grant(caller, row["conversation_id"], row["turn_id"], row["claim_key"]), grant
+        ):
+            raise _substituted(row)
+
     def publish(self, digest, conversation, turn, key, output, now_ms: int) -> Published:
         with self.store.transaction() as db:
             caller = identity.authenticate(db, digest)
             if not isinstance(output, Finished):
                 identity.require(caller.permissions, MESSAGES_WRITE)
             row = _assigned(db, caller.agent_id, conversation, turn)
-            if row["claim_generation"] != caller.generation or not hmac.compare_digest(
-                self._grant(caller, conversation, turn, row["claim_key"]), output.grant
-            ):
-                raise _substituted(row)
+            self._verify_grant(caller, row, output.grant)
             fingerprint = self.mailbox.sign(
                 ["output", output.model_dump(exclude={"grant"}, exclude_unset=True)]
             ).hex()
@@ -175,19 +186,13 @@ class ExternalAgents:
         if isinstance(output, Message):
             if not output.text:
                 raise HubError("message_empty", "A final message must contain text", 422)
-            message_id = self.store.chat.append_message(
-                target[0],
-                "assistant",
-                output.text,
-                now_ms=now_ms,
-                transaction=db,
-            )
+            text, message_id = self._save_answer(db, target[0], output.text, now_ms)
             db.execute(
                 "UPDATE external_turns SET message_id=? WHERE conversation_id=? AND turn_id=?",
                 (message_id, *target),
             )
             receipt["message_id"] = str(message_id)
-            return output.text
+            return text
         if output.seq <= row["progress_seq"]:
             raise HubError(
                 "progress_out_of_order",
@@ -210,6 +215,22 @@ class ExternalAgents:
         receipt["seq"] = output.seq
         return output.text
 
+    def _save_answer(self, db, conversation, text, now_ms):
+        chat = self.store.chat
+        attached = chat.current_surface_answer(db, conversation)
+        if attached is not None:
+            prompt_id, message_id = attached
+            visible = chat.finish_ui_answer(conversation, prompt_id, text, None, transaction=db)
+            return visible, message_id
+        message_id = chat.append_message(
+            conversation,
+            "assistant",
+            text,
+            now_ms=now_ms,
+            transaction=db,
+        )
+        return text, message_id
+
     def _seal_cause(self, row, cause):
         if cause is None:
             return None
@@ -219,9 +240,13 @@ class ExternalAgents:
         )
 
     def _final_text(self, db, row):
-        if row["message_id"] is None:
-            return ""
-        return self.store.chat.answer_text(db, row["conversation_id"], row["message_id"])
+        conversation, message_id = row["conversation_id"], row["message_id"]
+        if message_id is None:
+            attached = self.store.chat.current_surface_answer(db, conversation)
+            if attached is None:
+                return ""
+            _, message_id = attached
+        return self.store.chat.answer_text(db, conversation, message_id)
 
     def cancel(self, device, conversation, turn, now_ms) -> bool:
         """Return whether an executing agent still has to acknowledge Stop."""

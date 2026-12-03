@@ -52,7 +52,13 @@ from .genui import PATH as UI_PATH
 from .genui.route import UI_REQUEST_BYTES, request_failure
 from .genui.route import receive as receive_ui
 from .log import report
-from .private_auth import Authenticator, BridgeConfiguration, PrivateModel, read_key
+from .private_auth import (
+    ACTION_INLINE_WAIT_MS,
+    Authenticator,
+    BridgeConfiguration,
+    PrivateModel,
+    read_key,
+)
 from .private_route import json_response, private_route
 from .protocol import DeviceSummary, emit
 from .turns import TurnState
@@ -216,8 +222,13 @@ class BridgeService:
     def devices(self, headers) -> list[dict]:
         self.check()
         self.devices_auth.admit(headers, b"", int(self.timestamp()), self.monotonic())
+        return self.device_inventory()
+
+    def device_inventory(self, device_id=None) -> list[dict]:
         result = []
         for row in self.store.devices.active():
+            if device_id is not None and row["id"] != device_id:
+                continue
             runtime = self.runtimes.get(row["id"])
             connected = bool(runtime is not None and not runtime.revoked and runtime.listeners)
             summary = DeviceSummary(
@@ -236,9 +247,14 @@ class BridgeService:
     async def ask(self, headers, body) -> BridgeReply:
         self.check()
         identity = self.auth.admit(headers, body, int(self.timestamp()), self.monotonic())
-        request = self._request(body)
+        request = self.parse_request(body)
         if identity is not None:
             request = request.model_copy(update={"agent_id": identity})
+        return await self.dispatch(request)
+
+    async def dispatch(
+        self, request: BridgeRequest, *, operation_id=None, reserve=None
+    ) -> BridgeReply:
         group = CAPABILITY_GROUP.get(request.capability)
         if self.access is not None and group is not None:
             self.access.require(request.agent_id, group)
@@ -248,15 +264,22 @@ class BridgeService:
         if runtime is None or runtime.revoked or not runtime.listeners:
             raise BridgeError(404, "device_unavailable")
         self._require_device_group(request)
-        request_id = str(uuid.uuid4())
+        request_id = operation_id or str(uuid.uuid4())
         waiter: asyncio.Future = asyncio.get_running_loop().create_future()
         try:
             self.bridge.open(request_id, request.device_id, request.capability, self.monotonic())
         except BridgeRefused as refusal:
             raise BridgeError(429, refusal.code, refusal.numbers) from None
-        self.waiters[request_id] = waiter
         if request.capability == "perform_action":
+            try:
+                write = self.store.operations.reserve if reserve is None else reserve
+                write(request.device_id, request_id, request.model_dump(mode="json"))
+            except BaseException:
+                self.bridge.resolve(request_id, request.device_id)
+                raise
+            self.waiters[request_id] = waiter
             return await self._start_action(request, request_id, runtime, waiter)
+        self.waiters[request_id] = waiter
         answer = await self._question(request, request_id, runtime, waiter)
         return self._answered(request, request_id, answer)
 
@@ -269,7 +292,7 @@ class BridgeService:
             numbers |= {"capability": request.capability, "group": group}
             raise BridgeError(403, "device_capability_missing", numbers)
 
-    def _request(self, body) -> BridgeRequest:
+    def parse_request(self, body) -> BridgeRequest:
         """The request's envelope, refused with the field that is wrong."""
         try:
             request = BridgeRequest.model_validate_json(body)
@@ -361,8 +384,6 @@ class BridgeService:
         return BridgeReply(200, {**answered, **version})
 
     async def _start_action(self, request, request_id, runtime, waiter) -> BridgeReply:
-        payload = request.model_dump(mode="json")
-        self.store.operations.reserve(request.device_id, request_id, payload)
         try:
             await runtime.publish(self._device_frame(request, request_id))
         except Exception:  # noqa: BLE001 - persist a fixed outcome, never exception text
@@ -383,7 +404,12 @@ class BridgeService:
             # Wait for the journal writer, not just the reply: both entry points
             # must expose the same durable result. asyncio.wait leaves the task
             # running at timeout or caller cancellation; it never repeats input.
-            await asyncio.wait({task}, timeout=self.configuration.action_inline_wait_seconds)
+            inline_wait = (
+                self.configuration.action_inline_wait_seconds
+                if self.configuration is not None
+                else ACTION_INLINE_WAIT_MS / 1000
+            )
+            await asyncio.wait({task}, timeout=inline_wait)
         operation = self.store.operations.get(request.device_id, request_id)
         if operation is not None and operation["status"] == "completed":
             return BridgeReply(
@@ -438,6 +464,9 @@ class BridgeService:
             raise BridgeError(400, "invalid_request") from None
         if identity is not None:
             request = request.model_copy(update={"agent_id": identity})
+        return self.read_action_result(request)
+
+    def read_action_result(self, request: ActionResultRequest) -> dict:
         if self.access is not None:
             self.access.require(request.agent_id, "control")
         operation = self.store.operations.get(request.device_id, request.operation_id)
@@ -477,9 +506,12 @@ class BridgeService:
             raise BridgeError(400, "invalid_request") from None
         if identity is not None:
             request = request.model_copy(update={"agent_id": identity})
+        return self.describe_access(request.agent_id)
+
+    def describe_access(self, agent_id) -> dict:
         if self.access is None:
             raise BridgeError(503, "unavailable")
-        agent = self.access.agent(request.agent_id)
+        agent = self.access.agent(agent_id)
         _agent_id, groups = self.access.groups(agent.id)
         return {
             "protocol": RESULT_PROTOCOL,
@@ -501,6 +533,9 @@ class BridgeService:
             raise BridgeError(400, "invalid_request") from None
         if identity is not None:
             request = request.model_copy(update={"agent_id": identity})
+        return self.read_skill(request)
+
+    def read_skill(self, request: SkillRequest) -> dict:
         if self.access is None:
             raise BridgeError(503, "unavailable")
         agent_id, skill = self.access.skill(request.agent_id, request.name)
@@ -513,19 +548,22 @@ class BridgeService:
         }
 
 
+def device_response(reply: BridgeReply):
+    payload = reply.payload
+    if payload.get("state") == "answered" and "operation_id" in payload:
+        payload = rendered_action(payload)
+    if reply.status >= 400:
+        payload = render(
+            payload.get("code"),
+            payload.get("notice", "The Mac returned a typed refusal."),
+            payload=payload,
+        )
+    return json_response(payload, reply.status)
+
+
 def mount(app, service, transport_allowed):
     async def request_device(headers, body):
-        reply = await service.ask(headers, body)
-        payload = reply.payload
-        if payload.get("state") == "answered" and "operation_id" in payload:
-            payload = rendered_action(payload)
-        if reply.status >= 400:
-            payload = render(
-                payload.get("code"),
-                payload.get("notice", "The Mac returned a typed refusal."),
-                payload=payload,
-            )
-        return json_response(payload, reply.status)
+        return device_response(await service.ask(headers, body))
 
     def action_result(headers, body):
         return rendered_action(service.action_result(headers, body))

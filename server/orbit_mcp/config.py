@@ -56,7 +56,7 @@ class Credentials:
 @dataclass(frozen=True, repr=False)
 class Config:
     hub_url: str
-    device_bridge: Credentials
+    device_bridge: Credentials | None
     meetings: Credentials | None
     default_device: str
     devices: dict[str, str]

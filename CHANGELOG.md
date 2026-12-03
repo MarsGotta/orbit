@@ -13,6 +13,11 @@ English and Spanish; labels quoted below may use either language.
   agents-v1 API delivers conversation turns and Stop requests and accepts live
   text and durable replies.
 
+- External assistants can discover and call Orbit tools over agents-v1 during
+  a claimed chat turn. The hub owner grants tool groups at registration.
+  Mac actions keep a durable outcome that the assistant can check after a
+  lost response.
+
 ## [0.17.2] - 2026-12-03
 
 ### Added

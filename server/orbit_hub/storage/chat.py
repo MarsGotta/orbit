@@ -200,10 +200,29 @@ class ChatRepository:
         ).fetchone()
         return self._open_text(session_id, row["role"], row["body"])
 
-    def emit_ui(self, session_id: str, user_message_id: int, surface: dict, now_ms: int):
+    def current_prompt(self, db, session_id: str):
+        return db.execute(
+            "SELECT id, created_at_ms FROM messages WHERE session_id=? AND role='user'"
+            " ORDER BY id DESC LIMIT 1",
+            (session_id,),
+        ).fetchone()
+
+    def current_surface_answer(self, db, session_id: str):
+        prompt = self.current_prompt(db, session_id)
+        if prompt is None:
+            return None
+        row = db.execute(
+            "SELECT id FROM messages WHERE session_id=? AND ui_turn=?",
+            (session_id, prompt["id"]),
+        ).fetchone()
+        return (prompt["id"], row["id"]) if row else None
+
+    def emit_ui(
+        self, session_id: str, user_message_id: int, surface: dict, now_ms: int, *, transaction=None
+    ):
         """Keep the surface before publishing. The admitted user row names one answer."""
         fallback = surface["fallback"].encode()
-        with self.store.transaction() as db:
+        with self.store.transaction() if transaction is None else nullcontext(transaction) as db:
             prior = db.execute(
                 "SELECT id, ui FROM messages WHERE session_id=? AND ui_turn=?",
                 (session_id, user_message_id),
@@ -259,9 +278,17 @@ class ChatRepository:
             ).fetchone()
         return None if row is None else {"session_id": session_id, "message_id": str(row["id"])}
 
-    def finish_ui_answer(self, session_id: str, user_message_id: int, text: str, work: dict | None):
+    def finish_ui_answer(
+        self,
+        session_id: str,
+        user_message_id: int,
+        text: str,
+        work: dict | None,
+        *,
+        transaction=None,
+    ):
         """Finish the durable UI message with the text and work of the same turn."""
-        with self.store.transaction() as db:
+        with self.store.transaction() if transaction is None else nullcontext(transaction) as db:
             row = db.execute(
                 "SELECT id, ui FROM messages WHERE session_id=? AND ui_turn=?",
                 (session_id, user_message_id),

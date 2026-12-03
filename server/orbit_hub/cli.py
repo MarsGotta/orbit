@@ -49,8 +49,8 @@ def parser() -> argparse.ArgumentParser:
 
 
 def main() -> None:
-    args = parser().parse_args()
     try:
+        args = parser().parse_args()
         # Imported here: both read the plugin registry, and a manifest the hub
         # does not take is refused below in one line, as any other cause.
         from .config import Settings

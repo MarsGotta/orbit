@@ -154,19 +154,27 @@ async def _emit(service, agent_id, request: Emission):
     _check_live(runtime, session_id, grant)
     if not runtime.store.devices.is_active(runtime.device):
         raise HubError("ui_turn_closed", "The paired device of this turn was revoked")
+    surface = validated_surface(request)
+    message_id, saved, inserted = runtime.store.chat.emit_ui(
+        session_id, grant.user_message_id, surface, round(runtime.now() * 1000)
+    )
+    return await notify_surface(runtime, session_id, turn_id, message_id, saved, inserted)
+
+
+def validated_surface(request: Emission):
     fallback = validate(request.spec, request.fallback)
-    surface = {
+    return {
         "id": str(uuid4()),
         "catalog_version": CATALOG_VERSION,
         "revision": 1,
         "spec": request.spec,
         "fallback": fallback,
     }
-    message_id, saved, inserted = runtime.store.chat.emit_ui(
-        session_id, grant.user_message_id, surface, round(runtime.now() * 1000)
-    )
+
+
+async def notify_surface(runtime, session_id, turn_id, message_id, saved, inserted):
     receipt = {"surface_id": saved["id"], "revision": saved["revision"]}
-    if inserted:
+    if inserted and runtime is not None:
         await runtime.publish(
             emit(
                 "chat.ui",
