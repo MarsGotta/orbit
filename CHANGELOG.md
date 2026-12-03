@@ -7,6 +7,14 @@ English and Spanish; labels quoted below may use either language.
 
 ## [Unreleased]
 
+## [0.17.1] - 2026-12-03
+
+### Fixed
+
+- The first Shift+Tab in a dialog with buttons at its foot, such as «New
+  recording», reaches its last button. Kimen's dialog opened before the foot was
+  shown, so the key was swallowed and the focus stayed on «Close».
+
 ## [0.17.0] - 2026-12-02
 
 ### Added

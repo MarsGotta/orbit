@@ -772,7 +772,7 @@ wheels = [
 
 [[package]]
 name = "orbit-hub"
-version = "0.17.0"
+version = "0.17.1"
 source = { editable = "." }
 dependencies = [
     { name = "claude-agent-sdk" },
