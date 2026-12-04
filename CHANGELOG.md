@@ -14,7 +14,9 @@ English and Spanish; labels quoted below may use either language.
 - Each API assistant can choose its own provider and tools-capable model
   from Orbit's AI catalogue. Claude Code and Codex offer their runtime
   models and a runtime default in the assistant's settings.
-
+- Settings › AI can use a Claude API key to choose an Anthropic model for
+  meeting notes and vault distillation. The hub checks the model catalogue,
+  stores the key encrypted and adapts response schemas for Anthropic.
 - External assistants can claim conversation turns, stream text, save final
   replies and receive Stop requests through [agents-v1](contracts/agents-v1.md).
   The contract kit exercises the API with an [echo agent](integrations/example-agent/echo.py).
@@ -60,9 +62,10 @@ English and Spanish; labels quoted below may use either language.
   the cause and attempt count to the operator, including to Sentry when
   configured, without meeting or provider response text.
 - The Mac real-test harness restores audio output and input with a fallback
-  when the previous device disappears. The test hub sets its default Orbit
-  voice from `ORBIT_TEST_SPEECH_URL`, `ORBIT_TEST_SPEECH_MODEL` and
-  `ORBIT_TEST_SPEECH_VOICE`.
+  when the previous device disappears. The test hub selects its transcription,
+  listening, meeting notes, vault and default Orbit voice models in AI settings
+  from the test server's environment and can register Anthropic for meeting
+  notes and vault distillation through its versioned catalogue.
 
 ### Compatibility
 

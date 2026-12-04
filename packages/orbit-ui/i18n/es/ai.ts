@@ -39,6 +39,7 @@ export const aiCopy = {
   providerName: "Nombre del proveedor",
   baseUrl: "URL base",
   key: "Clave (opcional)",
+  requiredKey: "Clave de API",
   keyHelp:
     "Déjala vacía para conservar la clave guardada en la misma URL. Nunca vuelve desde el hub.",
   add: "Añadir un proveedor",
@@ -58,14 +59,17 @@ const aiRefusals: Record<string, string> = {
   ai_voice_missing: "La voz de Orbit ya no está disponible",
   ai_voice_invalid: "El identificador de la voz no es válido",
   ai_key_invalid: "El proveedor rechazó la clave",
-  ai_key_missing: "Introduce la clave de OpenRouter",
+  ai_key_missing: "Introduce la clave de API del proveedor",
+  ai_anthropic_function_unsupported:
+    "Anthropic está disponible para las notas de reunión y el destilado de la bóveda",
+  ai_anthropic_models_managed: "Los modelos de Anthropic provienen de su catálogo",
   ai_provider_unreachable: "No se pudo conectar con el proveedor; comprueba su URL",
   ai_invalid_catalog: "El proveedor devolvió un catálogo de modelos no válido",
   ai_settings_invalid:
     "Revisa el nombre, la URL, los modelos y la clave del proveedor. La URL requiere HTTPS, salvo en loopback, y no admite credenciales, consulta ni fragmento",
   ai_settings_busy: "Ya hay una comprobación de IA en curso; espera a que termine",
   ai_provider_invalid:
-    "Revisa el identificador del proveedor y su URL; la URL de OpenRouter no se puede cambiar",
+    "Revisa el identificador del proveedor y su URL. OpenRouter y Anthropic usan URL fijas",
   ai_provider_missing: "El proveedor elegido no está configurado",
   ai_capability_missing: "El modelo no tiene la capacidad que necesita esta función",
   ai_function_invalid: "La función de IA no existe",

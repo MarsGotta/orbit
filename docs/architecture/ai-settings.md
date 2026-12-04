@@ -45,6 +45,26 @@ to 2048 models, and probes none: a paid API is never sent test requests. Its
 `models` are the ones the person names with their capabilities, refused with
 `ai_models_missing` when absent or empty (before the catalog is read) and with
 `ai_models_invalid` when one is not in the catalog.
+
+Anthropic has its own fixed destination and requires a Claude API key. The
+hub reads its versioned, paginated model catalogue without a paid test
+completion. Models with `structured_outputs.supported: true` offer text for
+meeting notes and vault distillation. Discovery omits explicitly retired models.
+Anthropic's server-tool metadata does not establish support for Orbit's
+streaming assistant tool calls.
+
+Meeting notes, including their map and reduce calls, and vault distillation
+use Anthropic's OpenAI-compatible `/v1/chat/completions` endpoint with a
+bearer key and strict JSON Schema. The processing client copies the outbound
+schema and moves unsupported numeric, string and array constraints into
+field descriptions when the selected provider kind is `anthropic`. For
+distillation, scalar property values use native JSON types. Arrays and
+objects use JSON text in a closed `{"json": "..."}` wrapper that the
+processing client decodes before vault validation. The hub continues to
+validate the completed note and proposal with its own models.
+Anthropic requests omit reasoning extensions for local templates. The
+privacy line names Anthropic as the destination.
+
 Catalog/probe responses are limited to 2 MiB. The complete stored registry is
 limited to 512 KiB, leaving room for operator descriptions in the Mac's
 existing response envelope, and there are at most 64 configured providers.

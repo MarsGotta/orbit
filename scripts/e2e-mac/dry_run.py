@@ -5,8 +5,8 @@ What is real: the orchestrator (real_test.py), the Mac-side steps and waits
 (mac.py) with their predicates, the reading of the trees and the search for
 what to click (interface.py, ax_tree.py), the checks, the report, the
 reading of the test hub's database (hub_traces.py), and the test hub itself —
-started from this tree on loopback with a synthetic speech catalogue, a
-Whisper and a note model that are never called, and stopped again.
+started from this tree on loopback with synthetic model catalogues and
+stopped again. The replay makes no inference requests.
 
 What is replayed from scripts/e2e-mac/dry-run-examples/<example>/: the Mac's
 system commands, the in-app bridge's semantic trees (screens/), menu reply
@@ -54,20 +54,31 @@ EXAMPLES = Path(__file__).resolve().parent / "dry-run-examples"
 CUA_PID = 4343
 # cua-driver walks at most 2 000 nodes of a window (ax/tree.rs) and then says so.
 MAX_NODES = 2000
+TRANSCRIPTION_MODEL = "fixture-transcriber"
+PROCESSING_MODEL = "fixture-processing"
 SPEECH_MODEL = "fixture-speech"
 SPEECH_VOICE = "fixture-narrator"
 
 
 @contextmanager
-def speech_catalogue():
-    """The hub validates an OpenAI-compatible catalogue. The replay runs no synthesis."""
+def model_catalogues():
+    """OpenAI-compatible catalogues for three independent provider URLs."""
+    models = {
+        "/transcription/v1/models": (TRANSCRIPTION_MODEL, None),
+        "/processing/v1/models": (PROCESSING_MODEL, "Bearer dry-run"),
+        "/speech/v1/models": (SPEECH_MODEL, None),
+    }
 
     class Catalogue(BaseHTTPRequestHandler):
         def do_GET(self):
-            if self.path != "/v1/models":
+            if self.path not in models:
                 self.send_error(404)
                 return
-            body = json.dumps({"data": [{"id": SPEECH_MODEL}]}).encode()
+            model, authorization = models[self.path]
+            if self.headers.get("Authorization") != authorization:
+                self.send_error(401)
+                return
+            body = json.dumps({"data": [{"id": model}]}).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))
@@ -333,13 +344,17 @@ class DryRunOrbit:
         return {**wait, **(changed or {})}
 
     def call(self, body: dict, bound_s: float = 30) -> dict:
-        if body["command"] == "agent":
+        if body == {"command": "agent", "call": {"call": "ai_settings"}}:
             return {
                 "outcome": {
                     "outcome": "ai_settings",
                     "settings": {
                         "functions": [
-                            {"id": "listening", **body["call"]["choice"]},
+                            {
+                                "id": "listening",
+                                "provider_id": "acceptance-transcription",
+                                "model": TRANSCRIPTION_MODEL,
+                            },
                         ]
                     },
                 }
@@ -537,19 +552,20 @@ def run(
     isolated_hub.prepare_secrets(paths)
     key = paths.secrets / "fake-processing.key"
     isolated_hub.write_private(key, b"dry-run")
-    # Nothing listens on port 9 (discard), and «.invalid» never resolves: the
-    # dry run's hub has no recordings, so neither is ever called.
-    providers = {
-        "whisper": "http://127.0.0.1:9",
-        "processing": "https://processing.invalid/v1/chat/completions",
-        "processing_key": str(key),
-        "speech_model": SPEECH_MODEL,
-        "speech_voice": SPEECH_VOICE,
-    }
     run_directory = root / "run"
 
-    with speech_catalogue() as url:
-        providers["speech_url"] = url
+    with model_catalogues() as url:
+        providers = {
+            "ORBIT_TEST_WHISPER_URL": f"{url}/transcription",
+            "ORBIT_TEST_WHISPER_MODEL": TRANSCRIPTION_MODEL,
+            "ORBIT_TEST_PROCESSING_KIND": "api",
+            "ORBIT_TEST_PROCESSING_URL": f"{url}/processing/v1/chat/completions",
+            "ORBIT_TEST_PROCESSING_MODEL": PROCESSING_MODEL,
+            "ORBIT_TEST_PROCESSING_KEY_FILE": str(key),
+            "ORBIT_TEST_SPEECH_URL": f"{url}/speech/v1",
+            "ORBIT_TEST_SPEECH_MODEL": SPEECH_MODEL,
+            "ORBIT_TEST_SPEECH_VOICE": SPEECH_VOICE,
+        }
         test = real_test.RealTest(
             mac,
             paths,

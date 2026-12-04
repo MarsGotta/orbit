@@ -118,8 +118,8 @@ it.each([
     language: "es",
     add: "Añadir un proveedor",
     providerType: "Tipo de proveedor",
-    options: ["IA en local", "OpenRouter", "API compatible con OpenAI"],
-    cloud: "OpenRouter, o cualquier API compatible con OpenAI con su URL y su clave.",
+    options: ["IA en local", "OpenRouter", "API compatible con OpenAI", "Anthropic"],
+    cloud: "OpenRouter, Anthropic, o cualquier API compatible con OpenAI con su URL y su clave.",
     model: "Modelo",
     addModel: "Añadir otro modelo",
     help: "Escribe cada modelo tal como lo lista la API y marca lo que hace. El hub comprueba que está en su catálogo, pero no lo prueba.",
@@ -129,8 +129,8 @@ it.each([
     language: "en",
     add: "Add a provider",
     providerType: "Provider type",
-    options: ["Local AI", "OpenRouter", "OpenAI-compatible API"],
-    cloud: "OpenRouter, or any OpenAI-compatible API with its URL and key.",
+    options: ["Local AI", "OpenRouter", "OpenAI-compatible API", "Anthropic"],
+    cloud: "OpenRouter, Anthropic, or any OpenAI-compatible API with its URL and key.",
     model: "Model",
     addModel: "Add another model",
     help: "Write each model as the API lists it and mark what it does. The hub checks it is in the catalogue but doesn’t try it.",
@@ -370,5 +370,75 @@ it("sends no models for local AI after the person tried the API type first", asy
     name: "Cedro",
     kind: "local",
     base_url: "http://127.0.0.1:8080/v1",
+  });
+});
+
+it("requires a key to add Anthropic and sends the fixed URL", async () => {
+  const agent = port();
+  await openNewProvider(agent);
+  await chooseType("anthropic", "Anthropic");
+  expect(screen.queryByLabelText("Nombre del proveedor")).toBeNull();
+  expect(screen.queryByLabelText("URL base")).toBeNull();
+  expect(screen.queryByLabelText("Modelo")).toBeNull();
+  expect(saveButton().disabled).toBe(true);
+  type("Clave de API", "invented-anthropic-key");
+  fireEvent.click(saveButton());
+  expect(await screen.findByText("Guardado en el hub")).toBeTruthy();
+  const save = lastSave(agent);
+  expect(save?.provider_id).toBe("anthropic");
+  expect(save?.provider).toEqual({
+    name: "Anthropic",
+    kind: "anthropic",
+    base_url: "https://api.anthropic.com/v1",
+    api_key: "invented-anthropic-key",
+  });
+});
+
+it("offers a saved Anthropic model for meeting notes and vault distillation", async () => {
+  const agent = vi.fn<AgentPort>(async (call) => ({
+    call,
+    outcome: {
+      outcome: "ai_settings",
+      settings: {
+        providers: [
+          {
+            id: "anthropic",
+            kind: "anthropic",
+            name: "Anthropic",
+            base_url: "https://api.anthropic.com/v1",
+            key_configured: true,
+            models: [{ id: "claude-fixture-haiku", capabilities: ["text"] }],
+          },
+        ],
+        functions: ["meeting_notes", "vault"].map((id) => ({
+          id,
+          provider_id: "operator",
+          model: "default",
+          capability: "text",
+          privacy: PRIVACY,
+        })),
+      },
+    },
+  }));
+  render(<AISettings agent={agent} />);
+  const label = "Anthropic · claude-fixture-haiku";
+  const notes = await shadowScreen.findByRole<HTMLButtonElement>("combobox", {
+    name: "Resumen y nota de la reunión",
+  });
+  const vault = await shadowScreen.findByRole<HTMLButtonElement>("combobox", {
+    name: "Destilado y revisión de Notas",
+  });
+  expect((await selectOptions(notes)).map((option) => option.textContent)).toContain(label);
+  expect((await selectOptions(vault)).map((option) => option.textContent)).toContain(label);
+  expect(screen.queryByText("Corregir capacidades detectadas")).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "Editar Anthropic" }));
+  expect(saveButton().disabled).toBe(false);
+  fireEvent.click(saveButton());
+  expect(await screen.findByText("Guardado en el hub")).toBeTruthy();
+  expect(lastSave(agent)?.provider).toEqual({
+    name: "Anthropic",
+    kind: "anthropic",
+    base_url: "https://api.anthropic.com/v1",
   });
 });

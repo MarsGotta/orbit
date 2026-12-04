@@ -23,6 +23,7 @@ FUNCTIONS = {
 MAX_LOCAL_MODELS = 32
 MAX_CLOUD_MODELS = 2048
 OPENROUTER_URL = "https://openrouter.ai/api/v1"
+ANTHROPIC_URL = "https://api.anthropic.com/v1"
 MAI = "microsoft/mai-transcribe-2"
 # Settings label, URL and encrypted key allocation. Provider keys are normally
 # under 200 characters; 4096 leaves margin. These do not limit inference.
@@ -44,8 +45,9 @@ class Model(Input):
 class Provider(Input):
     name: str = Field(min_length=1, max_length=MAX_AI_PROVIDER_NAME_CHARS)
     # `local`: a server whose models are probed; `openrouter`: OpenRouter, at
-    # its own URL; `api`: any OpenAI-compatible API, whose models are named.
-    kind: Literal["local", "openrouter", "api"]
+    # its own URL; `api`: any OpenAI-compatible API, whose models are named;
+    # `anthropic`: Anthropic, with its versioned catalogue and fixed URL.
+    kind: Literal["local", "openrouter", "api", "anthropic"]
     base_url: str = Field(min_length=1, max_length=MAX_AI_PROVIDER_URL_CHARS)
     api_key: str | None = Field(
         default=None, min_length=1, max_length=MAX_AI_PROVIDER_KEY_CHARS, repr=False

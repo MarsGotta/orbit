@@ -44,6 +44,10 @@ class FunctionProcessing:
             "endpoint": api_root(selected["base_url"]) + "/chat/completions",
             "model": selected["model"],
         }
+        if selected["kind"] == "anthropic":
+            # Keep the measured Anthropic request shape when an operator's
+            # local model uses chat_template_kwargs to set reasoning.
+            fields["reasoning"] = "provider_default"
         if base is not None:
             return base.model_copy(update=fields)
         return ProcessingConfiguration(
@@ -63,6 +67,7 @@ class FunctionProcessing:
         client = ProcessingClient(
             self.resolve_configuration(selected),
             credential=SecretStr(selected.get("api_key") or ""),
+            provider_kind=selected["kind"],
         )
         try:
             yield client

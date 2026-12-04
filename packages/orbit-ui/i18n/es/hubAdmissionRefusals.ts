@@ -6,9 +6,12 @@ export const hubAdmissionRefusals = {
   agent_name_taken: () => "Ya tienes otro asistente que se llama así",
   agent_protocol: () => "Codex envió un mensaje JSON inválido",
   agent_stopped: () => "Se cerró la conexión mientras arrancaba el agente",
+  ai_anthropic_function_unsupported: () =>
+    "Anthropic está disponible para las notas de reunión y el destilado de la bóveda",
+  ai_anthropic_models_managed: () => "Los modelos de Anthropic provienen de su catálogo",
   ai_capability_missing: () => "El modelo no tiene la capacidad que necesita esta función",
   ai_function_invalid: () => "La función de IA no existe",
-  ai_key_missing: () => "Introduce la clave de OpenRouter",
+  ai_key_missing: () => "Introduce la clave de API del proveedor",
   ai_models_invalid: () => "Corrige sólo los modelos que devolvió el proveedor",
   ai_provider_invalid: () => "Identificador de proveedor no válido",
   ai_provider_missing: () => "El proveedor de esta transcripción ya no existe",

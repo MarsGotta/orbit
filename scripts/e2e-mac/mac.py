@@ -550,27 +550,16 @@ class Mac(DraftsAndPanel, CuaDriver, NativeChecks, RemoteAudio, VaultCalls):
         return {"command": name}
 
     def listening_choice(self) -> dict:
-        """The same public settings order as Settings > AI, on this test hub."""
-        choice = {"provider_id": "hub", "model": "whisper"}
-        reply = self.orbit.call(
-            {
-                "command": "agent",
-                "call": {
-                    "call": "ai_function_save",
-                    "function": "listening",
-                    "choice": choice,
-                },
-            }
-        )
+        """Read the listening choice provisioned by the hub before the Mac paired."""
+        reply = self.orbit.call({"command": "agent", "call": {"call": "ai_settings"}})
         outcome = reply.get("outcome") or {}
         functions = (outcome.get("settings") or {}).get("functions", [])
         selected = next((row for row in functions if row.get("id") == "listening"), {})
-        selected = {key: selected.get(key) for key in choice}
-        if outcome.get("outcome") != "ai_settings" or selected != choice:
+        choice = {key: selected.get(key) for key in ("provider_id", "model")}
+        if outcome.get("outcome") != "ai_settings" or not all(choice.values()):
             raise MacFailure(
-                f"hub listening choice not confirmed: expected {choice}, "
-                f"selected {selected}, outcome {outcome.get('outcome')}, "
-                f"refusal {outcome.get('refusal')}"
+                f"hub listening choice not available: {choice}, "
+                f"outcome {outcome.get('outcome')}, refusal {outcome.get('refusal')}"
             )
         return choice
 
