@@ -190,6 +190,34 @@ async def test_each_refusal_names_its_cause_and_numbers(make, code, details):
     assert caught.value.details == details
 
 
+@pytest.mark.parametrize(
+    "usage", [None, {"completion_tokens": "unreported"}, {"completion_tokens": -1}]
+)
+async def test_truncation_keeps_the_output_ceiling_when_usage_is_unreported(usage):
+    response = completion('{"title"', finish="length")
+    if usage is None:
+        response.pop("usage")
+    else:
+        response["usage"] = usage
+    requests = []
+
+    def handler(request):
+        requests.append(json.loads(request.content)["max_tokens"])
+        return reply(200, json_body=response)
+
+    client = client_for(handler, max_completion_tokens=1024)
+    try:
+        with pytest.raises(ProcessingError) as caught:
+            await ask(client)
+    finally:
+        await client.close()
+    assert caught.value.as_dict() == {
+        "code": "incomplete_completion",
+        "max_completion_tokens": 1024,
+    }
+    assert requests == [1024]
+
+
 async def test_an_endless_answer_is_cut_at_the_response_bound():
     big = b"x" * (MAX_RESPONSE_BYTES + 1)
     with pytest.raises(ProcessingError) as caught:

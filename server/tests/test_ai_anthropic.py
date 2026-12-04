@@ -107,6 +107,8 @@ class Anthropic:
                 {"error": {"type": "invalid_request_error", "message": message}}, 400
             )
         answer = self.answers.get(specification["name"], note_answer())
+        if callable(answer):
+            answer = answer(body)
         if specification["name"] == "orbit_note_part":
             answer = {
                 key: value
@@ -488,3 +490,87 @@ async def test_real_anthropic_wire_schemas_are_accepted(name):
     assert provider.schema_refusals == []
     if name == "orbit_distillation":
         assert completed.content == distillation_answer()
+
+
+@pytest.mark.parametrize(
+    ("check", "field", "before", "after"),
+    [
+        ("new_type", "kickoff", "2026-11-09", "2026-11-02"),
+        ("date", "kickoff", "2026-11-09", "2026-11-02"),
+        ("declared", "phase", "planning", "active"),
+        ("existing", "plan_sender", "Eli Brook", "Nora Vale"),
+    ],
+)
+async def test_anthropic_distillation_explains_frontmatter_patches(
+    environment, tmp_path, monkeypatch, check, field, before, after
+):
+    transcript = TEXT + " The Cedar pilot is now active." if check == "declared" else TEXT
+
+    def answer_to(body):
+        instructions = next(m["content"] for m in body["messages"] if m["role"] == "system")
+        answer = distillation_answer()
+        answer["quotes"][0]["text"] = transcript
+        meeting, project, _person = answer["changes"]
+        # Both omissions fit the strict wire shape. Model the failures seen on the Mac
+        # when the instructions do not explicitly bind a fact to its frontmatter patch.
+        if check == "new_type" and not all(
+            word in instructions for word in ("path is absent", '"key": "type"', "non-empty string")
+        ):
+            meeting["properties"] = [p for p in meeting["properties"] if p["key"] != "type"]
+        if check == "new_type" or all(
+            phrase in instructions
+            for phrase in (
+                "different value",
+                "existing note",
+                "property patch",
+                "declared in SCHEMA.md",
+                "already present",
+                "quote_ids",
+            )
+        ):
+            project["properties"] = [{"key": field, "after": after, "quote_ids": ["q1"]}]
+        else:
+            project["properties"] = []
+            project["lines"][0]["after"] = f"{field}: {after}."
+        return answer
+
+    provider = Anthropic(
+        {None: ([model(MODEL)], MODEL)},
+        message=transcript,
+        answers={"orbit_distillation": answer_to},
+    )
+    async with (
+        vault_workspace(environment, tmp_path, transcript=transcript) as (
+            http,
+            root,
+            meeting,
+            _app,
+            owner,
+        ),
+        tcp_server(provider.app) as url,
+    ):
+        if check == "existing":
+            path = root / "Projects/cedar-pilot.md"
+            path.write_text(
+                path.read_text().replace(
+                    "phase: planning\n", f"phase: planning\n{field}: {before}\n"
+                )
+            )
+        monkeypatch.setattr(routes, "ANTHROPIC_URL", url + "/v1")
+        assert (await save(http, owner, url + "/v1")).status_code == 200
+        assert (await select(http, owner, "vault", "anthropic", MODEL)).status_code == 200
+        proposal = await prepare(http, meeting)
+    assert len(provider.completions) == 1
+    assert proposal["status"] == "proposed", proposal["error"]
+    assert proposal["dropped"] == []
+    created = [c for c in proposal["changes"] if c["kind"] == "create"]
+    assert len(created) == 2
+    assert [next(p["after"] for p in c["properties"] if p["key"] == "type") for c in created] == [
+        "session",
+        "contact",
+    ]
+    assert [
+        (c["current"], c["incoming"], c["quote_ids"], c["choice"])
+        for c in proposal["conflicts"]
+        if ":property:" in c["id"] and c["property"] == field
+    ] == [(before, after, ["q1"], None)], [(c["id"], c["property"]) for c in proposal["conflicts"]]

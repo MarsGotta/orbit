@@ -67,6 +67,9 @@ English and Spanish; labels quoted below may use either language.
   executable name, and fixture input devices when remote playback is unsafe.
   Its voice-note report retains the captured duration and transcript when
   recall fails.
+- Vault distillation asks for an explicit frontmatter type on new notes and
+  a cited property patch when a meeting changes a stored property.
+  Anthropic's response schema also enforces non-empty text where required.
 - macOS packaging requires the pinned pnpm version and reports the cause of
   third-party license listing failures.
 - The hub answers parked external-agent mailbox polls during graceful

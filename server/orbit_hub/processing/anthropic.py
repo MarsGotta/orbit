@@ -58,6 +58,15 @@ def _describe_limits(schema: Any) -> None:
         if keyword not in schema or (keyword == "minItems" and schema[keyword] in (0, 1)):
             continue
         value = schema.pop(keyword)
+        if (
+            keyword == "minLength"
+            and value == 1
+            and schema.get("type") == "string"
+            and "pattern" not in schema
+        ):
+            # An unanchored character class also matches a line break.
+            schema["pattern"] = r"[\s\S]"
+            continue
         if keyword == "uniqueItems" and not value:
             hints.append("Duplicate items are allowed.")
         elif keyword == "contains":

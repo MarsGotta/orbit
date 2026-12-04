@@ -152,6 +152,104 @@ async def test_a_colon_in_a_new_note_name_becomes_a_hyphen(distillation_client):
     assert "[Cedar review](/Meetings/Cedar%20review%2010-30.md)" in (root / "index.md").read_text()
 
 
+async def test_relative_markdown_links_to_known_notes_become_vault_absolute(distillation_client):
+    client, root, meeting, responses, _, _, _ = distillation_client
+    value = answer()
+    value["changes"][0]["lines"][0]["after"] = (
+        "## Summary\n[Nora](../People/nora-vale#Assignments) and [Eli](../People/eli-brook.md).\n"
+        "[Section](#summary) and [Guide](https://example.test/guide).\n"
+    )
+    value["changes"][1]["lines"][0]["after"] = "[Cedar](./cedar-pilot.md) is preparing the plan."
+    responses.append(value)
+    proposal = await prepare(client, meeting)
+    assert proposal["status"] == "proposed", proposal["error"]
+    assert proposal["dropped"] == []
+    text = meeting_text(proposal)
+    assert "[Nora](/People/nora-vale.md#Assignments) and [Eli](/People/eli-brook.md)." in text
+    assert "[Section](#summary) and [Guide](https://example.test/guide)." in text
+    assert proposal["changes"][1]["lines"][0]["after"].startswith(
+        "[Cedar](/Projects/cedar-pilot.md)"
+    )
+    proposal_id = "/v1/vault/distillations/" + proposal["id"]
+    decided = await client.patch(
+        proposal_id,
+        json={
+            "revision": proposal["revision"],
+            "decisions": {c["id"]: "incoming" for c in proposal["conflicts"]},
+        },
+    )
+    assert decided.status_code == 200, decided.text
+    applied = await client.post(proposal_id + "/apply")
+    assert applied.status_code == 200 and applied.json()["status"] == "applied", applied.text
+    assert (
+        "[Nora](/People/nora-vale.md#Assignments)"
+        in (root / "Meetings/cedar-review.md").read_text()
+    )
+
+
+@pytest.mark.parametrize(
+    "target", ["../People/unknown", "../../People/nora-vale.md", "nora-vale.md"]
+)
+async def test_a_relative_link_without_a_vault_target_is_still_refused(distillation_client, target):
+    client, _, meeting, responses, _, _, _ = distillation_client
+    value = answer()
+    value["changes"][0]["lines"][0]["after"] = f"[Nora]({target})"
+    responses.append(value)
+    proposal = await prepare(client, meeting)
+    assert proposal["status"] == "failed"
+    assert proposal["error"] == {"code": "new_links_must_be_vault_absolute"}
+
+
+@pytest.mark.parametrize(
+    ("path", "target", "kind", "code"),
+    [
+        ("/People/eli-brook.md", "/People/eli-brook.md#identity", "contact", "vault_path_refused"),
+        ("Peo:ple/eli-brook.md", "/Peo:ple/eli-brook.md#identity", "contact", "vault_path_refused"),
+        ("People/eli:brook.md", "/People/eli:brook.md", "undeclared", "type_or_role_not_writable"),
+    ],
+)
+async def test_a_link_to_a_dropped_draft_keeps_its_label_and_the_meeting(
+    distillation_client, path, target, kind, code
+):
+    client, _, meeting, responses, _, _, _ = distillation_client
+    value = answer()
+    value["changes"][2]["path"] = path
+    value["changes"][2]["properties"][0]["after"] = kind
+    line = value["changes"][0]["lines"][0]
+    line["after"] = line["after"].replace("/People/eli-brook.md", target)
+    responses.append(value)
+    proposal = await prepare(client, meeting)
+    assert proposal["status"] == "proposed", proposal["error"]
+    assert proposal["dropped"] == [{"path": path, "code": code}]
+    assert "[Nora Vale](/People/nora-vale.md), Eli Brook." in meeting_text(proposal)
+    assert len(proposal["changes"]) == 2
+    assert any(c["property"] == "kickoff" for c in proposal["conflicts"])
+
+
+async def test_a_refused_meeting_path_still_prevents_preparation(distillation_client):
+    client, _, meeting, responses, _, _, _ = distillation_client
+    value = answer()
+    value["changes"][0]["path"] = "/Meetings/cedar-review.md"
+    responses.append(value)
+    proposal = await prepare(client, meeting)
+    assert proposal["status"] == "failed"
+    assert proposal["error"] == {"code": "vault_path_refused"}
+    assert proposal["changes"] == []
+
+
+async def test_a_link_to_an_existing_note_survives_a_refused_draft_at_its_path(distillation_client):
+    client, _, meeting, responses, _, _, _ = distillation_client
+    value = answer()
+    value["changes"][2]["path"] = "/People/nora-vale.md"
+    line = value["changes"][0]["lines"][0]
+    line["after"] = line["after"].replace("[Eli Brook](/People/eli-brook.md)", "Eli Brook")
+    responses.append(value)
+    proposal = await prepare(client, meeting)
+    assert proposal["status"] == "proposed", proposal["error"]
+    assert proposal["dropped"] == [{"path": "/People/nora-vale.md", "code": "vault_path_refused"}]
+    assert "[Nora Vale](/People/nora-vale.md), Eli Brook." in meeting_text(proposal)
+
+
 @pytest.mark.parametrize(
     "path",
     [
