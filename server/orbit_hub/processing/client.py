@@ -178,9 +178,19 @@ class ProcessingClient:
                     raise provider_error(status, raw)
                 content, model, usage = parse_completion(raw, limit)
             except ProcessingError as failure:
+                numbers = {
+                    key: value
+                    for key, value in failure.details.items()
+                    if type(value) in (int, float)
+                }
                 logger.info(
                     "processing_failed",
-                    extra={"event": "processing_failed", "code": failure.code, "field": purpose},
+                    extra={
+                        "event": "processing_failed",
+                        "code": failure.code,
+                        "field": purpose,
+                        "numbers": numbers or None,
+                    },
                 )
                 raise
             elapsed = int((time.monotonic() - started) * 1000)

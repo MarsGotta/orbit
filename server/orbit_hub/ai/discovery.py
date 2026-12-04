@@ -6,6 +6,7 @@ import json
 import httpx
 
 from ..errors import HubError
+from ..log import report
 from ..transcription_preferences import validation_audio
 from .types import MAI, MAX_CLOUD_MODELS, MAX_LOCAL_MODELS
 
@@ -67,20 +68,22 @@ async def discover(provider, key):
             ) as client,
         ):
             return await catalog(client, provider.kind)
+    except HubError as error:
+        failure = error
     except (TimeoutError, httpx.TimeoutException):
-        raise refusal(
+        failure = refusal(
             "ai_provider_timeout",
             f"The provider did not finish verification within {int(PROBE_TIMEOUT_SECONDS * 1000)} ms",
             timeout_ms=int(PROBE_TIMEOUT_SECONDS * 1000),
-        ) from None
+        )
     except httpx.HTTPError:
-        raise refusal(
+        failure = refusal(
             "ai_provider_unreachable", "Could not connect to the provider; check its URL"
-        ) from None
+        )
     except (ValueError, TypeError, KeyError, AttributeError, IndexError):
-        raise refusal(
-            "ai_invalid_catalog", "The provider returned an invalid model catalogue"
-        ) from None
+        failure = refusal("ai_invalid_catalog", "The provider returned an invalid model catalogue")
+    report("ai_discovery_failed", failure.code, numbers=failure.numbers, exc_info=False)
+    raise failure from None
 
 
 async def catalog(client, kind):

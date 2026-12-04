@@ -1,19 +1,24 @@
 """The note of a recording: requested by the Mac, written when the transcript is complete."""
 
 import asyncio
+import json
 from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
 
 import httpx
 import pytest
 from conftest import device
+from pydantic import SecretStr
 from support_grouping import finalize, put
 from support_notes import FakeModel, configuration, note_answer
+from test_error_reports import FakeSentry, LogLines
+from test_meeting_language_and_title import routes_only
 
+from orbit_hub import error_reports
 from orbit_hub.app import create_app
 from orbit_hub.meetings import repository as meetings
 from orbit_hub.notes import NoteRepository, NotesWorker
-from orbit_hub.processing import ProcessingError
+from orbit_hub.processing import ProcessingClient, ProcessingError
 from orbit_hub.protocol import HubError
 
 NOW = 2000.0
@@ -141,6 +146,73 @@ async def test_a_failure_that_needs_a_person_is_reported_once_with_its_numbers(n
         "max_completion_tokens": 8192,
         "attempt": 1,
     }
+
+
+async def test_exhausted_note_retries_keep_http_cause_for_mac_and_operator(environment):
+    settings, store, adapter = environment
+    paired = device(store)
+    material = "Invented meeting transcript about the Northwind orchard"
+    upstream = "Invented private explanation from the provider"
+    identity = recording(store, paired["device_id"], text=material)
+    headers = {"Authorization": "Bearer " + paired["token"]}
+    clock = NOW
+
+    def reject(request):
+        assert material.encode() in request.content
+        return httpx.Response(502, stream=httpx.ByteStream(upstream.encode()))
+
+    provider = ProcessingClient(
+        configuration(),
+        credential=SecretStr("synthetic-note-key"),
+        transport=httpx.MockTransport(reject),
+    )
+    app = create_app(
+        settings,
+        store=store,
+        assistant=adapter,
+        speech=adapter,
+        now=lambda: clock,
+        processing_client=provider,
+    )
+    worker = app.state.notes
+    worker.repository.initialize()
+    error = {"code": "provider_http_error", "status": 502, "attempt": 4}
+
+    with FakeSentry() as sentry, LogLines() as logged:
+        error_reports.start(error_reports.ErrorReportsConfiguration(dsn=sentry.dsn), "fixture")
+        try:
+            async with routes_only(app) as http:
+                path = f"/v1/recordings/{identity}"
+                response = await http.post(path + "/note", json={}, headers=headers)
+                assert response.status_code == 202
+                for delay in (30, 120, 600):
+                    assert await worker.run_once()
+                    assert not logged.with_event("note_generation_failed")
+                    clock += delay
+                assert await worker.run_once()
+                note = await http.get(path + "/note", headers=headers)
+                assert note.status_code == 200 and note.json()["state"] == "failed"
+                assert note.json()["error"] == error
+                meeting = await http.get(path, headers=headers)
+                assert meeting.status_code == 200
+                assert meeting.json()["note"]["error"] == error
+        finally:
+            await worker.close()
+            worker.executor.shutdown()
+            error_reports.stop()
+
+    failures = logged.with_event("note_generation_failed")
+    events = [item for _, item in sentry.items() if item["tags"]["code"] == error["code"]]
+    assert (len(failures), len(events)) == (1, 1)
+    assert failures[0]["code"] == error["code"]
+    assert failures[0]["numbers"] == {"status": 502, "attempt": 4}
+    [event] = events
+    assert event["tags"]["op"] == failures[0]["op"]
+    assert event["extra"] == {"status": 502, "attempt": 4}
+    telemetry = json.dumps(logged.lines) + b"".join(sentry.bodies).decode()
+    assert material not in telemetry
+    assert upstream not in telemetry
+    assert "synthetic-note-key" not in telemetry
 
 
 async def test_an_empty_transcript_is_not_sent_to_the_model(notes):

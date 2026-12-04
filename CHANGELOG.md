@@ -7,6 +7,13 @@ English and Spanish; labels quoted below may use either language.
 
 ## [Unreleased]
 
+### Fixed
+
+- The hub includes the provider HTTP status in processing and AI discovery
+  logs. When processing fails and a note will not be retried, the hub reports
+  the cause and attempt count to the operator, including to Sentry when
+  configured, without meeting or provider response text.
+
 ## [0.18.0] - 2026-12-04
 
 ### Added
