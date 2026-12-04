@@ -61,7 +61,8 @@ English and Spanish; labels quoted below may use either language.
 - The Mac real-test harness restores audio output and input with a fallback
   when the previous device disappears. The test hub selects its transcription,
   listening, meeting notes, vault and default Orbit voice models in AI settings
-  from the test server's environment.
+  from the test server's environment and can register Anthropic for meeting
+  notes and vault distillation through its versioned catalogue.
 
 ### Compatibility
 

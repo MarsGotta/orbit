@@ -23,6 +23,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts" / "e2e-mac"))
@@ -41,6 +43,7 @@ import mac_controls
 import mac_drafts_panel
 import mac_waits
 import meeting_control_checks
+from support_client_e2e import tcp_server
 from support_network_fence import install
 
 FENCE = install()
@@ -215,6 +218,98 @@ def test_dry_hub_selects_models_from_ai_settings(good):
         store.close()
 
 
+@pytest.mark.parametrize("supply_url", [False, True])
+async def test_dry_hub_selects_anthropic_from_the_versioned_catalogue(
+    supply_url, tmp_path, monkeypatch
+):
+    from orbit_hub.ai import discovery
+    from orbit_hub.ai.registry import Registry
+    from orbit_hub.config import Settings
+    from orbit_hub.storage import Store, initialize
+
+    canonical = "https://api.anthropic.com/v1"
+    model, cursor = "claude-fixture-haiku", "claude-fixture-legacy"
+    fake = FastAPI()
+
+    @fake.get("/v1/models")
+    async def models(request: Request):
+        if request.headers.get("anthropic-version") != "2023-06-01":
+            return JSONResponse({"error": {"message": "anthropic-version is required"}}, 400)
+        assert request.headers["authorization"] == "Bearer fixture-claude-key"
+        assert 1 <= int(request.query_params["limit"]) <= 1000
+        after = request.query_params.get("after_id")
+        assert after in (None, cursor)
+        model_id = model if after else cursor
+        return {
+            "data": [
+                {
+                    "id": model_id,
+                    "type": "model",
+                    "display_name": "Fixture Claude",
+                    "capabilities": {"structured_outputs": {"supported": after is not None}},
+                }
+            ],
+            "first_id": model_id,
+            "last_id": model_id,
+            "has_more": after is None,
+        }
+
+    paths = isolated_hub.Paths(tmp_path)
+    key = tmp_path / "claude.key"
+    isolated_hub.write_private(key, b"fixture-claude-key")
+    async with tcp_server(fake) as loopback:
+        # Keep the canonical URL in the registry. Only the HTTP client sees loopback.
+        original_client = discovery.httpx.AsyncClient
+
+        def loopback_client(*, base_url, **options):
+            if base_url == f"{canonical}/":
+                base_url = f"{loopback}/v1/"
+            return original_client(base_url=base_url, **options)
+
+        monkeypatch.setattr(discovery.httpx, "AsyncClient", loopback_client)
+        with dry_run.model_catalogues() as url:
+            environment = {
+                "ORBIT_TEST_WHISPER_URL": f"{url}/transcription",
+                "ORBIT_TEST_WHISPER_MODEL": dry_run.TRANSCRIPTION_MODEL,
+                "ORBIT_TEST_PROCESSING_KIND": "anthropic",
+                "ORBIT_TEST_PROCESSING_MODEL": model,
+                "ORBIT_TEST_PROCESSING_KEY_FILE": str(key),
+                "ORBIT_TEST_SPEECH_URL": f"{url}/speech",
+                "ORBIT_TEST_SPEECH_MODEL": dry_run.SPEECH_MODEL,
+                "ORBIT_TEST_SPEECH_VOICE": dry_run.SPEECH_VOICE,
+            }
+            monkeypatch.delenv("ORBIT_TEST_PROCESSING_URL", raising=False)
+            if supply_url:
+                monkeypatch.setenv("ORBIT_TEST_PROCESSING_URL", canonical)
+            for name, value in environment.items():
+                monkeypatch.setenv(name, value)
+            paths.config.write_text(isolated_hub.config_text(paths, "127.0.0.1", 8653, environment))
+            settings = Settings.load(paths.config)
+            initialize(settings.data_dir, settings.key_file)
+            await isolated_hub.configure_ai(settings)
+
+    store = Store(settings.data_dir, settings.key_file, settings.storage_quota_bytes)
+    try:
+        registry = Registry(store, settings)
+        choice = registry.selected("meeting_notes")
+        assert choice["id"] == choice["kind"] == "anthropic"
+        assert choice["base_url"] == canonical
+        assert choice["model"] == model
+        assert choice["api_key"] == "fixture-claude-key"
+        assert registry.selected("vault") == choice
+        public = registry.public()
+        provider = next(
+            provider for provider in public["providers"] if provider["id"] == "anthropic"
+        )
+        assert provider["models"] == [
+            {"id": cursor, "capabilities": []},
+            {"id": model, "capabilities": ["text"]},
+        ]
+        assert "fixture-claude-key" not in json.dumps(public)
+    finally:
+        store.close()
+
+
 def test_dry_hub_toml_keeps_only_the_required_transcription_defaults(good):
     _, directory = good
     text = (directory.parent / "orbit-pruebas" / "orbit.toml").read_text(encoding="utf-8")
@@ -225,13 +320,26 @@ def test_dry_hub_toml_keeps_only_the_required_transcription_defaults(good):
     assert config["meeting_transcription"]["language"] == "es"
 
 
-@pytest.mark.parametrize("missing", ["ORBIT_TEST_PROCESSING_MODEL", "ORBIT_TEST_WHISPER_MODEL"])
-def test_real_run_refuses_missing_model_before_touching_mac(missing, tmp_path, monkeypatch):
+@pytest.mark.parametrize(
+    ("variable", "value", "kind"),
+    [
+        ("ORBIT_TEST_PROCESSING_MODEL", None, "api"),
+        ("ORBIT_TEST_WHISPER_MODEL", None, "api"),
+        ("ORBIT_TEST_PROCESSING_KIND", None, "api"),
+        ("ORBIT_TEST_PROCESSING_KIND", "local", "api"),
+        ("ORBIT_TEST_PROCESSING_URL", "https://model.example.test/v1", "anthropic"),
+        ("ORBIT_TEST_PROCESSING_URL", "", "anthropic"),
+    ],
+)
+def test_real_run_refuses_invalid_configuration_before_touching_mac(
+    variable, value, kind, tmp_path, monkeypatch
+):
     import real_test
 
     environment = {
         "ORBIT_TEST_WHISPER_URL": "https://transcriber.example.test/v1",
         "ORBIT_TEST_WHISPER_MODEL": "fixture-transcriber",
+        "ORBIT_TEST_PROCESSING_KIND": kind,
         "ORBIT_TEST_PROCESSING_URL": "https://model.example.test/v1",
         "ORBIT_TEST_PROCESSING_MODEL": "fixture-processing",
         "ORBIT_TEST_PROCESSING_KEY_FILE": str(tmp_path / "model.key"),
@@ -244,18 +352,21 @@ def test_real_run_refuses_missing_model_before_touching_mac(missing, tmp_path, m
         "ORBIT_DIARIZATION_BUNDLE": "/fixture/bundle",
         "ORBIT_DIARIZATION_GPU_LOCK": "/fixture/inference.lock",
     }
-    for name, value in environment.items():
-        monkeypatch.setenv(name, value)
-    monkeypatch.delenv(missing)
+    for name, configured in environment.items():
+        monkeypatch.setenv(name, configured)
+    if value is None:
+        monkeypatch.delenv(variable)
+    else:
+        monkeypatch.setenv(variable, value)
     monkeypatch.setattr(real_test, "BASE", tmp_path)
     isolated_hub.prepare_secrets(isolated_hub.Paths(tmp_path))
     isolated_hub.write_private(tmp_path / "model.key", b"invented-acceptance-token")
 
     def unexpected_mac(*args):
-        pytest.fail("a real run tried to construct the Mac before checking its model variables")
+        pytest.fail("a real run tried to construct the Mac before checking its provider variables")
 
     monkeypatch.setattr(real_test, "RemoteMac", unexpected_mac)
-    with pytest.raises((RuntimeError, SystemExit), match=missing):
+    with pytest.raises((RuntimeError, SystemExit), match=variable):
         real_test.run_real()
 
 
