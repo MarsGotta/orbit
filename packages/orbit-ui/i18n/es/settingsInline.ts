@@ -15,6 +15,7 @@ export const settingsInline = {
   diarization: "Separación de voces",
   diarizationHelp: "pyannote en tu hub · No se cambia desde aquí.",
   openRouter: "OpenRouter",
+  anthropic: "Anthropic",
   provider: "Proveedor",
   providerType: "Tipo de proveedor",
   cancel: "Cancelar",
@@ -29,7 +30,7 @@ export const settingsInline = {
   edit: "Editar",
   localHelp:
     "Añade varios endpoints compatibles con OpenAI. Aunque estén en tu red, los datos salen del hub si la URL no es loopback.",
-  cloudHelp: "OpenRouter, o cualquier API compatible con OpenAI con su URL y su clave.",
+  cloudHelp: "OpenRouter, Anthropic, o cualquier API compatible con OpenAI con su URL y su clave.",
   subscriptions: "Suscripciones",
   subscriptionsHelp:
     "Claude y ChatGPT sólo sirven a sus asistentes. Sus cuentas se gestionan en Asistentes.",

@@ -1357,6 +1357,11 @@ and the optional `voices` map and `default_voice_id`. Each voice maps its ID
 to a provider ID, model and provider voice name. Older documents read with
 no saved voices or default. Inserted by position.
 
+An Anthropic provider is stored in the same encrypted provider map with
+`id` and `kind` both set to `anthropic`, its fixed base URL, key and
+discovered models. The existing `meeting_notes` and `vault` choices can
+reference its ID and model. Existing rows need no migration.
+
 | column | type | null | key | default | sealed |
 |---|---|---|---|---|---|
 | `id` | `INTEGER` | yes | 1 |  |  |

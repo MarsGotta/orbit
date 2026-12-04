@@ -15,6 +15,7 @@ import httpx
 from pydantic import SecretStr
 
 from ..log import logger
+from .anthropic import InvalidEncodedJson, anthropic_schema, restore_json_values
 from .config import ProcessingConfiguration
 
 # Bound of one request body. A four-hour transcript is about 120 KB of text and
@@ -141,12 +142,14 @@ class ProcessingClient:
         *,
         credential: SecretStr,
         transport: httpx.AsyncBaseTransport | None = None,
+        provider_kind: str | None = None,
     ):
         secret = credential.get_secret_value()
         if not 0 <= len(secret) <= 8192 or any(ord(c) < 33 or ord(c) > 126 for c in secret):
             raise ValueError("processing credential must be one printable token")
         self.configuration = configuration
         self._credential = credential
+        self._provider_kind = provider_kind
         # One call at a time: the model host may serve other clients too, and
         # a note waiting its turn costs nothing.
         self._slot = asyncio.Semaphore(1)
@@ -169,7 +172,8 @@ class ProcessingClient:
         schema: dict[str, Any],
     ) -> Completion:
         limit = self.configuration.max_completion_tokens
-        body = request_body(self.configuration, messages, schema_name, schema, limit)
+        outgoing = anthropic_schema(schema) if self._provider_kind == "anthropic" else schema
+        body = request_body(self.configuration, messages, schema_name, outgoing, limit)
         async with self._slot:
             started = time.monotonic()
             try:
@@ -177,6 +181,13 @@ class ProcessingClient:
                 if status != 200:
                     raise provider_error(status, raw)
                 content, model, usage = parse_completion(raw, limit)
+                if self._provider_kind == "anthropic":
+                    try:
+                        content = restore_json_values(content, schema)
+                    except InvalidEncodedJson as failure:
+                        raise ProcessingError(
+                            "invalid_model_shape", field=str(failure), rule="json_invalid"
+                        ) from None
             except ProcessingError as failure:
                 numbers = {
                     key: value

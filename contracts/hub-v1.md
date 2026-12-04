@@ -2292,7 +2292,7 @@ Every route below requires a paired, active device. Choices are hub-wide,
 independent by function and override operator defaults without editing TOML.
 
 - `GET /v1/settings/ai` returns `providers` and `functions`. Public providers
-  have `id`, `name`, `kind` (`hub`, `local`, `openrouter`), nullable `base_url`,
+  have `id`, `name`, `kind` (`hub`, `local`, `openrouter`, `api`, `anthropic`), nullable `base_url`,
   `key_configured`, and `models` (`id`, `capabilities`). Capabilities are
   `text`, `tools`, `transcription`, `word_timestamps`, `speech`.
 - `PUT /v1/settings/ai/providers/{id}` accepts `name`, `kind`, `base_url`, an
@@ -2301,6 +2301,16 @@ independent by function and override operator defaults without editing TOML.
   to discovered models and cannot invalidate an existing function choice.
   Omitting the key preserves it only for the same URL. `hub` and `operator`
   are reserved; OpenRouter uses the `openrouter` ID and fixed API URL.
+- Anthropic uses the `anthropic` ID and the fixed base URL
+  `https://api.anthropic.com/v1`. The first save requires an API key. Later
+  saves may keep the stored key. The hub reads the authenticated catalogue
+  with `anthropic-version: 2023-06-01` and follows `last_id` as `after_id`,
+  requesting up to 1000 models per page. The 2048 cloud-model ceiling counts
+  all pages before filtering explicitly retired models. A model advertises
+  `text` when `capabilities.structured_outputs.supported` is true. Anthropic
+  accepts no manual capability overrides (`ai_anthropic_models_managed`)
+  and serves `meeting_notes` and `vault` (`ai_anthropic_function_unsupported`
+  for other function choices). Discovery sends no inference requests.
 - `PUT /v1/settings/ai/functions/{function}` accepts `provider_id` and `model`.
   Function IDs are `meeting_transcription`, `listening`, `speech`,
   `meeting_notes`, `vault`, `assistants`; required capabilities are respectively
@@ -2309,8 +2319,15 @@ independent by function and override operator defaults without editing TOML.
   pyannote and has no selectable function.
 
 Both writes return the public settings document. Public function rows contain
-`id`, `provider_id`, `model`, `capability`, and a Spanish `privacy` line naming
-where audio or text goes. A non-loopback endpoint is off-hub even on the LAN.
+`id`, `provider_id`, `model`, `capability`, a `privacy` fallback line and
+`privacy_copies` naming where audio or text goes. Anthropic notes and vault
+distillation send text to Anthropic over its compatible
+`/v1/chat/completions` endpoint. Unsupported numeric, string and array
+constraints go into field descriptions in the outbound JSON schema. The
+Anthropic wire schema carries array and object property values as JSON
+text in a closed wrapper. The hub decodes them and validates the resulting
+notes and proposals against its existing models. A non-loopback endpoint
+is off-hub even on the LAN.
 No provider key is returned or echoed in an app answer. Subscription accounts
 are read from the existing assistant status and cannot be function providers.
 

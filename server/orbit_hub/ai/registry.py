@@ -117,7 +117,7 @@ class Registry:
         # Never invalidate an in-use selection when correcting capabilities.
         for function, choice in document["functions"].items():
             if function in FUNCTIONS and choice["provider_id"] == provider_id:
-                self.check(FUNCTIONS[function], choice["model"], entry)
+                self.check_function(function, choice["model"], entry)
         for voice in document.get("voices", {}).values():
             if voice["provider_id"] == provider_id:
                 self.check("speech", voice["model"], entry)
@@ -133,6 +133,14 @@ class Registry:
                 "ai_capability_missing", "The model lacks the capability this function needs"
             )
 
+    def check_function(self, function, model, provider):
+        if provider["kind"] == "anthropic" and function not in ("meeting_notes", "vault"):
+            raise HubError(
+                "ai_anthropic_function_unsupported",
+                "Anthropic is available for meeting notes and vault distillation",
+            )
+        self.check(FUNCTIONS[function], model, provider)
+
     def choose(self, function, choice):
         if function not in FUNCTIONS:
             raise HubError("ai_function_invalid", "The AI function does not exist")
@@ -147,7 +155,7 @@ class Registry:
             )
             if provider is None:
                 raise HubError("ai_provider_missing", "The selected provider does not exist")
-            self.check(FUNCTIONS[function], choice.model, provider)
+            self.check_function(function, choice.model, provider)
             document["functions"][function] = choice.model_dump()
         self.write(document)
 

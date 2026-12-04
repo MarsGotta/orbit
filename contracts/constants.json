@@ -2428,6 +2428,25 @@
     "copies": [
       {
         "file": "server/orbit_hub/ai/types.py",
+        "name": "ANTHROPIC_URL",
+        "unit": "url"
+      },
+      {
+        "file": "packages/orbit-ui/shared/ai-settings/AIProviderEditor.tsx",
+        "name": "ANTHROPIC_URL",
+        "unit": "url"
+      }
+    ],
+    "name": "ANTHROPIC_URL",
+    "resource": "fixed destination for Anthropic provider requests",
+    "source": "registry",
+    "unit": "url",
+    "value": "https://api.anthropic.com/v1"
+  },
+  {
+    "copies": [
+      {
+        "file": "server/orbit_hub/ai/types.py",
         "name": "MAX_AI_PROVIDER_NAME_CHARS",
         "unit": "characters"
       },

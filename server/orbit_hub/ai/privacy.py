@@ -30,6 +30,8 @@ def sentence(code, *, material=None, destination=None):
 
 def describe_privacy(function, provider, model):
     material = "audio" if function in ("meeting_transcription", "listening") else "text"
+    if provider["kind"] == "anthropic":
+        return sentence("network", material=material, destination="Anthropic")
     if provider["kind"] == "openrouter":
         destination = "microsoft_openrouter" if model == MAI else "openrouter_provider"
         result = sentence("openrouter", material=material, destination=destination)

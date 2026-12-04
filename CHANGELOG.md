@@ -11,6 +11,9 @@ English and Spanish; labels quoted below may use either language.
 
 ### Added
 
+- Settings › AI can use a Claude API key to choose an Anthropic model for
+  meeting notes and vault distillation. The hub checks the model catalogue,
+  stores the key encrypted and adapts response schemas for Anthropic.
 - External assistants can claim conversation turns, stream text, save final
   replies and receive Stop requests through [agents-v1](contracts/agents-v1.md).
   The contract kit exercises the API with an [echo agent](integrations/example-agent/echo.py).
