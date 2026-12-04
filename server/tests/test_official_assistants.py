@@ -149,7 +149,7 @@ def test_turn_streams_tools_approval_clarification_and_resumes(official, tmp_pat
                 result = http.put(
                     "/v1/settings/conversation-preferences",
                     headers=headers,
-                    json={"language": "en", "tone": "f6-alder-style", "about_you": ""},
+                    json={"language": "en", "tone": "orbitzq-alder-style", "about_you": ""},
                 )
                 assert result.status_code == 200
             image = uploaded(http, paired, "mapa.png", PNG)
@@ -189,13 +189,13 @@ def test_turn_streams_tools_approval_clarification_and_resumes(official, tmp_pat
                 result = http.put(
                     "/v1/settings/conversation-preferences",
                     headers=headers,
-                    json={"language": "es", "tone": "f6-birch-style", "about_you": ""},
+                    json={"language": "es", "tone": "orbitzq-birch-style", "about_you": ""},
                 )
                 assert result.status_code == 200
                 result = http.put(
                     f"/v1/sessions/{session}/instructions",
                     headers=headers,
-                    json={"text": "f6-birch-directions"},
+                    json={"text": "orbitzq-birch-directions"},
                 )
                 assert result.status_code == 200
             waiting = send(ws, "chat.send", text="WAIT", session_id=session)
@@ -228,13 +228,13 @@ def test_turn_streams_tools_approval_clarification_and_resumes(official, tmp_pat
         )
         told = starts[0]["args"][starts[0]["args"].index("--append-system-prompt") + 1]
         resumed = starts[-1]["args"][starts[-1]["args"].index("--append-system-prompt") + 1]
-        assert "Reply in English" in told and "f6-alder-style" in told
-        assert "f6-birch" not in told
-        assert "Reply in Spanish" in resumed and "f6-alder-style" not in resumed
-        assert "f6-birch-style" in resumed and "f6-birch-directions" in resumed
+        assert "Reply in English" in told and "orbitzq-alder-style" in told
+        assert "orbitzq-birch" not in told
+        assert "Reply in Spanish" in resumed and "orbitzq-alder-style" not in resumed
+        assert "orbitzq-birch-style" in resumed and "orbitzq-birch-directions" in resumed
         assert "Eres Ares, breve." in resumed and "resumen: Resume una reunión." in resumed
         assert all(
-            "f6-" not in json.dumps(r["user_message"]) for r in records if "user_message" in r
+            "orbitzq-" not in json.dumps(r["user_message"]) for r in records if "user_message" in r
         )
         content = next(r["user_message"] for r in records if "user_message" in r)["message"][
             "content"
@@ -296,15 +296,20 @@ def test_codex_keeps_the_context_from_when_its_thread_opened(official, tmp_path,
                 http.put(
                     f"/v1/agents/helper/{suffix}", headers=headers, json=body
                 ).raise_for_status()
-            first = {"language": "en", "tone": "f6-alder-style", "about_you": "f6-alder-notes"}
+            first = {
+                "language": "en",
+                "tone": "orbitzq-alder-style",
+                "about_you": "orbitzq-alder-notes",
+            }
             http.put(path, headers=headers, json=first).raise_for_status()
             assert http.get("/v1/sessions/new/instructions", headers=headers).json() == {
                 "text": "",
                 "max_bytes": 4096,
             }
-            original = str(uuid4())
+            # A valid session UUID contains the former privacy marker.
+            original = "000000f6-0000-4000-8000-000000000001"
             draft = f"/v1/sessions/{original}/instructions"
-            initial = {"draft_agent_id": "helper", "text": "f6-alder-directions"}
+            initial = {"draft_agent_id": "helper", "text": "orbitzq-alder-directions"}
             for _ in range(2):
                 saved = http.put(draft, headers=headers, json=initial)
                 assert saved.status_code == 200, saved.text
@@ -315,12 +320,16 @@ def test_codex_keeps_the_context_from_when_its_thread_opened(official, tmp_path,
             listing = http.get("/v1/sessions", headers=headers).json()
             assert [row["id"] for row in listing["sessions"]] == [original]
             assert listing["total"] == 1
-            second = {"language": "es", "tone": "f6-birch-style", "about_you": "f6-birch-notes"}
+            second = {
+                "language": "es",
+                "tone": "orbitzq-birch-style",
+                "about_you": "orbitzq-birch-notes",
+            }
             http.put(path, headers=headers, json=second).raise_for_status()
             http.put(
                 f"/v1/sessions/{original}/instructions",
                 headers=headers,
-                json={"text": "f6-birch-directions"},
+                json={"text": "orbitzq-birch-directions"},
             ).raise_for_status()
             assert check_codex_context(ws, frames, original) == original
             assert check_codex_context(ws, frames) != original
@@ -338,9 +347,9 @@ def test_codex_keeps_the_context_from_when_its_thread_opened(official, tmp_path,
     assert first_thread == continued == resumed
     assert first_thread["thread"] != second_thread["thread"]
     opening = first_thread["model_instructions"]
-    assert "Instructions for this conversation:\nf6-alder-directions" in opening
+    assert "Instructions for this conversation:\norbitzq-alder-directions" in opening
     assert opening.index(first["about_you"]) < opening.index("Instructions for this conversation:")
-    assert "f6-alder-directions" not in second_thread["model_instructions"]
+    assert "orbitzq-alder-directions" not in second_thread["model_instructions"]
     for row, current, previous, language in (
         (first_thread, first, second, "English"),
         (second_thread, second, first, "Spanish"),
@@ -356,15 +365,17 @@ def test_codex_keeps_the_context_from_when_its_thread_opened(official, tmp_path,
         )
         assert all(
             value not in prompt
-            for value in (previous["tone"], previous["about_you"], "f6-birch-directions")
+            for value in (previous["tone"], previous["about_you"], "orbitzq-birch-directions")
         )
     (resume,) = (r["params"] for r in records if r.get("method") == "thread/resume")
     assert resume["threadId"] == first_thread["thread"]
-    assert "f6-" not in json.dumps(resume)
+    assert "orbitzq-" not in json.dumps(resume)
     assert all(
-        "f6-" not in json.dumps(r["params"]) for r in records if r.get("method") == "turn/start"
+        "orbitzq-" not in json.dumps(r["params"])
+        for r in records
+        if r.get("method") == "turn/start"
     )
-    assert "f6-" not in json.dumps(frames) + caplog.text
+    assert "orbitzq-" not in json.dumps(frames) + caplog.text
 
 
 def check_codex_context(ws, frames, session=None):

@@ -99,8 +99,8 @@ def test_external_echo_reaches_the_mac_and_history(external_hub):
     ]
 
 
-def send(mac, method, **params):
-    turn = str(uuid4())
+def send(mac, method, *, frame_id=None, **params):
+    turn = frame_id if frame_id is not None else str(uuid4())
     mac.send(json.dumps({"v": 1, "id": turn, "method": method, "params": params}))
     return turn
 
@@ -463,8 +463,8 @@ def test_external_inputs_keep_the_settings_at_admission(ui_clients):
     route = "/v1/settings/conversation-preferences"
     prefs = {
         "language": "en",
-        "tone": "f6-alder-style",
-        "about_you": "f6-alder-profile",
+        "tone": "orbitzq-alder-style",
+        "about_you": "orbitzq-alder-profile",
     }
     assert http.put(route, json=prefs).status_code == 200
     session, turn, path, grant = start(mac, echo)
@@ -475,17 +475,19 @@ def test_external_inputs_keep_the_settings_at_admission(ui_clients):
     receive(mac, "chat.completed", turn)
 
     instructions = f"/v1/sessions/{session}/instructions"
-    assert http.put(instructions, json={"text": "f6-birch-directions"}).status_code == 200
+    assert http.put(instructions, json={"text": "orbitzq-birch-directions"}).status_code == 200
     next_turn = send(mac, "chat.send", session_id=session, text="Open the workshop.")
     receive(mac, "chat.session", next_turn)
     [queued] = echo.request("/events?wait=0")["events"]
     assert queued["orbit_context"]["version"] == 1
     original = queued["orbit_context"]["system_prompt"]
-    assert "Reply in English" in original and "f6-alder-profile" in original
-    assert "f6-birch-directions" in original
+    assert "Reply in English" in original and "orbitzq-alder-profile" in original
+    assert "orbitzq-birch-directions" in original
 
     assert (
-        http.put(route, json={**prefs, "tone": "f6-cedar-style", "language": "auto"}).status_code
+        http.put(
+            route, json={**prefs, "tone": "orbitzq-cedar-style", "language": "auto"}
+        ).status_code
         == 200
     )
     assert http.put(instructions, json={"text": ""}).status_code == 200
@@ -494,9 +496,11 @@ def test_external_inputs_keep_the_settings_at_admission(ui_clients):
     assert echo.step(wait=0) == 1
     receive(mac, "chat.completed", next_turn)
 
+    # The click UUID is persisted as client_id and contains the former privacy marker.
     click = send(
         mac,
         "chat.ui.action",
+        frame_id="000000f6-0000-4000-8000-000000000002",
         session_id=session,
         message_id=str(notice["message_id"]),
         surface_id=notice["surface_id"],
@@ -509,11 +513,13 @@ def test_external_inputs_keep_the_settings_at_admission(ui_clients):
     [action] = echo.request("/events?wait=0")["events"]
     current = action["orbit_context"]["system_prompt"]
     assert action["type"] == "ui.action" and action["orbit_context"]["version"] == 1
-    assert "f6-cedar-style" in current and "f6-alder-profile" in current
-    assert "f6-alder-style" not in current and "f6-birch-directions" not in current
+    assert "orbitzq-cedar-style" in current and "orbitzq-alder-profile" in current
+    assert "orbitzq-alder-style" not in current and "orbitzq-birch-directions" not in current
     assert "Reply in" not in current
-    assert "f6-" not in json.dumps(action["data"])
+    assert "orbitzq-" not in json.dumps(action["data"])
     assert echo.step(wait=0) == 1
     assert receive(mac, "chat.completed", click)["text"] == "Echo: reserve"
     assert model_inputs == [("Open the workshop.", original), ("reserve", current)]
-    assert "f6-" not in http.get(f"/v1/sessions/{session}/messages").text
+    history = http.get(f"/v1/sessions/{session}/messages").text
+    assert click in history
+    assert "orbitzq-" not in history
