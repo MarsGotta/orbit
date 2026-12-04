@@ -67,7 +67,7 @@ from mac_drafts_panel import RELAUNCH_WATCH_S, DraftsAndPanel
 from mac_engine import CuaDriver
 from mac_native import NativeChecks
 from mac_remote_audio import RemoteAudio
-from mac_system import System
+from mac_system import BLACKHOLE, System
 from mac_vault import VaultCalls
 from mac_waits import WAITS
 from meeting_language import script_path, voice_note_phrase
@@ -79,7 +79,6 @@ BUNDLE_ID = "app.orbit.companion.pruebas"
 # pruebas test the Rust one.
 DATA_DIRECTORY = "com.MarsGotta.OrbitPruebas"
 SCRIPT = Path(__file__).resolve().with_name("meeting-script.txt")
-BLACKHOLE = "BlackHole 2ch"
 # CuaDriver only reads the app's macOS accessibility tree for check 21.
 # No input tool is granted; the in-app bridge owns DOM actions.
 TOOLS = ("get_window_state",)
@@ -105,6 +104,8 @@ class Paths:
         # File name kept from the earlier, Spanish harness: a run of it that
         # died left the input to put back here, and the next run restores it.
         self.previous_input = self.own / "entrada-anterior"
+        # Mac subcommands run in separate processes during the same test.
+        self.say_output = self.own / "say-output-id"
         # WebKit keeps the webview's local storage here, outside the data
         # directory, under the bundle identifier: the unsent drafts, the first
         # run's completion, the theme.
@@ -378,11 +379,11 @@ class Mac(DraftsAndPanel, CuaDriver, NativeChecks, RemoteAudio, VaultCalls):
         # Real run of 2026-10-21: the input saved was a pair of headphones no
         # longer connected; SwitchAudioSource refused it and every later run
         # stopped while preparing. Such an input cannot be put back.
-        inputs = self.system.run_checked("SwitchAudioSource", "-a", "-t", "input").splitlines()
-        if previous not in [i.strip() for i in inputs]:
+        inputs = self.system.audio_devices("input")
+        if previous not in inputs:
             self.paths.previous_input.unlink()
             return f"«{previous}» is no longer connected; the current input stays"
-        self.system.run_checked("SwitchAudioSource", "-t", "input", "-s", previous)
+        self.system.select_audio_device("input", inputs[previous])
         self.paths.previous_input.unlink()
         return previous
 
@@ -407,10 +408,12 @@ class Mac(DraftsAndPanel, CuaDriver, NativeChecks, RemoteAudio, VaultCalls):
         for command in ("SwitchAudioSource", "say", "open"):
             if not self.system.has_command(command):
                 raise MacFailure(f"«{command}» is missing (brew install switchaudio-osx)")
-        inputs = self.system.run_checked("SwitchAudioSource", "-a", "-t", "input").splitlines()
-        if BLACKHOLE not in [i.strip() for i in inputs]:
+        paths.say_output.unlink(missing_ok=True)
+        output_id = self.system.say_output_id(BLACKHOLE)
+        inputs = self.system.audio_devices("input")
+        if BLACKHOLE not in inputs:
             raise MacFailure(
-                f"there is no «{BLACKHOLE}» input (brew install blackhole-2ch): {inputs}"
+                f"there is no «{BLACKHOLE}» input (brew install blackhole-2ch): {list(inputs)}"
             )
         selected = required_voices(self.system.run_checked("say", "-v", "?"))
         script_parts(script_path().read_text(encoding="utf-8"))
@@ -422,7 +425,7 @@ class Mac(DraftsAndPanel, CuaDriver, NativeChecks, RemoteAudio, VaultCalls):
         paths.own.mkdir(mode=0o700, exist_ok=True)
         current = self.system.run_checked("SwitchAudioSource", "-c", "-t", "input").strip()
         paths.previous_input.write_text(current + "\n", encoding="utf-8")
-        self.system.run_checked("SwitchAudioSource", "-t", "input", "-s", BLACKHOLE)
+        self.system.select_audio_device("input", inputs[BLACKHOLE])
         # Its data, and the drafts in its webview's storage, which keeps the
         # first run's completion and the theme besides.
         if paths.data.exists():
@@ -444,6 +447,7 @@ class Mac(DraftsAndPanel, CuaDriver, NativeChecks, RemoteAudio, VaultCalls):
         # The name the microphone's turns must carry, taken where the daemon
         # takes it, never from the hub, which only repeats what the Mac sent.
         code, full, _ = self.system.run("id", "-F")
+        paths.say_output.write_text(output_id + "\n", encoding="utf-8")
         return {
             "voices": selected[:2],
             "language": language(),
@@ -532,9 +536,10 @@ class Mac(DraftsAndPanel, CuaDriver, NativeChecks, RemoteAudio, VaultCalls):
             "A": selected[0],
             "B": selected[1] if len(selected) > 1 else selected[0],
         }
+        output_id = self.system.prepared_say_output_id(self.paths.say_output)
         start = self.system.now()
         for voice, said in lines:
-            self.system.run_checked("say", "-v", assigned[voice], "-a", BLACKHOLE, said)
+            self.system.run_checked("say", "-v", assigned[voice], "-a", output_id, said)
         return {"lines": len(lines), "seconds": round(self.system.now() - start, 3)}
 
     def command(self, name: str) -> dict:
@@ -579,11 +584,12 @@ class Mac(DraftsAndPanel, CuaDriver, NativeChecks, RemoteAudio, VaultCalls):
         """A voice note, as a person records one: start it, say the phrase into
         BlackHole, end it. Ended even when the phrase could not be said."""
         selected = required_voices(self.system.run_checked("say", "-v", "?"))
+        output_id = self.system.prepared_say_output_id(self.paths.say_output)
         self.command("voice_start")
         start = self.system.now()
         try:
             self.system.pause(BEAT_BEFORE_SPEAKING_S)
-            self.system.run_checked("say", "-v", selected[0], "-a", BLACKHOLE, voice_note_phrase())
+            self.system.run_checked("say", "-v", selected[0], "-a", output_id, voice_note_phrase())
             self.system.pause(BEAT_AFTER_SPEAKING_S)
         finally:
             self.command("voice_end")
@@ -605,7 +611,10 @@ class Mac(DraftsAndPanel, CuaDriver, NativeChecks, RemoteAudio, VaultCalls):
                 try:
                     closed = self._close_ours(max_s)
                 finally:
-                    previous = self._restore_input()
+                    try:
+                        previous = self._restore_input()
+                    finally:
+                        self.paths.say_output.unlink(missing_ok=True)
         return {
             "remote_audio": remote,
             "cua_driver": cua,

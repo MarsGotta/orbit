@@ -22,9 +22,9 @@ def switch_input(mac, name=None):
     from mac_controls import MacFailure
 
     current = mac.system.run_checked("SwitchAudioSource", "-c", "-t", "input").strip()
+    inputs = mac.system.audio_devices("input")
     if name is None:
-        inputs = mac.system.run_checked("SwitchAudioSource", "-a", "-t", "input").splitlines()
-        others = [i.strip() for i in inputs if i.strip() and i.strip() != current]
+        others = [device for device in inputs if device != current]
         # The Mac's own microphone first («MacBook Pro Microphone», «Micrófono
         # del MacBook Pro»): another input can be a phone's, which Continuity
         # would wake.
@@ -32,7 +32,9 @@ def switch_input(mac, name=None):
         name = next(iter(own or others), None)
     if not name or name == current:
         raise MacFailure("the route check needs a second input device")
-    mac.system.run_checked("SwitchAudioSource", "-t", "input", "-s", name)
+    if name not in inputs:
+        raise MacFailure(f"missing «{name}» input; listed inputs: {list(inputs)}")
+    mac.system.select_audio_device("input", inputs[name])
     observed = mac.system.run_checked("SwitchAudioSource", "-c", "-t", "input").strip()
     if observed != name:
         raise MacFailure("the default input did not change")

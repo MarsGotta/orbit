@@ -115,6 +115,31 @@ class DryRunSystem(DryNative, mac_side.System):
         """Orbit Pruebas ends, as on the Apple Event «quit»."""
         self.app_open = False
 
+    def switch_audio(self, command):
+        direction = command[command.index("-t") + 1]
+        devices = {
+            "Fixture speakers" if direction == "output" else "Micrófono del MacBook Pro": "79",
+            mac_side.BLACKHOLE: "108",
+            "BlackHole 16ch": "91",
+        }
+        if "-a" in command:
+            if command[-2:] == ("-f", "cli"):
+                return (
+                    0,
+                    "".join(
+                        f"{name},{direction},{device_id},fixture:{device_id},uid\n"
+                        for name, device_id in devices.items()
+                    ),
+                    "",
+                )
+            return 0, "\n".join(devices) + "\n", ""
+        if "-c" in command:
+            return 0, getattr(self, direction) + "\n", ""
+        assert command[-2] == "-i", command
+        name = next(name for name, device_id in devices.items() if device_id == command[-1])
+        setattr(self, direction, name)
+        return 0, "", ""
+
     def run(self, *command: str) -> tuple[int, str, str]:
         self.commands.append(list(command))
         if command[0] == str(self.paths.cua):
@@ -133,21 +158,11 @@ class DryRunSystem(DryNative, mac_side.System):
         if remote is not None:
             return remote
         if command[0] == "SwitchAudioSource":
-            if "-a" in command:
-                return 0, f"Micrófono del MacBook Pro\n{mac_side.BLACKHOLE}\nBlackHole 16ch\n", ""
-            if "-c" in command:
-                return (
-                    0,
-                    (self.output if "output" in command else self.input) + "\n",
-                    "",
-                )
-            if "output" in command:
-                self.output = command[-1]
-            else:
-                self.input = command[-1]
-            return 0, "", ""
+            return self.switch_audio(command)
         if command[:3] == ("say", "-v", "?"):
             return 0, self.example.text("voices.txt"), ""
+        if command == ("say", "-a", "?"):
+            return 0, f"  91 BlackHole 16ch\n 108 {mac_side.BLACKHOLE}\n", ""
         if command[:4] == ("open", "-n", "-g", "-a"):
             return self.cua.start(list(command))
         if command[0] == "open" and "--result" in command:
