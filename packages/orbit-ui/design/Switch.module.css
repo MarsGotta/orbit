@@ -23,9 +23,6 @@
   --ki-switch-border-width: 0;
   --ki-switch-glyph-checked: transparent;
   --ki-switch-glyph-disabled: transparent;
-  --ki-switch-unchecked-rest-track: var(--o-line2);
-  --ki-switch-unchecked-rest-thumb: var(--o-white);
-  --ki-switch-checked-rest-thumb: var(--o-white);
 }
 
 .switch::part(label) {

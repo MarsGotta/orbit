@@ -1,75 +1,142 @@
-/* Temporary bridge until Kimen ships Orbit's theme. Replace these aliases
-   with an import of @kimen/tokens/css/orbit and set data-ki-theme="orbit". */
+/* Orbit's Kimen theme. The core supplies the token graph and preference modes.
+   Orbit's tokens.css supplies the palette and the active color-scheme. */
 @import "@kimen/tokens/css/core";
 @import "@kimen/tokens/css/ki-spinner";
 @import "@kimen/tokens/css/ki-skeleton";
 
-/* Orbit's tokens.css sets color-scheme for the system and fixed themes.
-   The same aliases resolve against either of Orbit's palettes. */
 :root {
-  --ki-surface-base: var(--o-bg);
-  --ki-surface-raised: var(--o-raised);
+  /* Neutral surfaces, including inverted text and transient surfaces. */
   --ki-surface-s0: var(--o-bg);
   --ki-surface-s1: var(--o-side);
   --ki-surface-s2: var(--o-surface);
   --ki-surface-s3: var(--o-raised);
   --ki-surface-s4: var(--o-line);
-  --ki-surface-s5: var(--o-line2);
+  --ki-surface-raised: var(--o-raised);
+  --ki-surface-special-secondary-alpha-base: var(--o-surface);
+  --ki-surface-inverse-white: var(--o-ink);
+  --ki-surface-tooltip-inverse: var(--o-ink);
+  --ki-text-inverse-black: var(--o-bg);
+  --ki-text-tooltip-inverse: var(--o-bg);
   --ki-surface-hover-overlay: var(--o-hover);
+  --ki-surface-hover-overlay-inverse: var(--o-hover);
+  --ki-surface-pressed-overlay-inverse: color-mix(in srgb, var(--o-ink) 9%, transparent);
+  --ki-state-layer-pressed: var(--o-accSoft);
 
+  /* Keep the native neutral hierarchy. Mix tertiary text toward ink for AA
+     even over raised surfaces and status washes. */
   --ki-text-high-em: var(--o-ink);
   --ki-text-med-em: var(--o-ink2);
-  --ki-text-low-em: var(--o-ink3);
-  --ki-text-primary-on-primary: var(--o-white);
-  --ki-text-primary-high-em: var(--o-accText);
-  --ki-surface-primary-high-em: var(--o-acc);
-  --ki-surface-primary-high-em-hover: color-mix(in srgb, var(--o-acc) 90%, var(--o-ink));
-  --ki-surface-primary-med-em: var(--o-acc);
-  --ki-surface-primary-med-em-hover: var(--ki-surface-primary-high-em-hover);
-  --ki-surface-primary-low-em: var(--o-accSoft);
-  --ki-surface-primary-tint: var(--o-accSoft);
-  --ki-surface-tint: var(--o-acc);
+  --ki-text-low-em: color-mix(in srgb, var(--o-ink3) 84%, var(--o-ink));
+  --ki-text-base-em: var(--ki-text-low-em);
+  --ki-surface-disabled-base-em: var(--o-side);
+  --ki-surface-disabled-low-em: var(--o-raised);
+  --ki-surface-disabled-med-em: var(--o-line2);
+  --ki-surface-disabled-high-em: var(--o-ink3);
 
+  /* Decorative dividers stay quiet. A control's boundary and focus ring
+     need visible contrast against the adjacent surface. */
   --ki-outline-base-em: var(--o-line);
+  --ki-outline-low-em: var(--o-line);
+  --ki-outline-med-em: var(--o-line2);
   --ki-outline-strong: var(--o-line2);
-  --ki-outline-control: var(--o-line2);
+  --ki-outline-inverse-black: var(--o-bg);
+  --ki-outline-control: light-dark(#83838d, #74747f);
   --ki-outline-control-hover: var(--o-ink3);
+  --ki-outline-secondary-button-bottom: var(--ki-outline-control);
+  --ki-outline-secondary-button-top: var(--ki-outline-control);
   --ki-focus-ring-color: var(--o-accText);
   --ki-focus-ring-width: var(--o-space-2);
   --ki-focus-ring-offset: var(--o-space-2);
 
-  --ki-text-success-high-em: var(--o-ok);
-  --ki-text-warning-high-em: var(--o-warn);
+  /* Purple accent, selected controls and text on filled actions. */
+  --ki-surface-primary-high-em: var(--o-acc);
+  --ki-surface-primary-med-em: var(--o-acc);
+  --ki-surface-primary-med-em-hover: color-mix(in srgb, var(--o-acc) 90%, var(--o-bg));
+  --ki-surface-primary-low-em: var(--o-accSoft);
+  --ki-surface-primary-tint: var(--o-accSoft);
+  --ki-surface-primary-base-em-alpha: var(--o-accSoft);
+  --ki-text-primary-on-primary: var(--o-white);
+  --ki-text-primary-high-em: var(--o-accText);
+  --ki-text-primary-on-primary-light: var(--o-accText);
+  --ki-outline-primary-high-em: var(--o-accText);
+  --ki-outline-primary-base-em-alpha: var(--o-accSoft);
+
+  /* Status text stays legible when its wash sits on a sidebar or raised panel.
+     Solid action fills are checked against their white labels. */
+  --ki-text-success-high-em: light-dark(#0e7253, var(--o-ok));
+  --ki-text-warning-high-em: light-dark(#895100, var(--o-warn));
   --ki-text-danger-high-em: var(--o-recText);
-  --ki-text-info-high-em: var(--o-info);
+  --ki-text-info-high-em: light-dark(#1b62a3, var(--o-info));
   --ki-surface-success-tint: var(--o-okSoft);
   --ki-surface-warning-tint: var(--o-warnSoft);
   --ki-surface-danger-tint: var(--o-recSoft);
-  --ki-outline-success-high-em: var(--o-ok);
-  --ki-outline-warning-high-em: var(--o-warn);
+  --ki-surface-info-tint: var(--o-c2s);
+  --ki-surface-success-base-em: var(--o-okSoft);
+  --ki-surface-success-base-em-alpha: var(--o-okSoft);
+  --ki-surface-success-low-em: var(--o-okSoft);
+  --ki-surface-success-med-em: var(--ki-surface-success-high-em);
+  --ki-surface-success-high-em: light-dark(#0e7153, #15785c);
+  --ki-surface-danger-base-em: var(--o-recSoft);
+  --ki-surface-danger-base-em-alpha: var(--o-recSoft);
+  --ki-surface-danger-low-em: var(--o-recSoft);
+  --ki-surface-danger-med-em: var(--ki-surface-danger-high-em);
+  --ki-surface-danger-high-em: light-dark(var(--o-rec), #bd3541);
+  --ki-surface-info-high-em: var(--o-info);
+  --ki-text-primary-on-success: var(--o-white);
+  --ki-text-primary-on-danger: var(--o-white);
+  --ki-outline-danger-base-em-alpha: var(--o-recSoft);
   --ki-outline-danger-high-em: var(--o-rec);
-  --ki-outline-info-high-em: var(--o-info);
-  --ki-state-layer-hover: var(--o-hover);
-  --ki-state-layer-focus: var(--o-accSoft);
-  --ki-state-layer-pressed: var(--o-accSoft);
+  --ki-outline-danger-med-em: var(--o-rec);
+  --ki-outline-danger-low-em: var(--o-recSoft);
+  --ki-outline-success-low-em: var(--o-okSoft);
+  --ki-outline-warning-low-em: var(--o-warnSoft);
+  --ki-outline-info-low-em: var(--o-c2s);
 
+  /* The chart's categorical, sequential and diverging palettes use Orbit's
+     data colors. The sequential ramp runs from stronger to softer purple. */
+  --ki-color-chart-1: var(--o-c1);
+  --ki-color-chart-2: var(--o-c2);
+  --ki-color-chart-3: var(--o-c3);
+  --ki-color-chart-4: var(--o-c4);
+  --ki-color-chart-5: var(--o-recText);
+  --ki-color-chart-6: color-mix(in srgb, var(--o-c1), var(--o-recText));
+  --ki-color-chart-7: color-mix(in srgb, var(--o-c3), var(--o-c2));
+  --ki-color-chart-8: color-mix(in srgb, var(--o-c4), var(--o-ink) 45%);
+  --ki-color-chart-div-above: var(--o-c2);
+  --ki-color-chart-div-below: var(--o-recText);
+  --ki-color-chart-div-mid: var(--ki-outline-control);
+  --ki-color-chart-neutral: var(--ki-outline-control);
+  --ki-color-chart-seq-1: color-mix(in srgb, var(--o-c1), var(--o-ink) 65%);
+  --ki-color-chart-seq-2: color-mix(in srgb, var(--o-c1), var(--o-ink) 45%);
+  --ki-color-chart-seq-3: color-mix(in srgb, var(--o-c1), var(--o-ink) 25%);
+  --ki-color-chart-seq-4: var(--o-c1);
+  --ki-color-chart-seq-5: color-mix(in srgb, var(--o-c1), var(--o-bg) 5%);
+  --ki-color-chart-seq-6: color-mix(in srgb, var(--o-c1), var(--o-bg) 10%);
+
+  /* Shared shape and typography. Wrapper-specific sizing stays with the wrapper. */
   --ki-radius-component-xs: var(--o-radius-xs);
   --ki-radius-component-sm: var(--o-radius-sm);
   --ki-radius-component-md: var(--o-radius-md);
   --ki-radius-component-lg: var(--o-radius-lg);
   --ki-radius-component-xl: var(--o-radius-xl);
-  --ki-radius-component-2xl: var(--o-radius-2xl);
   --ki-radius-round: var(--o-radius-pill);
   --ki-spacing-inline: var(--o-space-8);
   --ki-spacing-block: var(--o-space-16);
-  --ki-spacing-compact-inset: var(--o-space-8);
-  --ki-spacing-standard-inset: var(--o-space-16);
-  --ki-typography-family-base: var(--o-font-sans);
   --ki-typography-family-body: var(--o-font-sans);
   --ki-typography-family-display: var(--o-font-sans);
-  --ki-typography-family-heading: var(--o-font-sans);
   --ki-typography-family-mono: var(--o-font-mono);
 
+  /* The off track doubles as the boundary on Orbit's borderless switch.
+     White thumbs stay distinct from both the off and accent tracks.
+     Loading placeholders take their shape and movement from Orbit. */
+  --ki-switch-unchecked-rest-track: var(--ki-outline-control);
+  --ki-switch-unchecked-hover-track: var(--ki-outline-control-hover);
+  --ki-switch-unchecked-rest-thumb: var(--o-white);
+  --ki-switch-unchecked-hover-thumb: var(--o-white);
+  --ki-switch-unchecked-active-thumb: var(--o-white);
+  --ki-switch-checked-rest-thumb: var(--o-white);
+  --ki-switch-checked-hover-thumb: var(--o-white);
+  --ki-switch-checked-active-thumb: var(--o-white);
   --ki-spinner-radius: var(--o-radius-pill);
   --ki-spinner-stroke: var(--o-space-2);
   --ki-spinner-ring-duration: var(--o-dur-spin);
