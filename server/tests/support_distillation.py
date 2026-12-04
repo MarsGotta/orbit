@@ -2,6 +2,7 @@
 
 import copy
 import json
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 import httpx
@@ -57,8 +58,8 @@ def answer():
     return json.loads((Path(__file__).parent / "fixtures/distillation/answer.json").read_text())
 
 
-@pytest.fixture
-async def distillation_client(environment, tmp_path, monkeypatch):
+@asynccontextmanager
+async def vault_workspace(environment, tmp_path):
     settings, store, adapter = environment
     owner = device(store)
     root = tmp_path / "invented-vault"
@@ -129,6 +130,22 @@ async def distillation_client(environment, tmp_path, monkeypatch):
     )
     await worker.close()
     app = create_app(settings, store=store, assistant=adapter, speech=adapter, now=lambda: 2000)
+    try:
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app),
+            base_url="https://localhost",
+            headers={"Authorization": f"Bearer {owner['token']}"},
+        ) as client:
+            assert (
+                await client.put("/v1/vault/config", json={"kind": "folder", "path": str(root)})
+            ).status_code == 200
+            yield client, root, meeting, app, owner
+    finally:
+        app.state.notes.executor.shutdown(wait=True)
+
+
+@pytest.fixture
+async def distillation_client(environment, tmp_path, monkeypatch):
     responses, calls = [answer()], []
 
     async def recorded(client, **kwargs):
@@ -139,15 +156,8 @@ async def distillation_client(environment, tmp_path, monkeypatch):
         return Completion(value, "recorded-vault-model", 100, 50, 1)
 
     monkeypatch.setattr(ProcessingClient, "complete_json", recorded)
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app),
-        base_url="https://localhost",
-        headers={"Authorization": f"Bearer {owner['token']}"},
-    ) as client:
-        assert (
-            await client.put("/v1/vault/config", json={"kind": "folder", "path": str(root)})
-        ).status_code == 200
-        Registry(store).write(
+    async with vault_workspace(environment, tmp_path) as (client, root, meeting, app, owner):
+        Registry(app.state.store).write(
             {
                 "providers": {
                     "fixture": {
@@ -161,7 +171,6 @@ async def distillation_client(environment, tmp_path, monkeypatch):
             }
         )
         yield client, root, meeting, responses, calls, app, owner
-    app.state.notes.executor.shutdown(wait=True)
 
 
 async def prepare(client, meeting):

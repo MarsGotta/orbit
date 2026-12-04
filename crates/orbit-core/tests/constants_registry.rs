@@ -20,6 +20,10 @@ fn registry_matches_rust() {
             entry["value"]
                 .as_str()
                 .is_some_and(|value| !value.is_empty())
+        } else if entry["unit"] == "url" {
+            entry["value"]
+                .as_str()
+                .is_some_and(|value| url::Url::parse(value).is_ok())
         } else if entry["unit"] == "texts" {
             entry["value"].as_array().is_some_and(|texts| {
                 !texts.is_empty()

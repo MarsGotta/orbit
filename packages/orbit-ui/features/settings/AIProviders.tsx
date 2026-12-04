@@ -72,8 +72,7 @@ export function AIProviders({ view, initiallyOpen = false }: AIProvidersProps) {
               <Button disabled={view.busy} onClick={() => setEditing(p)}>
                 {inlineCopy.edit} {p.name}
               </Button>
-              {/* An API's models are named, not detected: its editor changes them. */}
-              {p.kind !== "api" && (
+              {p.kind !== "api" && p.kind !== "anthropic" && (
                 <ModelCorrection key={JSON.stringify(p.models)} provider={p} view={view} />
               )}
             </Row>

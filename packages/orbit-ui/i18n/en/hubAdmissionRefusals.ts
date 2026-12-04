@@ -7,9 +7,12 @@ export const hubAdmissionRefusals: Record<HubAdmissionCode, (n: Numbers) => stri
   agent_name_taken: () => "You already have another assistant with that name",
   agent_protocol: () => "Codex sent an invalid JSON message",
   agent_stopped: () => "The connection closed while the agent was starting",
+  ai_anthropic_function_unsupported: () =>
+    "Anthropic is available for meeting notes and vault distillation",
+  ai_anthropic_models_managed: () => "Anthropic models come from its catalogue",
   ai_capability_missing: () => "The model lacks the capability this function needs",
   ai_function_invalid: () => "The AI function does not exist",
-  ai_key_missing: () => "Enter the OpenRouter key",
+  ai_key_missing: () => "Enter the provider’s API key",
   ai_models_invalid: () => "Correct only the models returned by the provider",
   ai_provider_invalid: () => "Invalid provider identifier",
   ai_provider_missing: () => "The transcription provider no longer exists",

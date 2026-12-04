@@ -19,11 +19,12 @@ import styles from "../SettingsLayout.module.css";
 
 type View = ReturnType<typeof useAISettings>;
 const routerUrl = "https://openrouter.ai/api/v1";
+const ANTHROPIC_URL = "https://api.anthropic.com/v1";
 
 type Props = { view: View; existing?: AiProvider; onClose: () => void };
 
 function newProviderId(kind: string): string {
-  if (kind === "openrouter") return "openrouter";
+  if (kind === "openrouter" || kind === "anthropic") return kind;
   return `${kind === "api" ? "api" : "local"}-${window.crypto.randomUUID()}`;
 }
 
@@ -36,20 +37,28 @@ function useProviderForm({ view, existing, onClose }: Props) {
     existing?.kind === "api" ? existing.models : [{ id: "", capabilities: [] }],
   );
   const endpoint = kind === "local" || kind === "api";
+  const keyRequired = kind === "anthropic" && existing?.key_configured !== true;
   const named = models
     .map((model) => ({ ...model, id: model.id.trim() }))
     .filter((model) => model.id.length > 0);
   const ready =
-    !endpoint ||
-    (name.trim().length > 0 && url.trim().length > 0 && (kind !== "api" || named.length > 0));
+    (!keyRequired || key.trim().length > 0) &&
+    (!endpoint ||
+      (name.trim().length > 0 && url.trim().length > 0 && (kind !== "api" || named.length > 0)));
   const save = async () => {
+    const copy = getCopy().settingsInline;
+    const fixed =
+      kind === "anthropic"
+        ? { name: copy.anthropic, base_url: ANTHROPIC_URL }
+        : kind === "openrouter"
+          ? { name: copy.openRouter, base_url: routerUrl }
+          : { name, base_url: url };
     const ok = await view.call({
       call: "ai_provider_save",
       provider_id: existing?.id ?? newProviderId(kind),
       provider: {
-        name: kind === "openrouter" ? getCopy().settingsInline.openRouter : name,
+        ...fixed,
         kind,
-        base_url: kind === "openrouter" ? routerUrl : url,
         ...(key.length > 0 ? { api_key: key } : {}),
         ...(kind === "api" ? { models: named } : {}),
       },
@@ -69,6 +78,7 @@ function useProviderForm({ view, existing, onClose }: Props) {
     models,
     setModels,
     endpoint,
+    keyRequired,
     ready,
     save,
   };
@@ -117,14 +127,15 @@ export function AIProviderEditor(props: Props) {
             { value: "local", label: copy.local },
             { value: "openrouter", label: inlineCopy.openRouter },
             { value: "api", label: copy.api },
+            { value: "anthropic", label: inlineCopy.anthropic },
           ]}
           value={kind}
         />
         {form.endpoint && <EndpointFields form={form} busy={view.busy} />}
         <Field
           disabled={view.busy}
-          label={copy.key}
-          help={copy.keyHelp}
+          label={form.keyRequired ? copy.requiredKey : copy.key}
+          help={form.keyRequired ? undefined : copy.keyHelp}
           value={key}
           type="password"
           autoComplete="off"

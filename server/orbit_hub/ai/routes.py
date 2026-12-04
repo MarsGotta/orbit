@@ -9,7 +9,7 @@ from pydantic import TypeAdapter, ValidationError
 from ..errors import HubError
 from ..log import in_store
 from .discovery import discover
-from .types import OPENROUTER_URL, Choice, Provider, Voice, VoiceChoice, VoiceId
+from .types import ANTHROPIC_URL, OPENROUTER_URL, Choice, Provider, Voice, VoiceChoice, VoiceId
 
 # 64 provider records bounds the encrypted settings document and settings UI;
 # independent of the per-provider model count and inference concurrency.
@@ -39,6 +39,15 @@ def refuse_provider(provider_id, provider):
         raise HubError("ai_provider_invalid", "OpenRouter uses its own provider registry")
     if provider.kind == "openrouter" and provider.base_url != OPENROUTER_URL:
         raise HubError("ai_provider_invalid", "The OpenRouter URL cannot be changed")
+    if (provider.kind == "anthropic") != (provider_id == "anthropic"):
+        raise HubError("ai_provider_invalid", "Anthropic uses its own provider registry")
+    if provider.kind == "anthropic":
+        if provider.base_url != ANTHROPIC_URL:
+            raise HubError("ai_provider_invalid", "The Anthropic URL cannot be changed")
+        if provider.models is not None:
+            raise HubError(
+                "ai_anthropic_models_managed", "Anthropic models come from its catalogue"
+            )
     if provider.kind == "api" and not provider.models:
         # Refused before the catalogue is read: an API is never probed, so
         # its models are only the ones the person names.
@@ -126,6 +135,8 @@ def mount(app, registry, identity, bounded_body, executor, changed=lambda: None)
             key = provider.api_key or kept
             if provider.kind == "openrouter" and not key:
                 raise HubError("ai_key_missing", "Enter the OpenRouter key")
+            if provider.kind == "anthropic" and not key:
+                raise HubError("ai_key_missing", "Enter the Anthropic key")
             models = saved_models(provider, await discover(provider, key))
             active(device)
             await in_store(executor, registry.save_provider, provider_id, provider, models, key)
