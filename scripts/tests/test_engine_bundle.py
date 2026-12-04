@@ -33,6 +33,7 @@ class EngineBundleTests(unittest.TestCase):
                     "scripts/macos/copy-localizations.sh",
                     "scripts/release/lib.sh",
                     "Cargo.toml",
+                    "apps/desktop/package.json",
                     "crates/orbit-control/src/cua.rs",
                     "native/macos/Info.plist",
                     "native/macos/Resources/en.lproj/InfoPlist.strings",
@@ -214,7 +215,7 @@ with open(path, "wb") as target: plistlib.dump(info, target)
                     ],
                 )
                 self.assertIn(
-                    "pnpm --dir apps/desktop licenses list --prod --json",
+                    "pnpm licenses list --prod --json",
                     calls.read_text().splitlines(),
                 )
                 self.assertIn(str(engine / "Contents/MacOS/cua-driver"), checked)

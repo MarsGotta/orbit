@@ -9,6 +9,9 @@ crate of the app, each with an invented licence in a directory of the test.
 import json
 from pathlib import Path
 
+DESKTOP_MANIFEST = Path(__file__).resolve().parents[2] / "apps/desktop/package.json"
+PNPM_VERSION = json.loads(DESKTOP_MANIFEST.read_text())["packageManager"].removeprefix("pnpm@")
+
 
 def listings(root: Path) -> tuple[Path, Path]:
     """Writes both listings under `root` and returns their paths."""
@@ -77,7 +80,10 @@ def listings(root: Path) -> tuple[Path, Path]:
 def answering(tool: str, pnpm: Path, cargo: Path) -> str:
     """Shell lines that make a double of `tool` print its listing when asked."""
     if tool == "pnpm":
-        return f'case "$*" in *"licenses list"*) cat "{pnpm}";; esac\n'
+        return (
+            f'case "$1" in --version) echo "{PNPM_VERSION}";; '
+            f'licenses) cat "{pnpm}";; esac\n'
+        )
     if tool == "cargo":
         return f'case "$1" in metadata) cat "{cargo}";; esac\n'
     raise ValueError(tool)
