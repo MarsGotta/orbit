@@ -2,8 +2,8 @@
 
 The dry run walks the orchestrator of scripts/e2e-mac and its checks
 against the example states in scripts/e2e-mac/dry-run-examples/, with the real
-test hub started on loopback (fake Whisper and note model that are never
-called, no Hermes) and the Mac and its interface replaced by replays. It
+test hub started on loopback (synthetic provider catalogues, no Hermes) and
+the Mac and its interface replaced by replays. It
 proves the logic of the checks and that each one can fail: every check fails
 against one example spoiled on purpose and passes against the good one, including
 the menu bar through the in-app test bridge. It is not
@@ -18,6 +18,7 @@ not import it.
 import json
 import sqlite3
 import sys
+import tomllib
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -34,6 +35,7 @@ import dry_run
 import first_run
 import harness_copy
 import interface
+import isolated_hub
 import mac as mac_side
 import mac_controls
 import mac_drafts_panel
@@ -174,6 +176,87 @@ def test_dry_hub_starts_with_an_effective_orbit_voice(good):
     assert voices[0]["agent_id"] == "default"
     assert voices[0]["voice_id"], voices[0]
     assert voices[0]["voice"] == "fixture-narrator"
+
+
+def test_dry_hub_selects_models_from_ai_settings(good):
+    from orbit_hub.ai.registry import Registry
+    from orbit_hub.config import Settings
+    from orbit_hub.storage import Store
+
+    _, directory = good
+    settings = Settings.load(directory.parent / "orbit-pruebas" / "orbit.toml")
+    store = Store(settings.data_dir, settings.key_file, settings.storage_quota_bytes)
+    try:
+        registry = Registry(store, settings)
+        choices = {
+            name: registry.selected(name)
+            for name in ("meeting_transcription", "listening", "meeting_notes", "vault")
+        }
+        assert all(choices.values()), choices
+        for choice in choices.values():
+            assert choice["kind"] == "api"
+            assert choice["base_url"].startswith("http://127.0.0.1:")
+        catalogue = settings.meeting_transcription.endpoint.removesuffix("/transcription")
+        assert choices["meeting_transcription"]["id"] == "acceptance-transcription"
+        assert choices["meeting_transcription"]["base_url"] == f"{catalogue}/transcription/v1"
+        assert choices["meeting_transcription"]["model"] == "fixture-transcriber"
+        assert choices["listening"] == choices["meeting_transcription"]
+        assert choices["meeting_notes"]["id"] == "acceptance-processing"
+        assert choices["meeting_notes"]["base_url"] == f"{catalogue}/processing/v1"
+        assert choices["meeting_notes"]["model"] == "fixture-processing"
+        assert choices["vault"] == choices["meeting_notes"]
+        assert choices["meeting_notes"]["api_key"] == "dry-run"
+        assert "dry-run" not in json.dumps(registry.public())
+        voice = registry.voice("default", "Fixture assistant")
+        assert voice["provider_id"] == "acceptance-speech"
+        assert voice["model"] == "fixture-speech"
+        assert voice["base_url"] == f"{catalogue}/speech/v1"
+    finally:
+        store.close()
+
+
+def test_dry_hub_toml_keeps_only_the_required_transcription_defaults(good):
+    _, directory = good
+    text = (directory.parent / "orbit-pruebas" / "orbit.toml").read_text(encoding="utf-8")
+    config = tomllib.loads(text)
+    assert "processing" not in config
+    assert "fake-processing.key" not in text
+    assert config["meeting_transcription"]["model"] == "fixture-transcriber"
+    assert config["meeting_transcription"]["language"] == "es"
+
+
+@pytest.mark.parametrize("missing", ["ORBIT_TEST_PROCESSING_MODEL", "ORBIT_TEST_WHISPER_MODEL"])
+def test_real_run_refuses_missing_model_before_touching_mac(missing, tmp_path, monkeypatch):
+    import real_test
+
+    environment = {
+        "ORBIT_TEST_WHISPER_URL": "https://transcriber.example.test/v1",
+        "ORBIT_TEST_WHISPER_MODEL": "fixture-transcriber",
+        "ORBIT_TEST_PROCESSING_URL": "https://model.example.test/v1",
+        "ORBIT_TEST_PROCESSING_MODEL": "fixture-processing",
+        "ORBIT_TEST_PROCESSING_KEY_FILE": str(tmp_path / "model.key"),
+        "ORBIT_TEST_SPEECH_URL": "https://speech.example.test/v1",
+        "ORBIT_TEST_SPEECH_MODEL": "fixture-speech",
+        "ORBIT_TEST_SPEECH_VOICE": "fixture-narrator",
+        "ORBIT_TEST_HERMES_PROFILE": "fixture-assistant",
+        "ORBIT_TEST_HERMES_TOKEN_ENV": "FIXTURE_ASSISTANT_TOKEN",
+        "ORBIT_DIARIZATION_PYTHON": "/fixture/python",
+        "ORBIT_DIARIZATION_BUNDLE": "/fixture/bundle",
+        "ORBIT_DIARIZATION_GPU_LOCK": "/fixture/inference.lock",
+    }
+    for name, value in environment.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.delenv(missing)
+    monkeypatch.setattr(real_test, "BASE", tmp_path)
+    isolated_hub.prepare_secrets(isolated_hub.Paths(tmp_path))
+    isolated_hub.write_private(tmp_path / "model.key", b"invented-acceptance-token")
+
+    def unexpected_mac(*args):
+        pytest.fail("a real run tried to construct the Mac before checking its model variables")
+
+    monkeypatch.setattr(real_test, "RemoteMac", unexpected_mac)
+    with pytest.raises((RuntimeError, SystemExit), match=missing):
+        real_test.run_real()
 
 
 @pytest.mark.parametrize("number", ALL)
@@ -1607,9 +1690,9 @@ def test_no_voice_question_has_a_short_opening_bound():
     assert budgets["question-open"][0] < budgets["listening"][0]
 
 
-def test_english_selects_hub_listening_through_the_settings_command(tmp_path):
+def test_english_reads_the_configured_listening_choice_without_overwriting_it(tmp_path):
     from orbit_hub.ai.registry import Registry
-    from orbit_hub.ai.types import Choice
+    from orbit_hub.ai.types import Choice, Provider
     from orbit_hub.config import Settings
     from orbit_hub.storage import Store, initialize
 
@@ -1630,25 +1713,25 @@ def test_english_selects_hub_listening_through_the_settings_command(tmp_path):
         },
     )
     registry = Registry(store, settings)
+    choice = {"provider_id": "fixture-listening", "model": "fixture-transcriber"}
+    provider = Provider(name="Fixture listening", kind="api", base_url="http://127.0.0.1:9")
 
     class Ipc:
         def call(self, body, bound_s=30):
-            assert body == {
-                "command": "agent",
-                "call": {
-                    "call": "ai_function_save",
-                    "function": "listening",
-                    "choice": {"provider_id": "hub", "model": "whisper"},
-                },
-            }
-            registry.choose("listening", Choice.model_validate(body["call"]["choice"]))
-            # The real write route returns the public settings, not Done.
+            assert body == {"command": "agent", "call": {"call": "ai_settings"}}
             return {"outcome": {"outcome": "ai_settings", "settings": registry.public()}}
 
     try:
+        registry.save_provider(
+            choice["provider_id"],
+            provider,
+            [{"id": choice["model"], "capabilities": ["transcription"]}],
+            None,
+        )
+        registry.choose("listening", Choice.model_validate(choice))
         mac = mac_side.Mac(mac_side.Paths(tmp_path), orbit=Ipc())
         with harness_copy.language_scope("en"):
-            assert mac.listening_choice() == {"provider_id": "hub", "model": "whisper"}
+            assert mac.listening_choice() == choice
     finally:
         store.close()
 

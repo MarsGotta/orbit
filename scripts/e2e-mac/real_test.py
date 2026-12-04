@@ -481,7 +481,7 @@ class RealTest:
         port: int,
         directory: Path,
         hermes: bool,
-        providers: dict | None = None,
+        providers: dict[str, str] | None = None,
         language: str = "es",
     ):
         if language not in ("es", "en"):
@@ -1002,7 +1002,12 @@ class RealTest:
             # in 2 of 6 real runs (2026-10-20) could not be examined afterwards:
             # a failed run keeps what the hub kept, nothing more than invented
             # speech, in this run's own directory.
-            shutil.copytree(self.paths.hub, self.directory / "hub-data")
+            # The live storage key also opens the registry's provider credential.
+            shutil.copytree(
+                self.paths.hub,
+                self.directory / "hub-data",
+                ignore=shutil.ignore_patterns("storage.key"),
+            )
         return results
 
 
@@ -1101,15 +1106,13 @@ def tailnet_ip() -> str:
 
 def run_real(language: str = "es") -> int:
     paths = isolated_hub.Paths(BASE)
-    isolated_hub.config_text(paths, "127.0.0.1", isolated_hub.HERMES_PORT, language=language)
-    isolated_hub.speech_environment()
-    isolated_hub.required_environment("ORBIT_TEST_HERMES_TOKEN_ENV")
-    for secret in (paths.hermes_token,):
-        if not secret.exists() or secret.stat().st_mode & 0o077:
-            raise SystemExit(
-                f"{secret} with mode 0600 is missing: run «real_test.py prepare» first"
-            )
     try:
+        isolated_hub.config_text(paths, "127.0.0.1", isolated_hub.HERMES_PORT, language=language)
+        isolated_hub.required_environment("ORBIT_TEST_HERMES_TOKEN_ENV")
+        if not paths.hermes_token.exists() or paths.hermes_token.stat().st_mode & 0o077:
+            raise SystemExit(
+                f"{paths.hermes_token} with mode 0600 is missing: run «real_test.py prepare» first"
+            )
         mac = RemoteMac(
             os.environ.get("ORBIT_MAC_HOST", ""),
             os.environ.get("ORBIT_MAC_SSH_KEY", ""),
