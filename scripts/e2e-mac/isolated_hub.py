@@ -2,9 +2,10 @@
 
 The hub runs from the tree under test (`server/`), with its own port, data
 directory and `orbit.toml` under `~/.orbit-pruebas/`, listening only on
-the test server's tailnet address. It uses Whisper, an Orbit voice and the note
-model (`[processing]`, whose key file is named here and read only by the hub), and
-talks to the test profile of Hermes served on its own loopback port. Both are
+the test server's tailnet address. It selects transcription, listening, notes,
+vault and speech in the hub's AI settings before it serves. The hub alone reads
+the processing key file. The hub talks to the test profile of Hermes on its
+own loopback port. Both are
 started by the test and stopped by it, by the process group it created, also
 when the test fails. Production is never touched: other ports, other
 directories, another profile.
@@ -22,7 +23,9 @@ difference from `orbit-hub serve`.
 from __future__ import annotations
 
 import argparse
+import asyncio
 import ipaddress
+import json
 import os
 import secrets
 import shutil
@@ -45,8 +48,16 @@ TAILNET = ipaddress.ip_network("100.64.0.0/10")
 # and checked before each run.
 HUB_PORT = 8710
 HERMES_PORT = 8653
-WHISPER_MODEL = "openai/whisper-large-v3"
-PROCESSING_MODEL = "qwen3.8-flash-next"
+PROVIDER_VARIABLES = (
+    "ORBIT_TEST_WHISPER_URL",
+    "ORBIT_TEST_WHISPER_MODEL",
+    "ORBIT_TEST_PROCESSING_URL",
+    "ORBIT_TEST_PROCESSING_MODEL",
+    "ORBIT_TEST_PROCESSING_KEY_FILE",
+    "ORBIT_TEST_SPEECH_URL",
+    "ORBIT_TEST_SPEECH_MODEL",
+    "ORBIT_TEST_SPEECH_VOICE",
+)
 
 
 def required_environment(name: str) -> str:
@@ -56,16 +67,10 @@ def required_environment(name: str) -> str:
     return value
 
 
-def speech_environment(providers: dict | None = None) -> dict[str, str]:
-    environment = {}
-    for field in ("URL", "MODEL", "VOICE"):
-        name = f"ORBIT_TEST_SPEECH_{field}"
-        environment[name] = (
-            required_environment(name)
-            if providers is None
-            else providers[f"speech_{field.lower()}"]
-        )
-    return environment
+def provider_environment(providers: dict[str, str] | None = None) -> dict[str, str]:
+    if providers is not None:
+        return providers
+    return {name: required_environment(name) for name in PROVIDER_VARIABLES}
 
 
 @dataclass(frozen=True)
@@ -127,21 +132,12 @@ def config_text(
     paths: Paths,
     host: str,
     hermes_port: int,
-    providers: dict | None = None,
+    providers: dict[str, str] | None = None,
     *,
     language: str = "es",
 ) -> str:
-    """The test hub's orbit.toml. `providers` replaces Whisper and the note
-    model only in the dry run, which must not call the real ones."""
-    p = (
-        providers
-        if providers is not None
-        else {
-            "whisper": required_environment("ORBIT_TEST_WHISPER_URL"),
-            "processing": required_environment("ORBIT_TEST_PROCESSING_URL"),
-            "processing_key": required_environment("ORBIT_TEST_PROCESSING_KEY_FILE"),
-        }
-    )
+    """The operator defaults required by the hub, with fixture values in the dry run."""
+    environment = provider_environment(providers)
     profile = (
         required_environment("ORBIT_TEST_HERMES_PROFILE")
         if providers is None
@@ -157,6 +153,9 @@ def config_text(
         )
     if language not in ("es", "en"):
         raise ValueError(f"unsupported transcription language {language!r}")
+    # Settings.load requires a transcription endpoint and model even when
+    # the registry supplies both. Keep the same service for the operator default.
+    transcription_url = environment["ORBIT_TEST_WHISPER_URL"].rstrip("/").removesuffix("/v1")
     return f"""# Test hub of Orbit's real test. scripts/e2e-mac writes it on every run.
 data_dir = "{paths.hub / "data"}"
 key_file = "{paths.hub / "storage.key"}"
@@ -167,15 +166,9 @@ allow_insecure_localhost = true
 allowed_hosts = ["{host}"]
 
 [meeting_transcription]
-endpoint = "{p["whisper"]}"
-model = "{WHISPER_MODEL}"
+endpoint = {json.dumps(transcription_url, ensure_ascii=False)}
+model = {json.dumps(environment["ORBIT_TEST_WHISPER_MODEL"], ensure_ascii=False)}
 language = "{language}"
-
-[processing]
-endpoint = "{p["processing"]}"
-model = "{PROCESSING_MODEL}"
-credential_file = "{p["processing_key"]}"
-reasoning = "off"
 
 {diarization}
 """
@@ -368,7 +361,9 @@ def pairing_code(paths: Paths) -> str:
     return done.stdout.strip()
 
 
-def start_hub(paths: Paths, host: str, port: int, log: Path, providers: dict | None) -> Process:
+def start_hub(
+    paths: Paths, host: str, port: int, log: Path, providers: dict[str, str] | None
+) -> Process:
     return Process(
         "test hub",
         [
@@ -383,7 +378,7 @@ def start_hub(paths: Paths, host: str, port: int, log: Path, providers: dict | N
             str(port),
         ],
         log,
-        {**os.environ, **speech_environment(providers)},
+        {**os.environ, **provider_environment(providers)},
         ledger=paths.processes,
     )
 
@@ -438,46 +433,103 @@ def tailnet_is_secure(app):
     return wrapped
 
 
-def configure_voice(settings) -> None:
-    import asyncio
+async def verified_provider(environment, prefix, provider_id, name, capabilities, credential=None):
+    from pydantic import ValidationError
 
-    from orbit_hub.ai.discovery import discover
-    from orbit_hub.ai.registry import Registry
-    from orbit_hub.ai.routes import saved_models
-    from orbit_hub.ai.types import Model, Provider, Voice
+    from orbit_hub.ai.discovery import api_root, discover
+    from orbit_hub.ai.routes import refuse_provider, saved_models
+    from orbit_hub.ai.types import Model, Provider
     from orbit_hub.errors import HubError
-    from orbit_hub.storage import Store
 
-    environment = speech_environment()
-    model = environment["ORBIT_TEST_SPEECH_MODEL"]
-    provider_id = "acceptance-speech"
-    voice_id = "acceptance-voice"
-    provider = Provider(
-        name="Acceptance speech",
-        kind="api",
-        base_url=environment["ORBIT_TEST_SPEECH_URL"],
-        models=[Model(id=model, capabilities=["speech"])],
-    )
-    voice = Voice(
-        provider_id=provider_id, model=model, voice=environment["ORBIT_TEST_SPEECH_VOICE"]
-    )
+    url_var, model_var = f"ORBIT_TEST_{prefix}_URL", f"ORBIT_TEST_{prefix}_MODEL"
     try:
-        models = saved_models(provider, asyncio.run(discover(provider, None)))
-        # Use the same validated, encrypted registry as the paired settings
-        # routes. Populate it before create_app reports each effective voice.
-        store = Store(settings.data_dir, settings.key_file, settings.storage_quota_bytes)
-        try:
-            registry = Registry(store, settings)
-            registry.save_provider(provider_id, provider, models, None)
-            registry.save_voice(voice_id, voice)
-            registry.choose_default_voice(voice_id)
-        finally:
-            store.close()
+        url = environment[url_var].rstrip("/")
+        if prefix == "PROCESSING":
+            url = url.removesuffix("/chat/completions")
+        provider = Provider(
+            name=name,
+            kind="api",
+            base_url=api_root(url),
+            api_key=credential,
+            models=[Model(id=environment[model_var], capabilities=capabilities)],
+        )
+        refuse_provider(provider_id, provider)
+        models = saved_models(provider, await discover(provider, credential))
+    except ValidationError as invalid:
+        error = invalid.errors(include_input=False, include_context=False)[0]
+        field = error["loc"][0]
+        variable = {
+            "id": model_var,
+            "base_url": url_var,
+            "api_key": "ORBIT_TEST_PROCESSING_KEY_FILE",
+        }[field]
+        raise ValueError(f"{variable}: {error['msg']}") from None
     except HubError as refusal:
         details = f" {refusal.numbers}" if refusal.numbers else ""
-        raise SystemExit(
-            f"cannot configure the test Orbit voice: {refusal.code}: {refusal}{details}"
-        ) from None
+        raise ValueError(f"{url_var}: {refusal.code}: {refusal}{details}") from None
+    return provider_id, provider, models, credential
+
+
+async def configure_ai(settings) -> None:
+    from orbit_hub.ai.registry import Registry
+    from orbit_hub.ai.types import Choice, Voice
+    from orbit_hub.assistant.openai_settings import read_api_key
+    from orbit_hub.storage import Store
+
+    environment = provider_environment()
+    key_variable = "ORBIT_TEST_PROCESSING_KEY_FILE"
+    key = read_api_key("test hub", key_variable, Path(environment[key_variable]))
+    speech_provider = "acceptance-speech"
+    voice_id = "acceptance-voice"
+
+    transcription_provider, processing_provider = (
+        "acceptance-transcription",
+        "acceptance-processing",
+    )
+    providers = await asyncio.gather(
+        verified_provider(
+            environment,
+            "WHISPER",
+            transcription_provider,
+            "Acceptance transcription",
+            ["transcription", "word_timestamps"],
+        ),
+        verified_provider(
+            environment, "PROCESSING", processing_provider, "Acceptance processing", ["text"], key
+        ),
+        verified_provider(environment, "SPEECH", speech_provider, "Acceptance speech", ["speech"]),
+    )
+    voice = Voice(
+        provider_id=speech_provider,
+        model=environment["ORBIT_TEST_SPEECH_MODEL"],
+        voice=environment["ORBIT_TEST_SPEECH_VOICE"],
+    )
+    # Verify all catalogues before writing. The hub serves only after all choices are saved.
+    store = Store(settings.data_dir, settings.key_file, settings.storage_quota_bytes)
+    try:
+        registry = Registry(store, settings)
+        for provider in providers:
+            registry.save_provider(*provider)
+        for function in ("meeting_transcription", "listening"):
+            registry.choose(
+                function,
+                Choice(
+                    provider_id=transcription_provider,
+                    model=environment["ORBIT_TEST_WHISPER_MODEL"],
+                ),
+            )
+        for function in ("meeting_notes", "vault"):
+            registry.choose(
+                function,
+                Choice(
+                    provider_id=processing_provider,
+                    model=environment["ORBIT_TEST_PROCESSING_MODEL"],
+                ),
+            )
+        registry.save_voice(voice_id, voice)
+        registry.choose_default_voice(voice_id)
+    finally:
+        store.close()
 
 
 def serve(arguments: list[str]) -> None:
@@ -493,9 +545,16 @@ def serve(arguments: list[str]) -> None:
 
     from orbit_hub.app import create_app
     from orbit_hub.config import Settings
+    from orbit_hub.errors import HubError
 
     settings = Settings.load(options.config)
-    configure_voice(settings)
+    try:
+        asyncio.run(configure_ai(settings))
+    except HubError as refusal:
+        details = f" {refusal.numbers}" if refusal.numbers else ""
+        raise SystemExit(f"cannot configure test AI: {refusal.code}: {refusal}{details}") from None
+    except (RuntimeError, ValueError) as cause:
+        raise SystemExit(f"cannot configure test AI: {cause}") from None
     # The same server options as `orbit-hub serve` (orbit_hub/cli.py).
     uvicorn.run(
         tailnet_is_secure(create_app(settings)),

@@ -310,8 +310,10 @@ exits, compare the read-back frame totals, and inspect each native editor value.
 Confirm no fixture sound reaches hardware, all routing restores after a failure,
 and the privacy latch survives relaunch until the bridge presses the local UI
 rearm. Exercise an abandoned wake phrase and confirm check 20 and later checks
-still run. The English report must record listening `{provider_id: hub,
-model: whisper}` before check 11; Spanish keeps its existing listening default.
+still run. Both passes use the listening model the isolated hub selects in
+Settings › AI from `ORBIT_TEST_WHISPER_URL` and `ORBIT_TEST_WHISPER_MODEL`.
+Before check 11, the English pass reads that choice into `listening_choice`
+in `report.json`. Verify its provider and model against the hub's selection.
 Measure added/whole-run time; the estimates above are not Mac measurements.
 
 Independent remote audio remains blocked on the prerequisite in

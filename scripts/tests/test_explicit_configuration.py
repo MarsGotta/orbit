@@ -1,10 +1,12 @@
 """Public builds and deployment scripts require explicit infrastructure."""
 
 import importlib.util
+import json
 import os
 import subprocess
 import sys
 import tempfile
+import textwrap
 import tomllib
 import unittest
 from pathlib import Path
@@ -133,64 +135,169 @@ class InfrastructureTests(unittest.TestCase):
                 ],
             )
 
+    def read_harness_ai(self, module, paths):
+        # The launcher supplies the real child's environment. Replace catalogue
+        # discovery at the network boundary so even a hardcoded URL is safe to test.
+        with patch.object(module, "Process") as spawn:
+            module.start_hub(paths, "127.0.0.1", 8710, paths.base / "hub.log", None)
+        _, _, _, environment = spawn.call_args.args
+        result = subprocess.run(
+            [
+                str(module.PYTHON),
+                "-B",
+                "-c",
+                textwrap.dedent("""\
+                    import asyncio
+                    import json
+                    import sys
+                    from contextlib import closing
+                    from pathlib import Path
+                    from unittest.mock import patch
+
+                    import isolated_hub
+                    from orbit_hub.ai.registry import Registry
+                    from orbit_hub.config import Settings
+                    from orbit_hub.storage import Store, initialize
+
+                    async def catalogue(provider, _key):
+                        return [model.model_dump() for model in provider.models]
+
+                    settings = Settings.load(Path(sys.argv[1]))
+                    initialize(settings.data_dir, settings.key_file)
+                    with (
+                        patch("socket.getaddrinfo", side_effect=AssertionError("DNS lookup")),
+                        patch("socket.socket.connect", side_effect=AssertionError("network call")),
+                        patch("orbit_hub.ai.discovery.discover", side_effect=catalogue),
+                    ):
+                        asyncio.run(isolated_hub.configure_ai(settings))
+                    with closing(Store(settings.data_dir, settings.key_file)) as store:
+                        print(json.dumps(Registry(store, settings).public()))
+                    """),
+                str(paths.config),
+            ],
+            env={**environment, "PYTHONPATH": str(ROOT / "scripts/e2e-mac")},
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout)
+
+    def assert_harness_ai(self, settings, environment):
+        providers = {provider["id"]: provider for provider in settings["providers"]}
+        choices = {function["id"]: function for function in settings["functions"]}
+        for function, prefix, url in (
+            ("meeting_transcription", "WHISPER", "https://transcriber.example.test/v1"),
+            ("listening", "WHISPER", "https://transcriber.example.test/v1"),
+            ("meeting_notes", "PROCESSING", "https://model.example.test/v1"),
+            ("vault", "PROCESSING", "https://model.example.test/v1"),
+        ):
+            with self.subTest(function=function):
+                choice = choices[function]
+                self.assertEqual(
+                    choice["model"], environment[f"ORBIT_TEST_{prefix}_MODEL"]
+                )
+                self.assertEqual(providers[choice["provider_id"]]["base_url"], url)
+        self.assertTrue(providers[choices["meeting_notes"]["provider_id"]]["key_configured"])
+        voice = next(
+            voice
+            for voice in settings["voices"]
+            if voice["id"] == settings["default_voice_id"]
+        )
+        self.assertEqual(voice["model"], environment["ORBIT_TEST_SPEECH_MODEL"])
+        self.assertEqual(voice["voice"], environment["ORBIT_TEST_SPEECH_VOICE"])
+        self.assertEqual(
+            providers[voice["provider_id"]]["base_url"],
+            environment["ORBIT_TEST_SPEECH_URL"],
+        )
+
     def test_real_harness_requires_provider_configuration_but_dry_run_is_isolated(self):
         module = self.harness()
-        environment = {
-            "ORBIT_TEST_WHISPER_URL": "https://transcriber.example.test",
-            "ORBIT_TEST_PROCESSING_URL": "https://model.example.test/v1/chat/completions",
-            "ORBIT_TEST_PROCESSING_KEY_FILE": "/fixture/model.key",
-            "ORBIT_DIARIZATION_PYTHON": "/fixture/python",
-            "ORBIT_DIARIZATION_BUNDLE": "/fixture/bundle",
-            "ORBIT_DIARIZATION_GPU_LOCK": "/fixture/inference.lock",
-        }
-        for missing in environment:
+        with tempfile.TemporaryDirectory() as directory:
+            paths = module.Paths(Path(directory))
+            key = paths.secrets / "processing.key"
+            module.write_private(key, b"synthetic-model-token")
             environment = {
                 "ORBIT_TEST_WHISPER_URL": "https://transcriber.example.test",
+                "ORBIT_TEST_WHISPER_MODEL": "explicit-transcriber",
                 "ORBIT_TEST_PROCESSING_URL": "https://model.example.test/v1/chat/completions",
-                "ORBIT_TEST_PROCESSING_KEY_FILE": "/fixture/model.key",
+                "ORBIT_TEST_PROCESSING_MODEL": "explicit-processor",
+                "ORBIT_TEST_PROCESSING_KEY_FILE": str(key),
+                "ORBIT_TEST_SPEECH_URL": "https://speech.example.test/v1",
+                "ORBIT_TEST_SPEECH_MODEL": "explicit-speech",
+                "ORBIT_TEST_SPEECH_VOICE": "explicit-narrator",
                 "ORBIT_TEST_HERMES_PROFILE": "fixture-assistant",
                 "ORBIT_DIARIZATION_PYTHON": "/fixture/python",
                 "ORBIT_DIARIZATION_BUNDLE": "/fixture/bundle",
                 "ORBIT_DIARIZATION_GPU_LOCK": "/fixture/inference.lock",
             }
-        for missing in environment:
-            with (
-                self.subTest(missing=missing),
-                patch.dict(os.environ, environment, clear=True),
-            ):
-                del os.environ[missing]
-                with self.assertRaisesRegex(RuntimeError, missing):
-                    module.config_text(module.Paths(Path("/fixture")), "127.0.0.1", 8653)
-        with patch.dict(os.environ, environment, clear=True):
-            config = tomllib.loads(
-                module.config_text(module.Paths(Path("/fixture")), "127.0.0.1", 8653)
-            )
-            self.assertNotIn("hermes_ws_auth", config)
-            self.assertEqual(
-                config["processing"]["endpoint"],
-                environment["ORBIT_TEST_PROCESSING_URL"],
-            )
-            self.assertEqual(
-                config["diarization"]["bundle"],
-                environment["ORBIT_DIARIZATION_BUNDLE"],
-            )
-            self.assertEqual(config["profile"], environment["ORBIT_TEST_HERMES_PROFILE"])
-        with patch.dict(os.environ, {"HOME": "/nonexistent", "PATH": "/usr/bin:/bin"}, clear=True):
+            for missing in environment:
+                with (
+                    self.subTest(missing=missing),
+                    patch.dict(os.environ, environment, clear=True),
+                ):
+                    del os.environ[missing]
+                    with self.assertRaisesRegex(RuntimeError, missing):
+                        module.config_text(paths, "127.0.0.1", 8653)
+            with patch.dict(os.environ, environment, clear=True):
+                config_text = module.config_text(paths, "127.0.0.1", 8653)
+                config = tomllib.loads(config_text)
+                self.assertNotIn("hermes_ws_auth", config)
+                self.assertNotIn("processing", config)
+                self.assertNotIn(str(key), config_text)
+                self.assertEqual(
+                    config["meeting_transcription"]["endpoint"],
+                    environment["ORBIT_TEST_WHISPER_URL"],
+                )
+                self.assertEqual(
+                    config["meeting_transcription"]["model"],
+                    environment["ORBIT_TEST_WHISPER_MODEL"],
+                )
+                self.assertEqual(
+                    config["diarization"],
+                    {
+                        "python": environment["ORBIT_DIARIZATION_PYTHON"],
+                        "bundle": environment["ORBIT_DIARIZATION_BUNDLE"],
+                        "gpu_lock": environment["ORBIT_DIARIZATION_GPU_LOCK"],
+                    },
+                )
+                self.assertEqual(
+                    config["profile"], environment["ORBIT_TEST_HERMES_PROFILE"]
+                )
+                paths.config.write_text(config_text, encoding="utf-8")
+                self.assert_harness_ai(self.read_harness_ai(module, paths), environment)
+        with patch.dict(
+            os.environ, {"HOME": "/nonexistent", "PATH": "/usr/bin:/bin"}, clear=True
+        ):
             config = tomllib.loads(
                 module.config_text(
                     module.Paths(Path("/fixture")),
                     "127.0.0.1",
                     8653,
                     {
-                        "whisper": "http://127.0.0.1:1234",
-                        "processing": "http://127.0.0.1:1235",
-                        "processing_key": "/fixture/model.key",
+                        "ORBIT_TEST_WHISPER_URL": "http://127.0.0.1:1234",
+                        "ORBIT_TEST_WHISPER_MODEL": "fixture-transcriber",
+                        "ORBIT_TEST_PROCESSING_URL": "http://127.0.0.1:1235/v1",
+                        "ORBIT_TEST_PROCESSING_MODEL": "fixture-processor",
+                        "ORBIT_TEST_PROCESSING_KEY_FILE": "/fixture/model.key",
+                        "ORBIT_TEST_SPEECH_URL": "http://127.0.0.1:1236/v1",
+                        "ORBIT_TEST_SPEECH_MODEL": "fixture-speech",
+                        "ORBIT_TEST_SPEECH_VOICE": "fixture-narrator",
                     },
                 )
             )
             self.assertNotIn("diarization", config)
+            self.assertEqual(
+                config["meeting_transcription"]["endpoint"], "http://127.0.0.1:1234"
+            )
+            self.assertEqual(
+                config["meeting_transcription"]["model"], "fixture-transcriber"
+            )
             with self.assertRaisesRegex(RuntimeError, "ORBIT_TEST_HERMES_TOKEN_ENV"):
-                module.start_hermes(module.Paths(Path("/fixture")), 8653, Path("/fixture/log"))
+                module.start_hermes(
+                    module.Paths(Path("/fixture")), 8653, Path("/fixture/log")
+                )
 
     def test_systemd_unit_requires_paths_and_renders_the_selected_release(self):
         script = ROOT / "scripts/hub/render-unit.sh"
