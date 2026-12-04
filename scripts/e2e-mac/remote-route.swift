@@ -1,6 +1,7 @@
 // Read-only CoreAudio preflight for the two silent fixture sinks. No inventories saved.
-import AppKit
 import CoreAudio
+import Darwin
+import Foundation
 
 struct RouteFailure: Error, CustomStringConvertible {
     let description: String
@@ -60,12 +61,22 @@ func present<T>(_ read: () throws -> T) throws -> T? {
     do { return try read() } catch is Vanished { return nil }
 }
 
+func readerName(_ object: AudioObjectID, _ pid: UInt32) -> String {
+    if let bundle = try? string(object, kAudioProcessPropertyBundleID), !bundle.isEmpty {
+        return bundle
+    }
+    // proc_name needs the size of pbi_name. It reads a short name only.
+    var bytes = [UInt8](repeating: 0, count: 2 * Int(MAXCOMLEN))
+    let length = proc_name(Int32(bitPattern: pid), &bytes, UInt32(bytes.count))
+    return length > 0 ? String(decoding: bytes.prefix(Int(length)), as: UTF8.self) : "name unavailable"
+}
+
 func silentRoute(_ allowed: Set<UInt32>) throws -> [String: Any] {
     let system = AudioObjectID(kAudioObjectSystemObject)
     let devices = try numbers(system, kAudioHardwarePropertyDevices)
     let sinks = ["BlackHole 2ch": "BlackHole2ch_UID", "BlackHole 16ch": "BlackHole16ch_UID"]
     var rows = [[String: Any]]()
-    var sinkIDs = Set<UInt32>()
+    var sinkNames = [UInt32: String]()
     for device in devices {
         guard let name = try present({ try string(device, kAudioObjectPropertyName) }),
               let uid = sinks[name] else { continue }
@@ -86,7 +97,7 @@ func silentRoute(_ allowed: Set<UInt32>) throws -> [String: Any] {
         guard !outputs.isEmpty else {
             throw RouteFailure("\(name) has no output stream")
         }
-        sinkIDs.insert(device)
+        sinkNames[device] = name
         rows.append(["name": name, "uid": uid, "virtual": true, "alive": true])
     }
     for name in sinks.keys where !rows.contains(where: { $0["name"] as? String == name }) {
@@ -98,7 +109,7 @@ func silentRoute(_ allowed: Set<UInt32>) throws -> [String: Any] {
         guard try present({ try number(device, kAudioDevicePropertyTransportType) }) == kAudioDeviceTransportTypeAggregate,
               let children = try present({ try numbers(device, kAudioAggregateDevicePropertyActiveSubDeviceList) })
         else { continue }
-        if !sinkIDs.isDisjoint(with: children) {
+        if children.contains(where: { sinkNames[$0] != nil }) {
             throw RouteFailure("aggregate/multi-output device contains a fixture sink")
         }
     }
@@ -107,12 +118,15 @@ func silentRoute(_ allowed: Set<UInt32>) throws -> [String: Any] {
         if !allowed.contains(pid), try present({ try number(object, kAudioProcessPropertyIsRunningInput) }) ?? 0 != 0 {
             // A reader of another device (Siri on the built-in microphone, say)
             // cannot hear the fixture sinks; one reading them could forward
-            // them. An unreadable device list fails closed. Save only a cause.
+            // them. An unreadable device list fails closed.
             let reading = try present({
                 try numbers(object, kAudioProcessPropertyDevices, kAudioObjectPropertyScopeInput)
             }) ?? []
-            if !sinkIDs.isDisjoint(with: reading) {
-                throw RouteFailure("another input client reads a fixture device; close it before speaking")
+            let fixtures = Set(reading.compactMap { sinkNames[$0] }).sorted()
+            if !fixtures.isEmpty {
+                let reader = String(reflecting: readerName(object, pid))
+                let devices = fixtures.joined(separator: ", ")
+                throw RouteFailure("input client \(reader) (PID \(pid)) reads \(devices); close it before speaking")
             }
         }
     }

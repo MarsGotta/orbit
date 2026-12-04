@@ -4,4 +4,4 @@
  * One line of the notes list. `transcribing` and `writing` are
  * in progress; `not_configured` waits for a model on the hub.
  */
-export type NoteHeadlineSnapshot = { "phase": "transcribing", } | { "phase": "writing", } | { "phase": "ready", preview: string, } | { "phase": "failed", } | { "phase": "not_configured", };
+export type NoteHeadlineSnapshot = { "phase": "transcribing", } | { "phase": "writing", } | { "phase": "ready", preview: string, } | { "phase": "failed", } | { "phase": "not_configured", } | { "phase": "no_speech", };

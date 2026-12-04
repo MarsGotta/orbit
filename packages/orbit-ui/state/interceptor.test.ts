@@ -18,6 +18,30 @@ function only(messages: Message[], op = OP): Message | undefined {
 }
 
 describe("refusalReport", () => {
+  it.each(["en", "es"] as const)(
+    "reports a latched privacy stop as an intentional stop in %s",
+    (language) => {
+      configureCopy(language, [language], "Deimos");
+      const { messages, report } = receive([], {
+        kind: "refusal",
+        op: OP,
+        refusal: { code: "privacy_stopped", since_ms: null, retry: { kind: "after_fix" } },
+      });
+      expect(report).toEqual({
+        op: OP,
+        code: "privacy_stopped",
+        class: "done",
+        source: "app",
+        data: {},
+      });
+      expect(only(messages)).toMatchObject({
+        class: "done",
+        refusalCode: "privacy_stopped",
+        action: { command: { command: "rearm" } },
+      });
+    },
+  );
+
   it("reports a hub connection loss as fixable", () => {
     expect(
       refusalReport(OP, {

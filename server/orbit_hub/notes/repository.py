@@ -242,6 +242,22 @@ class NoteRepository:
     def wait_transcript(self, job: dict, retry_at: float, now: float) -> None:
         self._set_state(job, "waiting_transcript", retry_at, now)
 
+    def no_speech(self, job: dict, reason: dict, now: float) -> bool:
+        with self.store.transaction() as db:
+            return (
+                db.execute(
+                    "UPDATE recording_notes SET state='failed', next_attempt=0, error=?, "
+                    "updated=? WHERE device_id=? AND recording=? AND state='generating'",
+                    (
+                        json.dumps(reason, separators=(",", ":")),
+                        now,
+                        job["device_id"],
+                        job["recording"],
+                    ),
+                ).rowcount
+                == 1
+            )
+
     def _set_state(self, job: dict, state: str, retry_at: float, now: float) -> None:
         with self.store.transaction() as db:
             db.execute(

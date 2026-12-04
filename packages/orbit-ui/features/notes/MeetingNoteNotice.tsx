@@ -1,6 +1,5 @@
 import { useCopy } from "../../i18n/CopyProvider";
 import { useEffect, useRef, useState } from "react";
-import type { NoteListItem } from "../../bridge/generated/NoteListItem";
 import { Button } from "../../design/Button";
 import { Toast } from "../../design/Toast";
 
@@ -13,17 +12,10 @@ import type { Send } from "./send";
 type Shown =
   | { stage: "saved"; recordingId: string }
   | { stage: "ready"; recordingId: string; title: string; key: number }
-  | { stage: "failed"; recordingId: string; title: string; text: string };
+  | { stage: "failed" | "no_speech"; recordingId: string; title: string; text: string };
 
 type Meeting = AppView["meeting"];
 type Notes = AppView["notes"];
-
-/** The note's failure as the list says it, if its row says one. */
-function failure(row: NoteListItem | undefined): string | null {
-  if (!row) return null;
-  const state = noteRowState(row);
-  return state.tone === "failed" ? state.text : null;
-}
 
 /** «Reunión guardada» when a meeting ends saved (one thrown away is not in `recent`). */
 function useSavedMeeting(meeting: Meeting, show: (shown: Shown) => void) {
@@ -54,23 +46,26 @@ function useReadyNote(notes: Notes, closed: { current: string | null }, show: (s
   }, [closed, ready, show]);
 }
 
-/** The saved meeting's note failed: its row in the list says so. */
-function useFailedNote(shown: Shown | null, notes: Notes, show: (shown: Shown) => void) {
+/** Use the saved meeting's list text when its note cannot be written. */
+function useUnwrittenNote(shown: Shown | null, notes: Notes, show: (shown: Shown) => void) {
   const savedId = shown?.stage === "saved" ? shown.recordingId : null;
   const row = notes?.list.find((item) => item.recording_id === savedId);
-  const failed = failure(row);
   useEffect(() => {
-    if (savedId !== null && row && failed !== null) {
-      show({ stage: "failed", recordingId: savedId, title: row.title, text: failed });
+    if (savedId === null || !row) return;
+    const state = noteRowState(row);
+    if (row.headline?.phase === "no_speech") {
+      show({ stage: "no_speech", recordingId: savedId, title: row.title, text: state.text });
+    } else if (state.tone === "failed") {
+      show({ stage: "failed", recordingId: savedId, title: row.title, text: state.text });
     }
-  }, [failed, row, savedId, show]);
+  }, [row, savedId, show]);
 }
 
 /**
  * One notice for each meeting, from its end to its note. «Reunión
  * guardada» stays while the note is written (about half a minute), then
- * becomes «Tu nota está lista · Abrir», or says the failure in the list's
- * words; closed by hand, it says nothing more of that meeting. A note
+ * becomes «Tu nota está lista · Abrir», or gives the outcome in the list's
+ * words. Closed by hand, it says nothing more of that meeting. A note
  * ready for another meeting, while this window looked, is said the same
  * way, once; one ready before it looked says nothing.
  */
@@ -87,7 +82,7 @@ export function MeetingNoteNotice({
   const closed = useRef<string | null>(null);
   useSavedMeeting(meeting, setShown);
   useReadyNote(notes, closed, setShown);
-  useFailedNote(shown, notes, setShown);
+  useUnwrittenNote(shown, notes, setShown);
   if (shown === null) return null;
   const close = () => {
     closed.current = shown.recordingId;
@@ -132,7 +127,7 @@ function MeetingNoteToast({
       detail={shown.title}
       key={`${shown.stage}-${shown.stage === "ready" ? shown.key : shown.recordingId}`}
       kind={shown.stage === "failed" ? "failed" : "done"}
-      message={shown.stage === "failed" ? shown.text : es.noteScreen.ready}
+      message={shown.stage === "ready" ? es.noteScreen.ready : shown.text}
       onClose={close}
     />
   );

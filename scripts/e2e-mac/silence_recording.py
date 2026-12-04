@@ -15,7 +15,7 @@ from meeting_control_checks import listed
 from meeting_controls import wait_hub
 
 NAMES = Messages(
-    {19: "A silent recording asks, closes without an answer and is saved with its hub chunks"}
+    {19: "A silent recording asks, closes without an answer and shows a terminal note"}
 )
 NOT_COVERED = ()
 
@@ -86,6 +86,7 @@ def record_without_answer(test) -> None:
                 and kept["rows"].get("recording_manifests", 0) > 0
             ),
         )
+        evidence["note"] = test.wait_mac("note", recording["id"])
         ui.press(main, copy_text("shell.notes"), ("AXLink",), first=True)
         title = evidence["saved"]["title"]
         test.measure(
@@ -94,7 +95,7 @@ def record_without_answer(test) -> None:
                 main,
                 "silence-meetings",
                 None,
-                lambda nodes: title in (listed(nodes) or []),
+                lambda nodes: title in (listed(nodes, line=copy_text("noteScreen.noSpeech")) or []),
                 test.bounds["screen"][0],
             ),
         )
@@ -131,14 +132,33 @@ def c19_saved(ev: dict) -> tuple[bool, str]:
         or kept.get("rows", {}).get("recording_manifests", 0) <= 0
     ):
         return False, "the closed silent recording has no chunks and closure on the hub"
-    if saved.get("title") not in (listed(_tree(ev, "silence-meetings")) or []):
+    note = evidence.get("note", {})
+    reason = note.get("error") or {}
+    words, groups = reason.get("words"), reason.get("segments")
+    if (
+        note.get("recording_id") != ident
+        or note.get("phase") != "failed"
+        or reason.get("code") != "no_speech"
+        or type(words) is not int
+        or words != 0
+        or type(groups) is not int
+        or groups < 0
+    ):
+        return False, f"the silent recording did not end with no_speech and its counts: {note}"
+    rows = _tree(ev, "silence-meetings")
+    if saved.get("title") not in (listed(rows) or []):
         return (
             False,
             f"""the saved silent recording is missing from {copy_text("shell.notes")}""",
         )
+    if saved.get("title") not in (listed(rows, line=copy_text("noteScreen.noSpeech")) or []):
+        return False, "the silent recording's row does not say that no speech was detected"
     return (
         True,
-        f"question unanswered; recording closed, listed and saved with {chunks} hub chunks",
+        (
+            f"question unanswered; recording saved with {chunks} hub chunks; "
+            f"note closed with no_speech ({words} words, {groups} completed groups)"
+        ),
     )
 
 

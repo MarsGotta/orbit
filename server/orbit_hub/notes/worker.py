@@ -7,10 +7,10 @@ import asyncio
 from collections.abc import Callable
 from contextlib import nullcontext, suppress
 
-from ..log import report, stop_if_asked, supervised
+from ..log import get_logger, report, stop_if_asked, supervised
 from ..meeting_final_pass import note_ready, status
 from ..meetings import repository as meetings
-from ..meetings import turns
+from ..meetings import turns, views
 from ..processing import ProcessingClient, ProcessingError
 from ..protocol import HubError
 from .custom_templates import TemplateRepository
@@ -26,6 +26,8 @@ from .generation import (
 )
 from .quota import failure_of
 from .repository import WAIT_TRANSCRIPT_SECONDS, NoteRepository
+
+logger = get_logger(__name__)
 
 # The transcription worker signals each finished group; this tick only covers
 # a lost signal.
@@ -144,18 +146,45 @@ class NotesWorker:
             transcript = turns.read(
                 store, db, device, recording, default_language=self.default_language
             )
+            failed = len(views.failed_groups(db, device, recording)) if not transcript.turns else 0
             private, _revision = meetings.private_notes(store, db, device, recording)
             title = meetings.title(store, db, device, recording)
-        return ready, transcript, private, title
+        return ready, transcript, private, title, failed
 
     async def generate(self, job: dict) -> None:
         device, recording, stored = job["device_id"], job["recording"], job["inputs"]
-        ready, transcript, private, title = await self._run(self.material, device, recording)
+        ready, transcript, private, title, failed = await self._run(
+            self.material, device, recording
+        )
         if not ready:
             now = self.now()
             await self._run(
                 self.repository.wait_transcript, job, now + WAIT_TRANSCRIPT_SECONDS, now
             )
+            return
+        lines = transcript.lines()
+        if not lines:
+            if failed:
+                await self._fail(
+                    job,
+                    ProcessingError(
+                        "note_transcript_incomplete",
+                        segments=transcript.groups,
+                        failed_groups=failed,
+                    ),
+                )
+                return
+            numbers = {"words": 0, "segments": transcript.groups}
+            reason = {"code": "no_speech", **numbers}
+            if await self._run(self.repository.no_speech, job, reason, self.now()):
+                logger.info(
+                    "note_without_speech",
+                    extra={
+                        "event": "note_without_speech",
+                        "code": reason["code"],
+                        "numbers": numbers,
+                    },
+                )
             return
         if not self.configured:
             await self._fail(job, ProcessingError("processing_not_configured"))
@@ -180,10 +209,6 @@ class NotesWorker:
         from .templates import for_meeting
 
         template = for_meeting(template, inputs.language)
-        lines = transcript.lines()
-        if not lines:
-            await self._fail(job, ProcessingError("transcript_empty", segments=transcript.groups))
-            return
         try:
             note = await self._write(template, inputs, lines, transcript, source)
         except ProcessingError as failure:

@@ -49,6 +49,8 @@ pub struct NoteHeadline {
     pub state: NoteState,
     #[serde(default)]
     pub short_summary: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<HubCause>,
 }
 
 /// «Mac»: a recording of this Mac the hub may not have whole yet.

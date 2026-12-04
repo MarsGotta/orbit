@@ -167,7 +167,7 @@ def _texts(nodes: list[ax_tree.Node]) -> list[str]:
     return [text for node in nodes for text in node.texts()]
 
 
-def listed(nodes: list[ax_tree.Node]) -> list[str] | None:
+def listed(nodes: list[ax_tree.Node], *, line: str | None = None) -> list[str] | None:
     """The meetings «Reuniones» lists, by name, or None when the list was
     not read whole.
 
@@ -178,7 +178,8 @@ def listed(nodes: list[ax_tree.Node]) -> list[str] | None:
     link per meeting whose first text is its name. The first other sibling
     (the open note's breadcrumb, the main area) ends it. A list with no rows
     is read, and empty, unless it says it is still being read or could not
-    be; a link before any day heading is not a row.
+    be; a link before any day heading is not a row. With `line`, only rows
+    with that text under the meeting's link are returned.
     """
     for at, node in enumerate(nodes):
         if node.role != "AXHeading" or TEXTS["list"] not in _texts(_subtree(nodes, at)):
@@ -200,7 +201,8 @@ def listed(nodes: list[ax_tree.Node]) -> list[str] | None:
             ):
                 day = True
             elif first.role == "AXLink" and day:
-                names.append(sibling[1].text() if len(sibling) > 1 else first.text())
+                if line is None or any(line in text for text in texts):
+                    names.append(sibling[1].text() if len(sibling) > 1 else first.text())
             elif not (first.role == "AXButton" and TEXTS["load_more"] in texts):
                 if not names and any(text in (TEXTS[key] for key in UNREAD_KEYS) for text in texts):
                     return None

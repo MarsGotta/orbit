@@ -746,7 +746,8 @@ progress visible. Unwritten notes refuse with their state/numbers:
 `404 note_not_requested`, or 503 `note_not_configured`,
 `note_waiting_transcript` (`retry_at_ms,capture,pending_chunks`),
 `note_generating` (`attempt`), `note_queued` (`retry_at_ms,attempts,cause,…`),
-`note_failed` (`attempts,cause` and numbers). Unknown recordings yield
+`note_failed` (`attempts,cause` and numbers), or `409 note_no_speech`
+(`words,segments`) when the completed transcript is empty. Unknown recordings yield
 `404 recording_not_found`. Transcript/note content never enters logs.
 
 `PUT /v1/captures/{capture_id}` accepts an authenticated device's `image/png`
@@ -1140,12 +1141,20 @@ announces `recording.changed`. The body is at most 512 KiB.
 | field | `revision` | integer | grows with each edit and each new note |
 | field | `attempts` | integer | generation attempts |
 | field | `next_attempt_ms` | integer \| null | when the hub tries again, while `waiting_transcript` or `queued` |
-| field | `error` | object \| null | the last failure: its `code` and numbers, including `status` for a processing provider's HTTP refusal |
+| field | `error` | object \| null | the reason and its numbers, including `status` for a processing provider's HTTP refusal |
 | field | `template_id` | string \| null | the template asked for; null when the hub chose |
 | field | `note` | object \| null | what the model wrote, without the user's edits; null until written |
 | field | `edits` | {title?,sections?,done} \| null | the user's edits; null when none. After a regeneration only `done` stays |
 | field | `superseded_edits` | object \| null | the edits the last regeneration set aside, with those of earlier ones under `earlier`, newest first |
 | field | `updated_at_ms` | integer | |
+
+When a completed transcript is empty, the hub ends the request as
+`state:"failed"` with `error:{code:"no_speech",words:0,segments}`. Here
+`segments` counts the draft groups read, including groups with empty text.
+The hub records this outcome at `INFO`, makes no request to a notes model,
+adds no generation attempt and schedules no retry. A previous note and the
+user's edits remain available. The Mac can still request another transcription
+or generation. Mac 0.17.1 reads the existing `failed` phase as terminal.
 
 ### Meetings for the Mac
 
@@ -1166,7 +1175,9 @@ Pairing, upload and finalization remain device-specific. See the
   second and remain listed. Title uses the explicit override, then manifest;
   open recordings use requested note title or a dated “Reunión del…” fallback.
   `transcript` is `none|pending|ready|failed`; `failed` includes terminal partial
-  failures. `note` is `{state,short_summary}` or null. Continue with both the
+  failures. `note` is `{state,short_summary}` or null. For an empty completed
+  transcript, the failed note also carries `error:{code:"no_speech",words:0,segments}`.
+  Continue with both the
   last `started_at_ms` and `recording_id` to avoid dropping tied starts.
   Without `before_id` only strictly earlier starts are returned.
 - `GET /v1/recordings/{uuid}` →

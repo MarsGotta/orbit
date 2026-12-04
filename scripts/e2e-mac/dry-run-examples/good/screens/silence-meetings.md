@@ -8,6 +8,7 @@
     - [7] AXButton "Actualizar" [actions=[press]]
     - [8] AXHeading "Hoy"
       - [9] AXStaticText = "Hoy"
-    - [10] AXLink "Reunión 16/10/26, 10:12 10:12" [actions=[press]]
+    - [10] AXLink "Reunión 16/10/26, 10:12 10:12 No se oyó a nadie en esta grabación." [actions=[press]]
       - [11] AXStaticText = "Reunión 16/10/26, 10:12"
       - [12] AXStaticText = "10:12"
+      - [13] AXStaticText = "No se oyó a nadie en esta grabación."

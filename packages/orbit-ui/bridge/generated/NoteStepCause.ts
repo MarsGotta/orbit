@@ -4,4 +4,4 @@
  * Where one step stands, as the screen says it (counts and the
  * hub's codes stay in the log).
  */
-export type NoteStepCause = { "kind": "recording", } | { "kind": "uploading", chunks: number | null, } | { "kind": "transcribing", chunks: number, } | { "kind": "transcript_failed", groups: number, } | { "kind": "after_recording", } | { "kind": "not_requested", } | { "kind": "waiting_transcript", } | { "kind": "writing", } | { "kind": "retrying", } | { "kind": "not_configured", } | { "kind": "failed", } | { "kind": "hub_unavailable", };
+export type NoteStepCause = { "kind": "recording", } | { "kind": "uploading", chunks: number | null, } | { "kind": "transcribing", chunks: number, } | { "kind": "transcript_failed", groups: number, } | { "kind": "after_recording", } | { "kind": "not_requested", } | { "kind": "waiting_transcript", } | { "kind": "writing", } | { "kind": "retrying", } | { "kind": "not_configured", } | { "kind": "failed", } | { "kind": "no_speech", } | { "kind": "hub_unavailable", };

@@ -5,7 +5,15 @@ import { Button } from "../../design/Button";
 import { Icon } from "../../design/Icon";
 import { Spinner } from "../../design/Spinner";
 
-import { STEP_KEYS, isPreparing, noteFailure, stepLabel, waitsForHub } from "./note-progress";
+import {
+  STEP_KEYS,
+  hasNoSpeech,
+  isPreparing,
+  noteFailure,
+  regenerateNote,
+  stepLabel,
+  waitsForHub,
+} from "./note-progress";
 import type { Send } from "./send";
 import styles from "./Note.module.css";
 
@@ -62,6 +70,20 @@ export function NoteProgress({ note, send }: { note: OpenNoteSnapshot; send: Sen
   const es = useCopy();
   const titleId = useId();
   if (noteFailure(note)) return <Failure note={note} send={send} />;
+  if (hasNoSpeech(note)) {
+    return (
+      <section aria-labelledby={titleId} className={styles.progressCard}>
+        <p id={titleId} role="status">
+          {es.noteScreen.noSpeech}
+        </p>
+        <div className={styles.failureActions}>
+          <Button onClick={() => void send(regenerateNote(note))} size={32} variant="outline">
+            {es.noteScreen.retry}
+          </Button>
+        </div>
+      </section>
+    );
+  }
   if (!isPreparing(note)) return null;
   return (
     <section aria-labelledby={titleId} className={styles.progressCard}>

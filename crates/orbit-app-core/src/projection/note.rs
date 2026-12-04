@@ -92,6 +92,14 @@ fn summary_step(note: &NoteDocument) -> NoteStepSnapshot {
             step(NoteStepState::Active, Some(NoteStepCause::Writing {}))
         }
         NoteState::Ready => step(NoteStepState::Done, None),
+        NoteState::Failed
+            if note
+                .error
+                .as_ref()
+                .is_some_and(|error| error.code == "no_speech") =>
+        {
+            step(NoteStepState::Done, Some(NoteStepCause::NoSpeech {}))
+        }
         NoteState::Failed => step(NoteStepState::Failed, Some(NoteStepCause::Failed {})),
         NoteState::Unknown => step(NoteStepState::Waiting, None),
     }
