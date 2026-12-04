@@ -96,11 +96,11 @@ def parse_completion(raw: bytes, max_completion_tokens: int) -> tuple[dict, str,
         raise ProcessingError("provider_refusal")
     finish = choice.get("finish_reason")
     if finish == "length":
-        raise ProcessingError(
-            "incomplete_completion",
-            completion_tokens=int(usage.get("completion_tokens") or 0),
-            max_completion_tokens=max_completion_tokens,
-        )
+        details = {"max_completion_tokens": max_completion_tokens}
+        tokens = usage.get("completion_tokens")
+        if type(tokens) is int and tokens >= 0:
+            details["completion_tokens"] = tokens
+        raise ProcessingError("incomplete_completion", **details)
     if finish != "stop":
         raise ProcessingError("invalid_response", reason=f"finish_{finish}"[:40])
     content = message.get("content")

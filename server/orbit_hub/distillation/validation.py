@@ -131,7 +131,11 @@ def build(value, content, snapshot, schema, material):
         value.update(changes=[], conflicts=[])
         if meetings == 0 and failures:
             raise failures[0]
-        raise ValueError("exactly_one_meeting_note_required")
+        raise refusal(
+            "exactly_one_meeting_note_required",
+            f"The proposal contains {meetings} meeting notes. Exactly one is required.",
+            meeting_notes=meetings,
+        )
     value["summary"] = data["summary"]
     return value
 
