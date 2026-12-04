@@ -225,15 +225,18 @@ test("replays a lost claim response and suppresses callbacks after Stop", { time
 
 test("uses each turn's system context without putting it in the prompt", { timeout: 8000 }, async (t) => {
   const first = event("message.received", undefined, undefined, { text: "Open the workshop." });
-  const click = event("ui.action", first.conversation_id, undefined, { action: "reserve", values: {} });
+  const click = event("ui.action", first.conversation_id, undefined, {
+    action: "reserve",
+    values: { reservation: "000000f6-0000-4000-8000-000000000003" },
+  });
   const last = event("message.received", first.conversation_id, undefined, { text: "Close the workshop." });
-  first.orbit_context = { version: 1, system_prompt: "f6-alder-style" };
-  click.orbit_context = { version: 1, system_prompt: "f6-birch-style" };
+  first.orbit_context = { version: 1, system_prompt: "orbitzq-alder-style" };
+  click.orbit_context = { version: 1, system_prompt: "orbitzq-birch-style" };
   last.orbit_context = { version: 1, system_prompt: "" };
-  const expected = new Map([[first.event_id, "f6-alder-style"], [click.event_id, "f6-birch-style"]]);
+  const expected = new Map([[first.event_id, "orbitzq-alder-style"], [click.event_id, "orbitzq-birch-style"]]);
   const hub = await fixture(t, (params) => {
     assert.equal(params.extraSystemPrompt, expected.get(params.runId));
-    assert.doesNotMatch(params.prompt, /f6-/);
+    assert.doesNotMatch(params.prompt, /orbitzq-/);
     return answer("Done");
   });
   for (const item of [first, click, last]) {

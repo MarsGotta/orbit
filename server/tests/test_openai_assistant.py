@@ -1013,19 +1013,25 @@ def test_orbit_context_changes_without_rewriting_model_history(environment, orbi
             http.websocket_connect("wss://localhost/v1/ws", headers=owner) as ws,
         ):
             assert next_event(ws)["event"] == "ready"
-            first_prefs = {"language": "en", "tone": "f6-alder-tone", "about_you": "f6-alder-about"}
+            first_prefs = {
+                "language": "en",
+                "tone": "orbitzq-alder-tone",
+                "about_you": "orbitzq-alder-about",
+            }
             assert http.put(preferences, headers=owner, json=first_prefs).status_code == 200
             first = turn_frames(ws, send(ws, "Invent a workshop agenda."))
             session = first[0]["data"]["session_id"]
             instructions = f"/v1/sessions/{session}/instructions"
             assert (
-                http.put(instructions, headers=owner, json={"text": "f6-birch-turn"}).status_code
+                http.put(
+                    instructions, headers=owner, json={"text": "orbitzq-birch-turn"}
+                ).status_code
                 == 200
             )
             second_prefs = {
                 "language": "es",
-                "tone": "f6-cedar-tone",
-                "about_you": "f6-cedar-about",
+                "tone": "orbitzq-cedar-tone",
+                "about_you": "orbitzq-cedar-about",
             }
             assert http.put(preferences, headers=owner, json=second_prefs).status_code == 200
             assert (
@@ -1047,14 +1053,14 @@ def test_orbit_context_changes_without_rewriting_model_history(environment, orbi
             message["content"] for message in messages if message["role"] == "system"
         )
         assert "You are Lyra" in system
-        assert "f6-" not in json.dumps(
+        assert "orbitzq-" not in json.dumps(
             [message for message in messages if message["role"] != "system"]
         )
         system_text.append(system)
     first, second, third = system_text
-    assert "Reply in English" in first and "f6-alder-tone" in first
-    assert "f6-cedar-tone" not in first
-    assert "Reply in Spanish" in second and "f6-birch-turn" in second
-    assert "f6-cedar-about" in second and "f6-alder" not in second
-    assert "f6-cedar-tone" in third and "f6-birch-turn" not in third
+    assert "Reply in English" in first and "orbitzq-alder-tone" in first
+    assert "orbitzq-cedar-tone" not in first
+    assert "Reply in Spanish" in second and "orbitzq-birch-turn" in second
+    assert "orbitzq-cedar-about" in second and "orbitzq-alder" not in second
+    assert "orbitzq-cedar-tone" in third and "orbitzq-birch-turn" not in third
     assert "Reply in" not in third
