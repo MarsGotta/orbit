@@ -59,7 +59,7 @@ def answer():
 
 
 @asynccontextmanager
-async def vault_workspace(environment, tmp_path):
+async def vault_workspace(environment, tmp_path, *, transcript=TEXT):
     settings, store, adapter = environment
     owner = device(store)
     root = tmp_path / "invented-vault"
@@ -68,7 +68,7 @@ async def vault_workspace(environment, tmp_path):
         target = root / path
         target.parent.mkdir(exist_ok=True)
         target.write_bytes(text.encode())
-    meeting = recording(store, owner["device_id"], text=TEXT)
+    meeting = recording(store, owner["device_id"], text=transcript)
     meetings.set_owner_name(store, owner["device_id"], "Owen Reed", 2000)
     final = FinalPassRepository(store)
     final.request(owner["device_id"], meeting)
@@ -80,7 +80,7 @@ async def vault_workspace(environment, tmp_path):
                 {
                     "start_ms": 0,
                     "end_ms": 900,
-                    "text": TEXT,
+                    "text": transcript,
                     "track": "mic_local",
                     "voice": "mic_local",
                 },

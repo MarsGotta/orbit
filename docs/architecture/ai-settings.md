@@ -56,12 +56,24 @@ streaming assistant tool calls.
 Meeting notes, including their map and reduce calls, and vault distillation
 use Anthropic's OpenAI-compatible `/v1/chat/completions` endpoint with a
 bearer key and strict JSON Schema. The processing client copies the outbound
-schema and moves unsupported numeric, string and array constraints into
-field descriptions when the selected provider kind is `anthropic`. For
-distillation, scalar property values use native JSON types. Arrays and
-objects use JSON text in a closed `{"json": "..."}` wrapper that the
+schema for Anthropic. Required keys, closed objects, basic types, the quote
+ID pattern and non-empty arrays remain structural. Non-empty strings use a
+single-character pattern where the field has no pattern of its own. Array
+and string maxima and the minimum quote timestamp go in field descriptions.
+See [Anthropic's schema limitations](https://platform.claude.com/docs/en/build-with-claude/structured-outputs#json-schema-limitations).
+
+In both meeting-note schemas, string and array maxima become descriptions.
+Distillation's `JsonValue` keeps scalar property values as native JSON types.
+Arrays and objects use JSON text in a closed `{"json": "..."}` wrapper that the
 processing client decodes before vault validation. The hub continues to
 validate the completed note and proposal with its own models.
+
+The distillation patch array has to describe both existing and new notes, with
+property names that can vary by vault. The prompt requires a frontmatter `type`
+patch for each new path. When the transcript changes a writable property declared
+by the vault or present in an existing note, the prompt calls for a cited property
+patch. The hub checks note conformance and leaves conflicting values for human review.
+
 Anthropic requests omit reasoning extensions for local templates. The
 privacy line names Anthropic as the destination.
 

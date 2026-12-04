@@ -1,13 +1,13 @@
 """Grounded patches, schema roles, conservative contradictions and strict write checks.
 
-A model's answer is checked note by note. Obsidian links and unreadable task
-dates are repaired without inventing anything; a note that still fails is left
+A model's answer is checked note by note. Links and unreadable task dates are
+repaired without inventing anything; a note that still fails is left
 out of the proposal with its cause in `dropped`, and the rest is proposed.
 """
 
 import contextlib
 import re
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 from ..errors import HubError
 from ..vault.markdown import links
@@ -31,6 +31,7 @@ DATE_FIELD = re.compile(
     re.MULTILINE,
 )
 VAULT_LINK = re.compile(r"\[([^]\n]+)\]\((/[^)]+)\)")
+MARKDOWN_DESTINATION = re.compile(r"\]\(([^)]+)\)")
 # Characters the vault refuses in a path (vault/paths.checked) that are only
 # characters in a file name, such as the time in «Meeting 10:30».
 REFUSED_IN_NAME = re.compile(r"[:\\\x00-\x1f]")
@@ -123,14 +124,18 @@ def build(value, content, snapshot, schema, material):
             continue
         roles[change["id"]] = role
         value["changes"].append(change)
-    _drop_broken_links(value, snapshot, failures)
+    _drop_broken_links(value, snapshot, failures, targets[2])
     meetings = [roles[c["id"]] for c in value["changes"]].count("meeting")
     if meetings != 1:
         # The meeting note anchors the proposal: without it nothing valid is left.
         value.update(changes=[], conflicts=[])
         if meetings == 0 and failures:
             raise failures[0]
-        raise ValueError("exactly_one_meeting_note_required")
+        raise refusal(
+            "exactly_one_meeting_note_required",
+            f"The proposal contains {meetings} meeting notes. Exactly one is required.",
+            meeting_notes=meetings,
+        )
     value["summary"] = data["summary"]
     return value
 
@@ -203,7 +208,7 @@ def _safe_name(path, snapshot):
 
 
 def _repair(text, source, targets):
-    """Obsidian links become Orbit's links, or words; an unreadable task date goes."""
+    """Resolve links against the proposal's known paths before validating them."""
 
     paths, basenames, renamed = targets
 
@@ -213,6 +218,24 @@ def _repair(text, source, targets):
         words = (label or target).strip()
         return f"[{words}](/{quote(found, safe='/')})" if found else words
 
+    def relative_link(match):
+        target = match[1]
+        if _allowed_destination(target):
+            return match[0]
+        path, marker, fragment = target.partition("#")
+        decoded = unquote(path)
+        if (
+            not decoded
+            or decoded != decoded.strip()
+            or decoded.startswith("/")
+            or any(c in decoded for c in "#?^|\\")
+        ):
+            return match[0]
+        # Standard Markdown resolves relative to the source directory. Use the exact
+        # catalogue match so a project with the same basename cannot steal the link.
+        found = resolve(source, path, paths)
+        return f"](/{quote(found, safe='/')}{marker}{fragment})" if found else match[0]
+
     def date(match):
         value = match[2].split()
         return match[0] if value and valid_date(value[0]) else ""
@@ -220,18 +243,28 @@ def _repair(text, source, targets):
     for old, new in renamed.items():
         for written in {old, quote(old, safe="/"), quote(old, safe="/:")}:
             text = text.replace(f"](/{written})", f"](/{quote(new, safe='/')})")
-    return DATE_FIELD.sub(date, WIKILINK.sub(link, text))
+    text = WIKILINK.sub(link, text)
+    return DATE_FIELD.sub(date, MARKDOWN_DESTINATION.sub(relative_link, text))
 
 
-def _drop_broken_links(value, snapshot, failures):
+def _dropped_link_targets(dropped, live, renamed):
+    gone = set()
+    for drop in dropped:
+        path = renamed.get(drop["path"], drop["path"])
+        # A leading slash is forbidden for a change and is normal for a link.
+        # Use it to identify the discarded draft without authorizing any write.
+        if path not in live:
+            gone.add("/" + quote(path, safe="/"))
+        if path.startswith("/") and not path.startswith("//") and path[1:] not in live:
+            gone.add(quote(path, safe="/"))
+    return gone
+
+
+def _drop_broken_links(value, snapshot, failures, renamed):
     """Links to notes no longer created become words; a link to nothing drops its note."""
     while True:
         kept = {c["path"] for c in value["changes"]}
-        gone = {
-            "/" + quote(d["path"], safe="/")
-            for d in value["dropped"]
-            if d["path"] not in snapshot and d["path"] not in kept
-        }
+        gone = _dropped_link_targets(value["dropped"], set(snapshot) | kept, renamed)
         conflicts = {c["id"]: c for c in value["conflicts"]}
         for change in value["changes"]:
             for number, line in enumerate(change["lines"]):
@@ -327,11 +360,15 @@ def _conflict(value, change, key, label, current, incoming, quote_ids):
     )
 
 
+def _allowed_destination(target):
+    return target.startswith(("/", "#", "https://", "http://", "orbit://"))
+
+
 def _new_links(text):
     if "[[" in text:
         raise ValueError("new_links_must_be_markdown")
-    for target in re.findall(r"\]\(([^)]+)\)", text):
-        if not target.startswith(("/", "#", "https://", "http://", "orbit://")):
+    for target in MARKDOWN_DESTINATION.findall(text):
+        if not _allowed_destination(target):
             raise ValueError("new_links_must_be_vault_absolute")
     for mark in ("📅", "⏳", "🛫", "✅"):
         for date in re.findall(mark + r"\s*([^\s]*)", text):
@@ -399,7 +436,11 @@ def exclude_links(changes):
 
 
 def _unlink(text, targets):
-    return VAULT_LINK.sub(lambda match: match[1] if match[2] in targets else match[0], text)
+    def label(match):
+        path = re.split(r"[#^?]", match[2], maxsplit=1)[0]
+        return match[1] if quote(unquote(path), safe="/") in targets else match[0]
+
+    return VAULT_LINK.sub(label, text)
 
 
 def validate_source(raw, path, schema):

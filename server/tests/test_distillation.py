@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+from copy import deepcopy
 
 import pytest
 from support_distillation import FILES, answer, distillation_client, prepare
@@ -123,8 +124,35 @@ async def test_invalid_model_never_applies(distillation_client, fault):
     proposal = await prepare(client, meeting)
     assert proposal["status"] == "failed" and proposal["error"]["code"]
     if fault == "incomplete":
-        assert proposal["error"]["max_completion_tokens"] == 4096
+        assert proposal["error"] == {
+            "code": "incomplete_completion",
+            "completion_tokens": 4096,
+            "max_completion_tokens": 4096,
+        }
     assert (await client.post(base(proposal) + "/apply")).status_code == 409
+    assert {p: (root / p).read_bytes().decode() for p in FILES} == FILES
+
+
+@pytest.mark.parametrize("count", [0, 2])
+async def test_failed_proposal_reports_how_many_meeting_notes_it_found(distillation_client, count):
+    client, root, meeting, responses, calls, _, _ = distillation_client
+    value = answer()
+    meeting_change = value["changes"].pop(0)
+    if count == 2:
+        duplicate = deepcopy(meeting_change)
+        duplicate["path"] = "Meetings/cedar-follow-up.md"
+        value["changes"].extend([meeting_change, duplicate])
+    responses.append(value)
+
+    failed = await prepare(client, meeting)
+    assert failed["status"] == "failed"
+    assert failed["changes"] == [] and failed["conflicts"] == [] and failed["dropped"] == []
+    saved = (await client.get(base(failed))).json()
+    assert saved["error"] == {
+        "code": "exactly_one_meeting_note_required",
+        "meeting_notes": count,
+    }
+    assert len(calls) == 1
     assert {p: (root / p).read_bytes().decode() for p in FILES} == FILES
 
 
