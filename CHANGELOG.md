@@ -49,6 +49,9 @@ English and Spanish; labels quoted below may use either language.
 - Avatars, status badges, progress cards, radio lists and matching icons use
   Kimen. The add-assistant dialog, attachment viewer and reply editor use the
   same dialog controls. Escape finishes closing the dialog before focus returns.
+- Generated chat surfaces use Orbit's colors for controls, status indicators
+  and charts. Text and control boundaries have stronger contrast in light
+  and dark appearances.
 - [Hub-v1](contracts/hub-v1.md) documents the voice, preference and conversation
   instruction APIs. [Hub storage v1](contracts/hub-storage-v1.md) describes the
   new records for external agents, voices and conversation settings.

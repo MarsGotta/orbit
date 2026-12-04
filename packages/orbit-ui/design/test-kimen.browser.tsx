@@ -2,9 +2,22 @@ import { KiSkeleton } from "@kimen/react/ki-skeleton";
 import { KiSpinner } from "@kimen/react/ki-spinner";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
+import { Switch } from "./Switch";
 import { Skeleton } from "./Skeleton";
 import { Loading } from "./Spinner";
 import { chooseTheme, followTheme } from "./theme";
+import { CONTROL_AA, contrastPairs, TEXT_AA } from "./test-kimen-contrast";
+import "@kimen/tokens/css/ki-badge";
+import "@kimen/tokens/css/ki-button";
+import "@kimen/tokens/css/ki-chart";
+import "@kimen/tokens/css/ki-checkbox";
+import "@kimen/tokens/css/ki-code-block";
+import "@kimen/tokens/css/ki-input";
+import "@kimen/tokens/css/ki-number-input";
+import "@kimen/tokens/css/ki-radio";
+import "@kimen/tokens/css/ki-segmented-control";
+import "@kimen/tokens/css/ki-select";
+import "@kimen/tokens/css/ki-textarea";
 import "./tokens.css";
 
 afterEach(() => {
@@ -71,3 +84,89 @@ it("keeps the loading announcement and paints decorative placeholders at the cal
     expect(partStyle(bars[index]!, "shape", "block-size")).toBe("9px");
   }
 });
+
+type Rgba = [number, number, number, number];
+
+function paint(probe: HTMLElement, token: string): Rgba {
+  expect(getComputedStyle(probe).getPropertyValue(`--ki-${token}`).trim(), token).not.toBe("");
+  probe.style.color = `var(--ki-${token})`;
+  return readColor(getComputedStyle(probe).color);
+}
+
+function readColor(value: string): Rgba {
+  const srgb = value.startsWith("color(srgb ");
+  const channels = value
+    .slice(value.indexOf("(") + (srgb ? "srgb ".length + 1 : 1), -1)
+    .split(/[ ,/]+/)
+    .map(Number);
+  const [red, green, blue, alpha = 1] = channels;
+  expect(channels.length, value).toBeGreaterThanOrEqual(3);
+  const divisor = srgb ? 1 : 255;
+  return [red! / divisor, green! / divisor, blue! / divisor, alpha];
+}
+
+function over([r, g, b, alpha]: Rgba, [red, green, blue]: Rgba): Rgba {
+  return [
+    r * alpha + red * (1 - alpha),
+    g * alpha + green * (1 - alpha),
+    b * alpha + blue * (1 - alpha),
+    1,
+  ];
+}
+
+function luminance([r, g, b]: Rgba): number {
+  const linear = (channel: number) =>
+    channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+}
+
+function ratio(foreground: Rgba, canvas: Rgba): number {
+  const a = luminance(over(foreground, canvas));
+  const b = luminance(canvas);
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+
+it("rejects ratios below AA even when their display value rounds up", () => {
+  const white = readColor("rgb(255, 255, 255)");
+  expect(ratio(readColor("rgb(119, 119, 115)"), white)).toBeLessThan(TEXT_AA);
+  expect(ratio(readColor("rgb(149, 149, 149)"), white)).toBeLessThan(CONTROL_AA);
+});
+
+it.each(["system", "light", "dark"] as const)(
+  "meets AA for the Kimen palette in %s",
+  async (choice) => {
+    chooseTheme(choice);
+    const scheme =
+      choice === "system"
+        ? matchMedia("(prefers-color-scheme: dark)").matches
+          ? "dark"
+          : "light"
+        : choice;
+    expect(getComputedStyle(document.documentElement).colorScheme).toBe(scheme);
+    const { container } = render(
+      <Switch checked={false} label="Archive drafts" onCheckedChange={() => {}} />,
+    );
+    const host = container.querySelector("ki-switch")!;
+    const track = () => partStyle(host, "track", "background-color");
+    await expect.poll(track).toBeTruthy();
+    const probe = document.createElement("span");
+    document.body.append(probe);
+    try {
+      const base = paint(probe, "surface-s2");
+      const failures = contrastPairs.flatMap(([foreground, background, minimum, underlay]) => {
+        const canvas = over(paint(probe, background), underlay ? paint(probe, underlay) : base);
+        const contrast = ratio(paint(probe, foreground), canvas);
+        const context = underlay ? ` over ${underlay}` : "";
+        return contrast >= minimum
+          ? []
+          : [`${foreground} on ${background}${context}: ${contrast} < ${minimum}`];
+      });
+      const trackContrast = ratio(readColor(track()!), base);
+      if (trackContrast < CONTROL_AA)
+        failures.push(`Orbit switch off track on surface-s2: ${trackContrast} < ${CONTROL_AA}`);
+      expect(failures, choice).toEqual([]);
+    } finally {
+      probe.remove();
+    }
+  },
+);

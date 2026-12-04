@@ -6,6 +6,27 @@ as a table or chart. Include a plain-text fallback with the same result or
 instructions for replying in text. Orbit uses that fallback when the client
 cannot show the surface.
 
+## Desktop theme
+
+Orbit owns its Kimen theme in
+[`packages/orbit-ui/design/kimen-theme.css`](../packages/orbit-ui/design/kimen-theme.css).
+It loads Kimen's core and reassigns public `--ki-*` properties on `:root`.
+Orbit's [palette](../packages/orbit-ui/design/tokens.css) supplies the colors
+and sets `color-scheme` from the system or the fixed Light and Dark choices.
+The same theme applies to both Orbit's controls and generated surfaces.
+
+Change a shared Orbit color in the palette, or change its mapping or
+contrast-specific value in the Kimen theme. Put shared appearance on
+semantic tokens and use component tokens for differences such as switch
+tracks. Keep each component's Kimen token stylesheet loaded with it. Kimen's
+preference modes apply over the default mapping through their own tokens.
+See the [Kimen theming guide](https://kimen.dev/docs/guides/theming/#build-your-own-theme).
+
+Run `bash scripts/check.sh ui` after changing the theme or upgrading Kimen.
+The design tests read the installed package's token graph. WebKit tests
+measure contrast using the resolved CSS colors and composite transparent
+colors over their backgrounds before comparing with the WCAG thresholds.
+
 ## Agent support
 
 | Agent | Tools for generating a surface | Can receive an action as a new turn |
