@@ -5,6 +5,7 @@ from copy import deepcopy
 
 import httpx
 import pytest
+from jsonschema import Draft202012Validator
 from pydantic import SecretStr
 from test_processing import completion, configuration, reply
 
@@ -46,6 +47,28 @@ def test_each_unsupported_limit_becomes_a_hint(keyword, value, hint):
 def test_supported_array_minimum_stays_structural(min_items):
     schema = {"type": "array", "minItems": min_items, "items": {"type": "string"}}
     assert anthropic_schema(schema) == schema
+
+
+@pytest.mark.parametrize("field", ["summary", "key", "speaker", "path", "before"])
+def test_distillation_wire_schema_distinguishes_empty_from_required_text(field):
+    from support_distillation import answer
+
+    from orbit_hub.distillation.material import answer_schema
+
+    content = answer()
+    validator = Draft202012Validator(anthropic_schema(answer_schema()))
+    validator.validate(content)
+    target = {
+        "summary": content,
+        "key": content["changes"][0]["properties"][0],
+        "speaker": content["quotes"][0],
+        "path": content["changes"][0],
+        "before": content["changes"][0]["lines"][0],
+    }[field]
+    target[field] = "\n"
+    assert validator.is_valid(content)  # A single line break still has one character.
+    target[field] = ""
+    assert validator.is_valid(content) is (field == "before")  # Empty before means append.
 
 
 def test_nested_schemas_are_adapted_but_names_and_data_are_retained():

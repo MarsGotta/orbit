@@ -58,6 +58,9 @@ English and Spanish; labels quoted below may use either language.
 
 ### Fixed
 
+- Vault distillation asks for an explicit frontmatter type on new notes and
+  a cited property patch when a meeting changes a stored property.
+  Anthropic's response schema also enforces non-empty text where required.
 - The hub answers parked external-agent mailbox polls during graceful
   shutdown and preserves cursor replay after restart.
 - Selects in generated chat surfaces use native controls on macOS 15 when
