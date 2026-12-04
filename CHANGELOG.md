@@ -7,13 +7,6 @@ English and Spanish; labels quoted below may use either language.
 
 ## [Unreleased]
 
-### Fixed
-
-- The hub includes the provider HTTP status in processing and AI discovery
-  logs. When processing fails and a note will not be retried, the hub reports
-  the cause and attempt count to the operator, including to Sentry when
-  configured, without meeting or provider response text.
-
 ## [0.18.0] - 2026-12-04
 
 ### Added
@@ -58,6 +51,14 @@ English and Spanish; labels quoted below may use either language.
 
 - Selects in generated chat surfaces use native controls on macOS 15 when
   WebKit lacks CSS anchor positioning. They submit the same action and values.
+- The hub includes the provider HTTP status in processing and AI discovery
+  logs. When processing fails and a note will not be retried, the hub reports
+  the cause and attempt count to the operator, including to Sentry when
+  configured, without meeting or provider response text.
+- The Mac real-test harness restores audio output and input with a fallback
+  when the previous device disappears. The test hub sets its default Orbit
+  voice from `ORBIT_TEST_SPEECH_URL`, `ORBIT_TEST_SPEECH_MODEL` and
+  `ORBIT_TEST_SPEECH_VOICE`.
 
 ### Compatibility
 
