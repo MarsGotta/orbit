@@ -367,7 +367,7 @@ async def test_each_function_routes_its_choice_without_changing_the_others(envir
         generic = OpenAIAgentSettings(
             "openai", url + "/v1", "operator", None, Path("/tmp/synthetic-mcp"), False
         )
-        model = assistant_model(registry, generic)
+        model = assistant_model(registry, generic, "lyra")
         from pydantic_ai import Agent
 
         await Agent(model).run("Invented")
@@ -620,3 +620,127 @@ async def test_operator_privacy_names_the_configured_destination(environment):
         note = next(f for f in result["functions"] if f["id"] == "meeting_notes")
         assert "model.example.test" in note["privacy"]
         assert "outside your hub" in note["privacy"]
+
+
+def test_api_model_saved_per_agent_over_legacy_choice(environment, tools_for_ai):
+    from dataclasses import replace
+    from uuid import uuid4
+
+    from fastapi.testclient import TestClient
+    from support_openai_compatible import serve
+    from test_openai_assistant import entry, next_event, send, turn_frames
+
+    from orbit_hub.storage import Store
+
+    settings, store, adapter = environment
+    _, mcp_config = tools_for_ai
+    original, alternate = Endpoint("cedar"), Endpoint("birch")
+    with serve(original.app) as a, serve(alternate.app) as b:
+        settings = replace(
+            settings,
+            agents=(
+                entry(a, mcp_config),
+                {**entry(a, mcp_config), "id": "linden", "name": "Linden"},
+            ),
+        )
+        headers = bearer(device(store))
+
+        def client():
+            return TestClient(
+                create_app(settings, store=store, speech=adapter), base_url="https://localhost"
+            )
+
+        # Seed the encrypted document through the old Mac's global operation.
+        with client() as http:
+            for name, url in (("cedar", a), ("birch", b)):
+                response = http.put(
+                    f"/v1/settings/ai/providers/{name}",
+                    headers=headers,
+                    json={"name": name.title(), "kind": "local", "base_url": url, "api_key": KEY},
+                )
+                assert response.status_code == 200, response.text
+            legacy = http.put(
+                "/v1/settings/ai/functions/assistants",
+                headers=headers,
+                json={"provider_id": "birch", "model": "birch"},
+            )
+            assert legacy.status_code == 200, legacy.text
+
+        # Reconstruct the old schema in the fixture, keeping the encrypted
+        # global choice. Opening it as an upgrade creates the missing table.
+        with store.transaction() as db:
+            db.execute("DROP TABLE IF EXISTS agent_model_choices")
+        Store(settings.data_dir, settings.key_file).close()
+
+        path = "/v1/agents/linden/model"
+        with client() as http:
+            view = http.get(path, headers=headers)
+            assert view.status_code == 200, view.text
+            assert view.json()["choice"] == {"provider_id": "birch", "model": "birch"}
+            assert view.json()["default_model"] == "modelo-sintetico"
+            assert {m["id"] for group in view.json()["options"] for m in group["models"]} == {
+                "cedar",
+                "birch",
+            }
+            assert KEY not in view.text
+            rejected = http.put(
+                path, headers=headers, json={"choice": {"provider_id": "cedar", "model": "absent"}}
+            )
+            assert rejected.status_code == 422, rejected.text
+            assert rejected.json()["code"] == "agent_model_not_offered"
+            assert rejected.json()["refusal"]["count"] == 2
+            too_long = http.put(
+                path, headers=headers, json={"choice": {"provider_id": "cedar", "model": "x" * 257}}
+            )
+            assert too_long.status_code == 422, too_long.text
+            assert too_long.json()["code"] == "agent_model_id_length"
+            assert too_long.json()["refusal"]["characters"] == 257
+            assert too_long.json()["refusal"]["max_characters"] == 256
+            saved = http.put(
+                path, headers=headers, json={"choice": {"provider_id": "cedar", "model": "cedar"}}
+            )
+            assert saved.status_code == 200, saved.text
+            assert saved.json()["choice"] == {"provider_id": "cedar", "model": "cedar"}
+            corrected = http.put(
+                "/v1/settings/ai/providers/cedar",
+                headers=headers,
+                json={
+                    "name": "Cedar",
+                    "kind": "local",
+                    "base_url": a,
+                    "models": [{"id": "cedar", "capabilities": ["text"]}],
+                },
+            )
+            assert corrected.status_code == 409, corrected.text
+            assert corrected.json()["code"] == "agent_model_in_use"
+            assert corrected.json()["refusal"]["count"] == 1
+
+        original.requests.clear()
+        alternate.requests.clear()
+        with (
+            client() as http,
+            http.websocket_connect("wss://localhost/v1/ws", headers=headers) as ws,
+        ):
+            assert next_event(ws)["event"] == "ready"
+            sessions = {}
+            for agent in ("linden", settings.agents[0]["id"]):
+                request = str(uuid4())
+                ws.send_json(
+                    {
+                        "v": 1,
+                        "id": request,
+                        "method": "chat.send",
+                        "params": {"agent_id": agent, "text": "Invented question"},
+                    }
+                )
+                frames = turn_frames(ws, request)
+                assert frames[-1]["event"] == "chat.completed", frames
+                sessions[agent] = frames[0]["data"]["session_id"]
+            cleared = http.put(path, headers=headers, json={"choice": None})
+            assert cleared.status_code == 200, cleared.text
+            assert cleared.json()["choice"] is None
+            assert http.get(path, headers=headers).json()["choice"] is None
+            continued = turn_frames(ws, send(ws, "Invented follow-up", sessions["linden"]))
+            assert continued[-1]["event"] == "chat.completed", continued
+        assert [model for _, model, _ in original.requests] == ["cedar", "modelo-sintetico"]
+        assert [model for _, model, _ in alternate.requests] == ["birch"]

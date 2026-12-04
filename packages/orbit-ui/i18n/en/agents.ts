@@ -1,4 +1,5 @@
 import { hubRefusalText } from "./hubRefusals";
+import { agentModelRefusals } from "./agentModelRefusals";
 import { workingFolderRefusal } from "./workingFolderRefusals";
 import { formatQuantity } from "../locale";
 import { numberFormat } from "../locale";
@@ -60,6 +61,7 @@ const refusals: Record<string, (numbers: Numbers) => string | undefined> = {
   ...Object.fromEntries(
     Object.entries(transcriptionRefusals).map(([code, value]) => [code, () => value]),
   ),
+  ...agentModelRefusals,
   invalid_working_folder: workingFolderRefusal,
   agent_not_found: (n) => {
     const agent = text(n, "agent_id");

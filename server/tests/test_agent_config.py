@@ -104,6 +104,7 @@ def test_an_agent_nobody_configured_reads_empty_and_with_every_group_on(hub, age
     assert response.json() == {
         "agent_id": agent_id,
         "kind": kind,
+        "model_selection": True,
         "voice_id": None,
         "voices": [],
         "default_voice_id": None,

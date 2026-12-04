@@ -1381,6 +1381,24 @@ upgrade and existing agent profiles need no backfill.
 
 Written by: `assistant/agent_config.py`.
 
+#### `agent_model_choices`
+
+An optional row per API, Claude Code or Codex agent. Upgrade creates the
+table without touching the encrypted AI registry. An OpenAI-compatible agent
+without a row can still inherit the registry's older `assistants` function
+choice. A row with both model and provider null explicitly selects the
+operator or runtime default, even if an older global choice exists. A
+vendor-runtime selection stores a model and a null provider. An API selection
+stores both identifiers; the provider's key stays sealed in `ai_settings`.
+
+| column | type | null | key | default | sealed |
+|---|---|---|---|---|---|
+| `agent_id` | `TEXT` | yes | 1 |  |  |
+| `provider_id` | `TEXT` | yes |  |  |  |
+| `model` | `TEXT` | yes |  |  |  |
+
+Written by: `ai/registry.py`.
+
 #### `transcription_preferences`
 
 One row, `id` 1: the older transcription preference, `{"model", "api_key"}`.
@@ -1483,9 +1501,10 @@ keep the recording for as long as they are kept.
 ## Removing an agent
 
 Removing an agent added from Orbit (`assistant/roster.py`) deletes, in one
-transaction, its rows from 9 tables: `added_agents`, `agent_profiles`,
+transaction, its rows from 10 tables: `added_agents`, `agent_profiles`,
 `agent_accounts`, `agent_access`, `agent_workspaces`, `agent_personalities`,
-`agent_skills`, `agent_voice_choices` and `agent_primary`. Its conversations stay, with its id. The
+`agent_skills`, `agent_voice_choices`, `agent_model_choices` and `agent_primary`.
+Its conversations stay, with its id. The
 route that removes it also deletes its folder under `agents/` in the data
 directory. As with a recording, the tables are named in a variable: a new
 table with rows of an agent has to join the list.

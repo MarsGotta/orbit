@@ -11,6 +11,10 @@ English and Spanish; labels quoted below may use either language.
 
 ### Added
 
+- Each API assistant can choose its own provider and tools-capable model
+  from Orbit's AI catalogue. Claude Code and Codex offer their runtime
+  models and a runtime default in the assistant's settings.
+
 - External assistants can claim conversation turns, stream text, save final
   replies and receive Stop requests through [agents-v1](contracts/agents-v1.md).
   The contract kit exercises the API with an [echo agent](integrations/example-agent/echo.py).

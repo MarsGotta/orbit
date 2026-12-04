@@ -78,11 +78,9 @@ class FunctionProcessing:
             await self.fallback.close()
 
 
-def assistant_model(registry, settings):
+def assistant_model(registry, settings, agent_id):
     """None asks the generic assistant to use its original configured model."""
-    if settings.provider != "openai":
-        return None
-    selected = registry.selected("assistants")
+    selected = registry.agent_model(agent_id, settings)
     if selected is None:
         return None
     from pydantic_ai.models.openai import OpenAIChatModel
@@ -100,6 +98,6 @@ def assistant_model(registry, settings):
 def wire_agents(hub):
     for agent in hub.agents.by_id.values():
         if agent.kind == "openai" and hasattr(agent.backend, "model_choice"):
-            agent.backend.model_choice = lambda settings=agent.settings: assistant_model(
-                hub.ai, settings
+            agent.backend.model_choice = lambda agent=agent: assistant_model(
+                hub.ai, agent.settings, agent.id
             )

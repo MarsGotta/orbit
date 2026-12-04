@@ -1,3 +1,5 @@
+import { CopyProvider } from "../../../i18n/CopyProvider";
+import { chooseOption, selectValue } from "../../../design/Select.test-utils";
 import { overlayContent } from "../../../design/test-overlay-dom";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { shadowScreen, shadowWithin } from "../../../test-shadow-screen";
@@ -588,5 +590,68 @@ describe("the assistant's hub working folder", () => {
       `La carpeta de trabajo ${cause}`,
     );
     expect(field.value).toBe(path);
+  });
+});
+
+describe("the assistant's model", () => {
+  it("saves a provider and model for this assistant and shows the saved choice", async () => {
+    const current = {
+      default_model: "invented-default",
+      choice: null,
+      options: [{ provider_id: "cedar", label: "Cedar", models: [{ id: "invented-tools" }] }],
+    };
+    replies.set("config:vega", {
+      outcome: "config",
+      config: { ...vegaConfig(), model_selection: true },
+    });
+    replies.set("models", { outcome: "agent_models", settings: current });
+    replies.set("model_save", {
+      outcome: "agent_models",
+      settings: { ...current, choice: { provider_id: "cedar", model: "invented-tools" } },
+    });
+    await renderVega();
+    const picker = await shadowScreen.findByRole("combobox", { name: "Modelo" });
+    await chooseOption(picker, "Cedar · invented-tools");
+    await waitFor(() =>
+      expect(calls).toContainEqual({
+        call: "model_save",
+        agent_id: "vega",
+        choice: { provider_id: "cedar", model: "invented-tools" },
+      }),
+    );
+    await waitFor(() =>
+      expect(JSON.parse(selectValue(picker))).toEqual({
+        provider_id: "cedar",
+        model: "invented-tools",
+      }),
+    );
+  });
+
+  it("can return a Codex assistant to the runtime default in English", async () => {
+    const current = {
+      default_model: null,
+      choice: { provider_id: null, model: "invented-model" },
+      options: [{ provider_id: null, models: [{ id: "invented-model" }] }],
+    };
+    replies.set("config:vega", {
+      outcome: "config",
+      config: { ...vegaConfig(), kind: "codex", model_selection: true },
+    });
+    replies.set("models", { outcome: "agent_models", settings: current });
+    replies.set("model_save", {
+      outcome: "agent_models",
+      settings: { ...current, choice: null },
+    });
+    render(
+      <CopyProvider choice="en">
+        <AgentCards agent={agent} target={VEGA} />
+      </CopyProvider>,
+    );
+    const picker = await shadowScreen.findByRole("combobox", { name: "Model" });
+    await chooseOption(picker, "Runtime default");
+    await waitFor(() =>
+      expect(calls).toContainEqual({ call: "model_save", agent_id: "vega", choice: null }),
+    );
+    await waitFor(() => expect(selectValue(picker)).toBe("null"));
   });
 });

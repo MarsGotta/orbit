@@ -3,4 +3,4 @@ import type { AiFunction } from "./AiFunction";
 import type { AiProvider } from "./AiProvider";
 import type { OrbitVoice } from "./OrbitVoice";
 
-export type AiSettings = { providers: Array<AiProvider>, functions: Array<AiFunction>, voices?: Array<OrbitVoice>, default_voice_id?: string, };
+export type AiSettings = { providers: Array<AiProvider>, functions: Array<AiFunction>, agent_models?: boolean, voices?: Array<OrbitVoice>, default_voice_id?: string, };

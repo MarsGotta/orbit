@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from ..errors import HubError
 from ..urls import protected_url
 
 Capability = Literal["text", "transcription", "word_timestamps", "speech", "tools"]
@@ -68,6 +69,46 @@ class Provider(Input):
 class Choice(Input):
     provider_id: str = Field(min_length=1, max_length=64, pattern=r"^[a-z0-9-]+$")
     model: str = Field(min_length=1, max_length=256)
+
+
+# As with other catalogue IDs, 256 characters leaves room for qualified
+# names while bounding settings storage. It does not bound inference.
+MAX_AGENT_MODEL_ID_CHARS = 256
+
+
+class AgentModel(Input):
+    model: str
+    provider_id: Annotated[str, Field(min_length=1, max_length=64, pattern=r"^[a-z0-9-]+$")] | None
+
+    @field_validator("model")
+    @classmethod
+    def bounded_id(cls, model):
+        size = len(model)
+        if not 1 <= size <= MAX_AGENT_MODEL_ID_CHARS:
+            raise HubError(
+                "agent_model_id_length",
+                f"The model ID has {size} characters; it needs 1 to {MAX_AGENT_MODEL_ID_CHARS}",
+                422,
+                {
+                    "characters": size,
+                    "min_characters": 1,
+                    "max_characters": MAX_AGENT_MODEL_ID_CHARS,
+                },
+            )
+        try:
+            model.encode()
+        except UnicodeEncodeError:
+            raise HubError(
+                "agent_model_id_encoding",
+                "The model ID contains invalid Unicode",
+                422,
+                {"characters": size},
+            ) from None
+        return model
+
+
+class AgentModelChoice(Input):
+    choice: AgentModel | None
 
 
 # A provider's voice is a short identifier. Bound the settings and outbound

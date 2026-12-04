@@ -1806,6 +1806,44 @@ path. Its default is `<data_dir>-workspaces/<agent_id>`, outside account storage
 `{"name","description","enabled","content"}`, `content` being the whole
 `SKILL.md`.
 
+### Assistant model
+
+When a hub supports changing an assistant's model, its configuration returns
+`model_selection: true`. Older Macs can ignore it. The paired routes
+`GET /v1/agents/{agent_id}/model` and `PUT /v1/agents/{agent_id}/model`
+both return the following shape.
+
+```json
+{
+  "default_model": "operator-model",
+  "choice": {"provider_id": "cedar", "model": "cedar-tools"},
+  "options": [
+    {"provider_id": "cedar", "label": "Cedar", "models": [{"id": "cedar-tools"}]}
+  ]
+}
+```
+
+PUT takes `{"choice":{"provider_id":"cedar","model":"cedar-tools"}}`.
+For Claude Code and Codex, `provider_id` and `default_model` are null,
+and a model entry may include a display `label`. With `{"choice":null}`,
+the API assistant uses its operator model and a vendor assistant uses its
+runtime default. The hub retains an older global `assistants` override for
+OpenAI-compatible agents until they have an explicit per-agent preference,
+including a saved null. The AI settings response advertises this feature as
+`agent_models: true`; legacy AI function requests keep their original shape.
+
+API options include only models with Tools capability. The hub refuses a
+choice outside the catalogue with `422 agent_model_not_offered`, carrying
+the model and available count. It refuses to remove a model or its Tools
+capability while assigned, with `409 agent_model_in_use` and an agent count.
+Hermes and external agents own their model choices. Their model routes
+refuse requests with `422 agent_model_managed_externally`.
+
+If Codex could not list models, the read keeps the current choice, returns
+an empty `options` list, and includes `catalogue_refusal` with `code`,
+`status` and `numbers`. Returning to the runtime default remains possible.
+Selecting a Codex model affects new threads; resume sends no model.
+
 ### Write
 
 Each write answers `200` with the agent's whole configuration, exactly as

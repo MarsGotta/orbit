@@ -16,4 +16,4 @@ kind: string,
 /**
  * Absolute hub workspace; absent on older hubs and other agent kinds.
  */
-working_folder?: string, personality: PersonalityConfig, access: AccessConfig, skills: SkillsConfig, };
+working_folder?: string, personality: PersonalityConfig, access: AccessConfig, skills: SkillsConfig, model_selection?: boolean, };

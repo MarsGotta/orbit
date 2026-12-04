@@ -93,9 +93,45 @@ wire_type! {
         pub functions: Vec<AiFunction>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[cfg_attr(feature = "ts", ts(optional))]
+        pub agent_models: Option<bool>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "ts", ts(optional))]
         pub voices: Option<Vec<OrbitVoice>>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[cfg_attr(feature = "ts", ts(optional))]
         pub default_voice_id: Option<String>,
+    }
+}
+wire_type! {
+    pub struct AgentModelChoice {
+        pub provider_id: Option<String>,
+        pub model: String,
+    }
+}
+wire_type! {
+    pub struct AgentModelItem {
+        pub id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "ts", ts(optional))]
+        pub label: Option<String>,
+    }
+}
+wire_type! {
+    pub struct AgentModelGroup {
+        pub provider_id: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "ts", ts(optional))]
+        pub label: Option<String>,
+        pub models: Vec<AgentModelItem>,
+    }
+}
+wire_type! {
+    pub struct AgentModels {
+        pub default_model: Option<String>,
+        pub choice: Option<AgentModelChoice>,
+        pub options: Vec<AgentModelGroup>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "ts", ts(optional))]
+        pub catalogue_refusal: Option<crate::agent_config::AgentRefusal>,
     }
 }

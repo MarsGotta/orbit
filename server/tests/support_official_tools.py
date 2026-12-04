@@ -164,6 +164,9 @@ def claude(args):
                     )
                 result()
                 continue
+            if "MODEL PICKER" in text:
+                result()
+                continue
             if broken_output(text):
                 continue
             if "CAPACITY" in text:
@@ -470,6 +473,43 @@ def codex():
                     },
                 }
             )
+        elif method == "model/list":
+            assert params["includeHidden"] is False
+            if Path(os.environ["ORBIT_TOOL_RECORD"]).with_name("deny-model-list").exists():
+                send({"id": msg["id"], "error": {"code": -32600, "message": SECRET}})
+                continue
+            cursor = params["cursor"]
+            visible = {
+                "id": "fixture-catalogue-id",
+                "model": "codex-fixture",
+                "upgrade": None,
+                "upgradeInfo": None,
+                "availabilityNux": None,
+                "displayName": "Fixture Codex",
+                "description": "Invented model catalogue entry",
+                "modelSpecialty": None,
+                "hidden": False,
+                "supportedReasoningEfforts": [],
+                "defaultReasoningEffort": "medium",
+                "inputModalities": ["text"],
+                "supportsPersonality": False,
+                "multiAgentVersion": None,
+                "additionalSpeedTiers": [],
+                "serviceTiers": [],
+                "defaultServiceTier": None,
+                "availableAccessPrograms": None,
+                "isDefault": True,
+            }
+            hidden = {**visible, "id": "hidden-id", "model": "codex-hidden", "hidden": True}
+            page = (
+                {"data": [visible], "nextCursor": "next"}
+                if cursor is None
+                else {
+                    "data": [hidden],
+                    "nextCursor": None,
+                }
+            )
+            send({"id": msg["id"], "result": page})
         elif method in ("thread/start", "thread/resume"):
             record({"method": method, "params": params})
             actions.codex_extensions(params["config"], record, method)
@@ -537,6 +577,10 @@ def codex():
                         )
                     )
                 notify("item/agentMessage/delta", itemId="text-1", delta="Bay request received.")
+                end()
+                continue
+            if "MODEL PICKER" in text:
+                notify("item/agentMessage/delta", itemId="text-1", delta="Model checked.")
                 end()
                 continue
             if broken_output(text):

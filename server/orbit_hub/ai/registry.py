@@ -23,14 +23,34 @@ def privacy_line(function, provider, model):
     return describe_privacy(function, provider, model).text
 
 
+def require_agent_option(choice, options):
+    if choice is not None and not any(
+        group["provider_id"] == choice.provider_id
+        and any(entry["id"] == choice.model for entry in group["models"])
+        for group in options
+    ):
+        raise HubError(
+            "agent_model_not_offered",
+            "Choose a provider and model offered for this assistant",
+            422,
+            {
+                "count": sum(len(group["models"]) for group in options),
+                "model": choice.model,
+                "provider_id": choice.provider_id,
+            },
+        )
+
+
 class Registry:
     def __init__(self, store, settings=None):
         self.store, self.settings = store, settings
 
     def read(self):
         with self.store.read_snapshot() as db:
-            row = db.execute("SELECT body FROM ai_settings WHERE id=1").fetchone()
-        return self._document(row)
+            return self._read(db)
+
+    def _read(self, db):
+        return self._document(db.execute("SELECT body FROM ai_settings WHERE id=1").fetchone())
 
     def _document(self, row):
         return (
@@ -40,6 +60,10 @@ class Registry:
         )
 
     def write(self, document):
+        with self.store.transaction() as db:
+            self._write(db, document)
+
+    def _write(self, db, document):
         body = json.dumps(document).encode()
         if len(body) > MAX_REGISTRY_BYTES:
             raise HubError(
@@ -48,12 +72,11 @@ class Registry:
                 numbers={"bytes": len(body), "max_bytes": MAX_REGISTRY_BYTES},
             )
         sealed = self.store.encrypt(body, CONTEXT)
-        with self.store.transaction() as db:
-            self.store.ensure_capacity(len(sealed))
-            db.execute(
-                "INSERT INTO ai_settings VALUES (1,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body",
-                (sealed,),
-            )
+        self.store.ensure_capacity(len(sealed))
+        db.execute(
+            "INSERT INTO ai_settings VALUES (1,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body",
+            (sealed,),
+        )
 
     def migrate(self):
         """At hub load, migrate once. The old row stays readable by older Macs."""
@@ -106,23 +129,100 @@ class Registry:
             raise HubError("ai_provider_missing", "The selected provider is no longer configured")
         return {**provider, "model": choice["model"]}
 
+    @staticmethod
+    def agent_options(providers):
+        options = []
+        for provider_id, provider in providers.items():
+            models = [{"id": m["id"]} for m in provider["models"] if "tools" in m["capabilities"]]
+            if models:
+                options.append(
+                    {"provider_id": provider_id, "label": provider["name"], "models": models}
+                )
+        return options
+
+    def agent_model(self, agent_id, settings, *, options=False):
+        with self.store.read_snapshot() as db:
+            doc = self._read(db)
+            choice = self._agent_choice(db, doc, agent_id, settings)
+        if options:
+            return self._agent_view(doc, settings, choice)
+        if choice is not None:
+            provider = doc["providers"][choice["provider_id"]]
+            return {**provider, "model": choice["model"]}
+        return None
+
+    @staticmethod
+    def _agent_choice(db, doc, agent_id, settings):
+        row = db.execute(
+            "SELECT provider_id,model FROM agent_model_choices WHERE agent_id=?", (agent_id,)
+        ).fetchone()
+        if row is not None:
+            return dict(row) if row["provider_id"] is not None else None
+        # Older Macs wrote a single override, effective only on OpenAI API agents.
+        return doc["functions"].get("assistants") if settings.provider == "openai" else None
+
+    def _agent_view(self, doc, settings, choice):
+        return {
+            "choice": choice,
+            "default_model": settings.model,
+            "options": self.agent_options(doc["providers"]),
+        }
+
+    def choose_agent_model(self, agent_id, choice, *, settings=None):
+        with self.store.transaction() as db:
+            if settings is not None:
+                doc = self._read(db)
+                require_agent_option(choice, self.agent_options(doc["providers"]))
+            if choice is not None:
+                self.store.ensure_capacity(
+                    len(choice.model.encode()) + len(choice.provider_id or "")
+                )
+            db.execute(
+                "INSERT INTO agent_model_choices(agent_id,provider_id,model) VALUES(?,?,?)"
+                " ON CONFLICT(agent_id) DO UPDATE SET provider_id=excluded.provider_id,"
+                " model=excluded.model",
+                (
+                    agent_id,
+                    choice.provider_id if choice else None,
+                    choice.model if choice else None,
+                ),
+            )
+        return (
+            self._agent_view(doc, settings, choice.model_dump() if choice else None)
+            if settings is not None
+            else None
+        )
+
     def save_provider(self, provider_id, provider, models, key):
-        document = self.read()
         entry = {
             **provider.model_dump(exclude={"models", "api_key"}),
             "id": provider_id,
             "models": models,
             "api_key": key,
         }
-        # Never invalidate an in-use selection when correcting capabilities.
-        for function, choice in document["functions"].items():
-            if function in FUNCTIONS and choice["provider_id"] == provider_id:
-                self.check(FUNCTIONS[function], choice["model"], entry)
-        for voice in document.get("voices", {}).values():
-            if voice["provider_id"] == provider_id:
-                self.check("speech", voice["model"], entry)
-        document["providers"][provider_id] = entry
-        self.write(document)
+        with self.store.transaction() as db:
+            document = self._read(db)
+            # Validate in the same transaction that publishes the catalogue.
+            for function, choice in document["functions"].items():
+                if function in FUNCTIONS and choice["provider_id"] == provider_id:
+                    self.check(FUNCTIONS[function], choice["model"], entry)
+            for voice in document.get("voices", {}).values():
+                if voice["provider_id"] == provider_id:
+                    self.check("speech", voice["model"], entry)
+            offered = {m["id"] for m in models if "tools" in m["capabilities"]}
+            for model, count in db.execute(
+                "SELECT model,COUNT(*) FROM agent_model_choices WHERE provider_id=? GROUP BY model",
+                (provider_id,),
+            ):
+                if model not in offered:
+                    raise HubError(
+                        "agent_model_in_use",
+                        "An assistant uses this model with tools",
+                        409,
+                        {"count": count, "provider_id": provider_id, "model": model},
+                    )
+            document["providers"][provider_id] = entry
+            self._write(db, document)
 
     @staticmethod
     def check(capability, model, provider):
@@ -257,7 +357,12 @@ class Registry:
                     "privacy_copies": privacy.copies,
                 }
             )
-        return {"providers": providers, "functions": functions, **self.public_voices(document)}
+        return {
+            "providers": providers,
+            "functions": functions,
+            "agent_models": True,
+            **self.public_voices(document),
+        }
 
     @staticmethod
     def public_voices(document):

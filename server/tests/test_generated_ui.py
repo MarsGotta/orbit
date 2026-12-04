@@ -343,6 +343,7 @@ def test_claude_sdk_passes_the_grant_only_in_the_current_turn_mcp_environment(mo
         workspaces=SimpleNamespace(current=lambda: Path("/invented/workspace")),
         environment=dict,
         instructions=lambda: NO_INSTRUCTIONS,
+        selected_model=lambda: None,
         mcp_server=lambda: {"env": {"ORBIT_MCP_AGENT": "cedar"}},
     )
     process = ClaudeProcess(backend, SimpleNamespace(emit=None), None)
