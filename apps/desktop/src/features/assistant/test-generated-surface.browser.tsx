@@ -8,6 +8,7 @@ import { MessageList } from "orbit-ui/features/assistant/MessageList";
 import { configureCopy } from "orbit-ui/i18n";
 import "orbit-ui/design/tokens.css";
 import "orbit-ui/design/kimen-theme.css";
+import { waitForInventoryPaint } from "./generated-surface-test-helpers";
 
 declare module "@vitest/browser/context" {
   interface BrowserCommands {
@@ -72,41 +73,40 @@ const inventory = {
   },
 };
 
-it.each([
+it.for([
   ["light", "rgb(91, 75, 219)", false],
   ["dark", "rgb(107, 91, 224)", true],
 ] as const)(
   "paints the inventory and lets controls take focus in %s",
-  async (theme, accent, reduced) => {
+  async ([theme, accent, reduced], { onTestFinished }) => {
     await commands.reduceMotion(reduced);
     chooseTheme(theme);
     configureCopy("en", ["en"], "Cedar");
     const answer = surface(inventory, "Bay four is open.");
     const send = vi.fn();
-    const report = vi.fn().mockResolvedValue(undefined);
+    const paint = new AbortController();
+    onTestFinished(() => paint.abort());
+    const report: NonNullable<React.ComponentProps<typeof MessageList>["report"]> = async (
+      issue,
+    ) => {
+      paint.abort(new Error(`Inventory render failed: ${issue.data?.cause ?? issue.code}`));
+    };
     render(
       <div style={{ width: "260px" }}>
         <MessageList messages={[answer]} send={send} report={report} />
       </div>,
     );
     const region = screen.getByRole("region", { name: "Assistant interface" });
-    await expect
-      .poll(
-        () =>
-          report.mock.calls[0]?.[0]?.data?.cause ??
-          Boolean(region.querySelector("ki-card")?.shadowRoot?.querySelector("slot")),
-      )
-      .toBe(true);
+    await waitForInventoryPaint(region, paint.signal);
     expect(region.querySelector("ki-list-item")?.textContent).toBe("Bay four");
-    await expect
-      .poll(() => region.querySelector("ki-stat")?.shadowRoot?.textContent)
-      .toContain("12");
+    expect(region.querySelector("ki-stat")?.shadowRoot?.textContent).toContain("12");
     const first = region.querySelector("ki-button");
-    const button = () => first?.shadowRoot?.querySelector("button");
-    await expect.poll(() => button() && getComputedStyle(button()!).backgroundColor).toBe(accent);
+    const button = first?.shadowRoot?.querySelector("button");
+    if (!button) throw new Error("Missing the first inventory button");
+    expect(getComputedStyle(button).backgroundColor).toBe(accent);
     await userEvent.click(region, { position: { x: 2, y: 2 } });
-    button()?.focus();
-    expect(first?.shadowRoot?.activeElement).toBe(button());
+    button.focus();
+    expect(first?.shadowRoot?.activeElement).toBe(button);
     await userEvent.keyboard("{Enter}{Tab}");
     const second = region.querySelectorAll("ki-button")[1];
     expect(second?.shadowRoot?.activeElement).toBe(second?.shadowRoot?.querySelector("button"));

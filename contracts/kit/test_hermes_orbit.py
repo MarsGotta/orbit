@@ -5,6 +5,8 @@ import importlib
 import json
 import os
 import secrets
+import time
+from contextlib import contextmanager
 from contextvars import ContextVar
 from enum import Enum
 from pathlib import Path
@@ -98,19 +100,78 @@ def register_plugin():
     return adapters["orbit"](SimpleNamespace(extra={})), tools
 
 
-def test_orbit_platform_delivers_live_and_edited_final_text(hermes, tmp_path, monkeypatch):
-    config = prepare(tmp_path / "hub", secrets.token_bytes(32))
-    pair = run(config, "pair-code").strip()
-    token = run(config, "agents", "add-external", "--id", "birch", "--name", "Birch").strip()
+@contextmanager
+def serve_adapter_hub(tmp_path_factory):
+    # A gateway can leave a five-second mailbox poll for the server to drain.
+    # Share a listener across cases to pay that shutdown cost once per hub.
+    config = prepare(tmp_path_factory.mktemp("hermes-adapters") / "hub", secrets.token_bytes(32))
     with serving(config) as url:
-        paired = pair_device(url, pair, "Birch Workshop Mac")
-        monkeypatch.setenv("ORBIT_HUB_URL", url)
-        monkeypatch.setenv("ORBIT_AGENT_TOKEN", token)
-        adapter, _ = register_plugin()
-        asyncio.run(text_exchange(adapter, url, paired["token"]))
+        yield config, url
 
 
-async def text_exchange(adapter, url, device_token):
+@pytest.fixture(scope="module")
+def adapter_hub(tmp_path_factory):
+    with serve_adapter_hub(tmp_path_factory) as hub:
+        yield hub
+
+
+@pytest.fixture(scope="module")
+def callback_hub(tmp_path_factory):
+    # The ten callback cases each pair their own device. Give them a separate
+    # hub so the other cases cannot spend their pairing attempts.
+    with serve_adapter_hub(tmp_path_factory) as hub:
+        yield hub
+
+
+def adapter_device(hub, monkeypatch, *permissions):
+    # Each case owns its mailbox, device, sessions and Hermes journal. A poll
+    # still draining from a previous installation cannot occupy this one's slot.
+    config, url = hub
+    agent_id = secrets.token_hex(8)
+    name = f"Birch Workshop {agent_id}"
+    flags = [part for permission in permissions for part in ("--permission", permission)]
+    token = run(config, "agents", "add-external", "--id", agent_id, "--name", name, *flags).strip()
+    pair = run(config, "pair-code").strip()
+    paired = pair_device(url, pair, name)
+    monkeypatch.setenv("ORBIT_HUB_URL", url)
+    monkeypatch.setenv("ORBIT_AGENT_TOKEN", token)
+    return url, paired["token"], agent_id, name
+
+
+@contextmanager
+def mac_for_agent(url, device_token, agent_id):
+    with connect(
+        url.replace("http", "ws", 1) + "/v1/ws",
+        additional_headers={"Authorization": f"Bearer {device_token}"},
+        open_timeout=TURN_SECONDS,
+    ) as mac:
+        event = json.loads(mac.recv(timeout=TURN_SECONDS))
+        assert event["event"] == "ready"
+        # A running hub publishes changes made by the administrator CLI.
+        deadline = time.monotonic() + TURN_SECONDS
+        try:
+            while not (
+                event["event"] in {"ready", "agents.changed"}
+                and any(agent["id"] == agent_id for agent in event["data"]["agents"])
+            ):
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise TimeoutError
+                event = json.loads(mac.recv(timeout=remaining))
+        except TimeoutError as exc:
+            raise AssertionError(
+                f"agent {agent_id} was not announced within {TURN_SECONDS} s"
+            ) from exc
+        yield mac
+
+
+def test_orbit_platform_delivers_live_and_edited_final_text(hermes, adapter_hub, monkeypatch):
+    url, device_token, agent_id, _ = adapter_device(adapter_hub, monkeypatch)
+    adapter, _ = register_plugin()
+    asyncio.run(text_exchange(adapter, url, device_token, agent_id))
+
+
+async def text_exchange(adapter, url, device_token, agent_id):
     preview_seen = asyncio.Event()
     entered = asyncio.Event()
 
@@ -130,44 +191,31 @@ async def text_exchange(adapter, url, device_token):
         await adapter.on_processing_complete(event, ProcessingOutcome.SUCCESS)
 
     adapter.process = process
-    headers = {"Authorization": f"Bearer {device_token}"}
-    assert await adapter.connect()
     try:
-        with connect(
-            url.replace("http", "ws", 1) + "/v1/ws",
-            additional_headers=headers,
-            open_timeout=TURN_SECONDS,
-        ) as mac:
-            assert json.loads(mac.recv(timeout=TURN_SECONDS))["event"] == "ready"
-            turn = send(mac, "chat.send", agent_id="birch", text="Find Ada Vale's workshop.")
+        with mac_for_agent(url, device_token, agent_id) as mac:
+            assert await adapter.connect()
+            turn = send(mac, "chat.send", agent_id=agent_id, text="Find Ada Vale's workshop.")
             await asyncio.wait_for(entered.wait(), TURN_SECONDS)
             assert (await asyncio.to_thread(receive, mac, "chat.delta", turn))["text"] == "Bay"
             preview_seen.set()
             result = await asyncio.to_thread(receive, mac, "chat.completed", turn)
             assert result["text"] == "Bay four." and result["persisted"]
-            empty = send(mac, "chat.send", agent_id="birch", text="No spoken answer")
+            empty = send(mac, "chat.send", agent_id=agent_id, text="No spoken answer")
             result = await asyncio.to_thread(receive, mac, "chat.completed", empty)
             assert result["status"] == "success" and result["text"] == ""
     finally:
         await adapter.disconnect()
 
 
-def test_tool_callbacks_follow_the_exact_input(hermes, tmp_path, monkeypatch):
-    config = prepare(tmp_path / "hub", secrets.token_bytes(32))
-    pair = run(config, "pair-code").strip()
-    argv = ["agents", "add-external", "--id", "birch", "--name", "Birch"]
-    for permission in ("events:read", "messages:write", "tools:devices"):
-        argv.extend(("--permission", permission))
-    token = run(config, *argv).strip()
-    with serving(config) as url:
-        paired = pair_device(url, pair, "Birch Workshop Mac")
-        monkeypatch.setenv("ORBIT_HUB_URL", url)
-        monkeypatch.setenv("ORBIT_AGENT_TOKEN", token)
-        adapter, tools = register_plugin()
-        asyncio.run(tool_exchange(adapter, tools, hermes, url, paired["token"]))
+def test_tool_callbacks_follow_the_exact_input(hermes, adapter_hub, monkeypatch):
+    url, device_token, agent_id, name = adapter_device(
+        adapter_hub, monkeypatch, "events:read", "messages:write", "tools:devices"
+    )
+    adapter, tools = register_plugin()
+    asyncio.run(tool_exchange(adapter, tools, hermes, url, device_token, agent_id, name))
 
 
-async def tool_exchange(adapter, tools, context, url, device_token):
+async def tool_exchange(adapter, tools, context, url, device_token, agent_id, device_name):
     from contextvars import copy_context
 
     first_started, second_started = asyncio.Event(), asyncio.Event()
@@ -187,7 +235,7 @@ async def tool_exchange(adapter, tools, context, url, device_token):
         )
         invoke = tools["orbit_devices"]
         result = json.loads(await asyncio.to_thread(invoke, {}, session_id=chat))
-        assert not result.get("isError") and "Birch Workshop Mac" in json.dumps(result)
+        assert not result.get("isError") and device_name in json.dumps(result)
         if event.text == "First Birch turn":
             old_callback = copy_context()
             first_started.set()
@@ -205,18 +253,13 @@ async def tool_exchange(adapter, tools, context, url, device_token):
         await adapter.on_processing_complete(event, ProcessingOutcome.SUCCESS)
 
     adapter.process = process
-    assert await adapter.connect()
     try:
-        with connect(
-            url.replace("http", "ws", 1) + "/v1/ws",
-            additional_headers={"Authorization": f"Bearer {device_token}"},
-            open_timeout=TURN_SECONDS,
-        ) as mac:
-            assert json.loads(mac.recv(timeout=TURN_SECONDS))["event"] == "ready"
-            first = send(mac, "chat.send", agent_id="birch", text="First Birch turn")
+        with mac_for_agent(url, device_token, agent_id) as mac:
+            assert await adapter.connect()
+            first = send(mac, "chat.send", agent_id=agent_id, text="First Birch turn")
             session = (await asyncio.to_thread(receive, mac, "chat.session", first))["session_id"]
             await asyncio.wait_for(first_started.wait(), TURN_SECONDS)
-            parallel = send(mac, "chat.send", agent_id="birch", text="Parallel Cedar turn")
+            parallel = send(mac, "chat.send", agent_id=agent_id, text="Parallel Cedar turn")
             assert (await asyncio.to_thread(receive, mac, "chat.completed", first))["text"] == (
                 "First Birch turn answered"
             )
@@ -234,38 +277,22 @@ async def tool_exchange(adapter, tools, context, url, device_token):
 
 @pytest.mark.parametrize("input_context", ["closing", "other-chat"])
 @pytest.mark.parametrize("callback", ["send", "edit-preview", "edit-final", "tool", "complete"])
-def test_callbacks_require_a_live_attempt(hermes, tmp_path, monkeypatch, input_context, callback):
-    config = prepare(tmp_path / "hub", secrets.token_bytes(32))
-    pair = run(config, "pair-code").strip()
-    token = run(
-        config,
-        "agents",
-        "add-external",
-        "--id",
-        "birch",
-        "--name",
-        "Birch",
-        "--permission",
-        "events:read",
-        "--permission",
-        "messages:write",
-        "--permission",
-        "tools:devices",
-    ).strip()
-    with serving(config) as url:
-        paired = pair_device(url, pair, "Birch Workshop Mac")
-        monkeypatch.setenv("ORBIT_HUB_URL", url)
-        monkeypatch.setenv("ORBIT_AGENT_TOKEN", token)
-        adapter, tools = register_plugin()
-        asyncio.run(
-            rejected_callback_exchange(
-                adapter, tools, hermes, url, paired["token"], input_context, callback
-            )
+def test_callbacks_require_a_live_attempt(
+    hermes, callback_hub, monkeypatch, input_context, callback
+):
+    url, device_token, agent_id, _ = adapter_device(
+        callback_hub, monkeypatch, "events:read", "messages:write", "tools:devices"
+    )
+    adapter, tools = register_plugin()
+    asyncio.run(
+        rejected_callback_exchange(
+            adapter, tools, hermes, url, device_token, agent_id, input_context, callback
         )
+    )
 
 
 async def rejected_callback_exchange(
-    adapter, tools, context, url, device_token, input_context, callback
+    adapter, tools, context, url, device_token, agent_id, input_context, callback
 ):
     callback_result = asyncio.get_running_loop().create_future()
     cedar_started, release_cedar = asyncio.Event(), asyncio.Event()
@@ -308,20 +335,15 @@ async def rejected_callback_exchange(
         callback_result.set_result(cause)
 
     adapter.process = process
-    assert await adapter.connect()
     try:
-        with connect(
-            url.replace("http", "ws", 1) + "/v1/ws",
-            additional_headers={"Authorization": f"Bearer {device_token}"},
-            open_timeout=TURN_SECONDS,
-        ) as mac:
-            assert json.loads(mac.recv(timeout=TURN_SECONDS))["event"] == "ready"
+        with mac_for_agent(url, device_token, agent_id) as mac:
+            assert await adapter.connect()
             if input_context == "other-chat":
-                cedar = send(mac, "chat.send", agent_id="birch", text="Cedar workshop")
+                cedar = send(mac, "chat.send", agent_id=agent_id, text="Cedar workshop")
                 await asyncio.wait_for(cedar_started.wait(), TURN_SECONDS)
             adapter.hub.polling.event_hooks["response"].append(record_async)
             adapter.hub.tools.event_hooks["response"].append(record)
-            birch = send(mac, "chat.send", agent_id="birch", text="Birch workshop")
+            birch = send(mac, "chat.send", agent_id=agent_id, text="Birch workshop")
             cause = await asyncio.wait_for(callback_result, TURN_SECONDS)
             await asyncio.wait_for(asyncio.gather(*adapter.closing), TURN_SECONDS)
             if callback != "complete":
@@ -368,20 +390,16 @@ async def invoke_callback(adapter, tools, context, callback, chat, event_id):
     return getattr(result, "error", None)
 
 
-def test_restarted_adapter_settles_a_claim_without_running_it_again(hermes, tmp_path, monkeypatch):
-    config = prepare(tmp_path / "hub", secrets.token_bytes(32))
-    pair = run(config, "pair-code").strip()
-    token = run(config, "agents", "add-external", "--id", "birch", "--name", "Birch").strip()
-    with serving(config) as url:
-        paired = pair_device(url, pair, "Birch Workshop Mac")
-        monkeypatch.setenv("ORBIT_HUB_URL", url)
-        monkeypatch.setenv("ORBIT_AGENT_TOKEN", token)
-        old, _ = register_plugin()
-        new, _ = register_plugin()
-        asyncio.run(restart_exchange(old, new, url, paired["token"]))
+def test_restarted_adapter_settles_a_claim_without_running_it_again(
+    hermes, adapter_hub, monkeypatch
+):
+    url, device_token, agent_id, _ = adapter_device(adapter_hub, monkeypatch)
+    old, _ = register_plugin()
+    new, _ = register_plugin()
+    asyncio.run(restart_exchange(old, new, url, device_token, agent_id))
 
 
-async def restart_exchange(old, new, url, device_token):
+async def restart_exchange(old, new, url, device_token, agent_id):
     entered = asyncio.Event()
     incoming = []
 
@@ -396,14 +414,9 @@ async def restart_exchange(old, new, url, device_token):
         await new.on_processing_complete(event, ProcessingOutcome.SUCCESS)
 
     old.process, new.process = lost, recovered
-    assert await old.connect()
-    with connect(
-        url.replace("http", "ws", 1) + "/v1/ws",
-        additional_headers={"Authorization": f"Bearer {device_token}"},
-        open_timeout=TURN_SECONDS,
-    ) as mac:
-        assert json.loads(mac.recv(timeout=TURN_SECONDS))["event"] == "ready"
-        turn = send(mac, "chat.send", agent_id="birch", text="Lost before answering")
+    with mac_for_agent(url, device_token, agent_id) as mac:
+        assert await old.connect()
+        turn = send(mac, "chat.send", agent_id=agent_id, text="Lost before answering")
         session = (await asyncio.to_thread(receive, mac, "chat.session", turn))["session_id"]
         try:
             await asyncio.wait_for(entered.wait(), TURN_SECONDS)
@@ -416,7 +429,7 @@ async def restart_exchange(old, new, url, device_token):
             same_chat = send(mac, "chat.send", session_id=session, text="The same conversation")
             refusal = await asyncio.to_thread(refused_turn, mac, same_chat)
             assert refusal["code"] == "turn_outcome_unknown"
-            follow_up = send(mac, "chat.send", agent_id="birch", text="After restart")
+            follow_up = send(mac, "chat.send", agent_id=agent_id, text="After restart")
             result = await asyncio.to_thread(receive, mac, "chat.completed", follow_up)
             assert result["status"] == "success"
         finally:
