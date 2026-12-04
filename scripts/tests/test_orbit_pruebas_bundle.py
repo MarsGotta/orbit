@@ -20,12 +20,13 @@ import unittest
 from pathlib import Path
 
 from driver_fixture import verified_driver_version
+from notice_fixture import PNPM_VERSION
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "macos" / "bundle.sh"
 INFO_PLIST = ROOT / "native" / "macos" / "Info.plist"
 
-OFFICIAL_TAURI = ["--dir", "apps/desktop", "tauri", "build", "--no-bundle"]
+OFFICIAL_TAURI = ["tauri", "build", "--no-bundle"]
 FEATURE = ["--features", "orbit-core/pruebas,orbit-desktop/pruebas"]
 VARIANT_CONFIG = ["--config", "src-tauri/tauri.pruebas.conf.json"]
 
@@ -48,7 +49,13 @@ class VariantBuildTests(unittest.TestCase):
                 tools / tool,
                 f'#!/bin/sh\nprintf "{tool}" >> "{self.calls}"\n'
                 f'for a in "$@"; do printf "\\t%s" "$a" >> "{self.calls}"; done\n'
-                f'printf "\\n" >> "{self.calls}"\n',
+                f'printf "\\n" >> "{self.calls}"\n'
+                + (
+                    f'[ "$PWD" = "{ROOT / "apps/desktop"}" ] || exit 97\n'
+                    f'if [ "$1" = --version ]; then echo "{PNPM_VERSION}"; fi\n'
+                    if tool == "pnpm"
+                    else ""
+                ),
             )
         driver = self.scratch / "cua-driver"
         self._executable(driver, f'#!/bin/sh\necho "cua-driver {verified_driver_version()}"\n')
