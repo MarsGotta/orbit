@@ -1,7 +1,7 @@
 name: orbit
 label: Orbit
 kind: platform
-version: 0.17.2
+version: 0.18.0
 requires_hermes: "==0.22.5"
 description: Orbit agents-v1 platform for Hermes Agent (tested with bf0203a794a07).
 requires_env:

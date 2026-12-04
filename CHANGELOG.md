@@ -7,43 +7,73 @@ English and Spanish; labels quoted below may use either language.
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-04
+
 ### Added
 
-- Settings can save a response language, tone and notes about the person on
-  the hub. Conversation instructions can be edited or removed from the chat
-  header. Claude Code, OpenAI-compatible agents and compatible `agents-v1`
-  connectors receive the current settings with each new turn. Codex reads them
-  when the conversation starts.
-
-- OpenClaw can connect to Orbit through the Orbit channel plugin. It uses
-  agents-v1 for live text, Kimen actions, clarification cards, authorized tools,
-  and Stop.
-
-- Hub owners can register external assistants with `orbit-hub agents`. The
-  agents-v1 API delivers conversation turns and Stop requests and accepts live
-  text and durable replies.
-- External assistants with the relevant permissions can publish Kimen
-  surfaces, receive validated clicks as new turns, and use Orbit's native
-  approval and clarification cards. The card reflects the assistant's
-  receipt for the person's decision.
-
-- External assistants can discover and call Orbit tools over agents-v1 during
-  a claimed chat turn. The hub owner grants tool groups at registration.
-  Mac actions keep a durable outcome that the assistant can check after a
-  lost response.
-
-- Hermes Agent profiles can connect to Orbit through the Orbit platform plugin,
-  with streamed replies, Kimen, native cards and access to their registered
-  Orbit tools. See `docs/hermes-orbit.md`.
-- Hub owners can use the Hermes Orbit plugin for new conversations with an
-  existing assistant such as Deimos. Each conversation keeps its original
-  transport, and the assistant keeps its name, wake phrase and Orbit voice.
+- External assistants can claim conversation turns, stream text, save final
+  replies and receive Stop requests through [agents-v1](contracts/agents-v1.md).
+  The contract kit exercises the API with an [echo agent](integrations/example-agent/echo.py).
+- With the granted permissions, external assistants can attach a Kimen surface
+  to the answer for their turn and receive validated clicks as new turns.
+  Native approval and clarification cards reflect the assistant's receipt for
+  the person's decision. Assistants can discover and call authorized Orbit
+  tools during a claimed turn and check the recorded outcome of a Mac action
+  after losing its response.
+- [Hermes Agent](docs/hermes-orbit.md) can connect through the Orbit platform
+  plugin. [OpenClaw](docs/openclaw-orbit.md) can connect through its Orbit channel
+  plugin. Both use `agents-v1`.
+- An existing Hermes assistant such as Deimos can use the plugin for new
+  conversations while earlier conversations keep their WebSocket sessions.
+  The assistant keeps its name, wake phrase and Orbit voice across transports.
+- Settings › General saves a response language, tone and notes about the
+  person on the hub. Add, edit or remove instructions from the chat header.
+  Claude Code, OpenAI-compatible agents and compatible `agents-v1` connectors
+  receive the current settings with each new turn. Set Codex instructions
+  before the first message. Codex reads the settings when its thread opens
+  and keeps them when it resumes. Hermes WebSocket sessions keep their own
+  system context.
 
 ### Changed
 
-- Orbit manages dictation and read-aloud for every assistant. Settings › AI
-  sets the listening provider and default voice. Each assistant can select and
-  preview an Orbit voice. The hub reports retired voice settings at startup.
+- Settings › AI chooses the listening provider and model for dictation. With
+  no selection, the hub uses its meeting transcription service. Read-aloud
+  uses the default Orbit voice or a saved voice selected for the assistant.
+  Each assistant can preview an Orbit voice in its settings.
+- Avatars, status badges, progress cards, radio lists and matching icons use
+  Kimen. The add-assistant dialog, attachment viewer and reply editor use the
+  same dialog controls. Escape finishes closing the dialog before focus returns.
+- [Hub-v1](contracts/hub-v1.md) documents the voice, preference and conversation
+  instruction APIs. [Hub storage v1](contracts/hub-storage-v1.md) describes the
+  new records for external agents, voices and conversation settings.
+
+### Fixed
+
+- Selects in generated chat surfaces use native controls on macOS 15 when
+  WebKit lacks CSS anchor positioning. They submit the same action and values.
+
+### Compatibility
+
+- Upgrade the hub first, then the Mac. A Mac 0.17.x can keep using chat with
+  the 0.18.0 hub. Calls and voice notes still use the same API with the hub's
+  audio configured. The new settings controls are in the 0.18.0 app.
+  The contract kit simulates Mac 0.17.1 requests for
+  [calls and voice notes](contracts/kit/test_external_agent.py)
+  and checks [Deimos's identity and voice across transport selection](contracts/kit/test_external_agent.py).
+- Record the intended provider, model and voice name before upgrading a hub
+  that uses Hermes speech, `[agents.speech]` or the former AI speech model
+  setting. The old configuration still loads. After the upgrade, check
+  `orbit_voice_startup` for each affected assistant's
+  effective voice. If `voice_id` is null, provision an Orbit voice and assign
+  it to the assistant or set it as the default. Read-aloud returns
+  `speech_not_configured` until a voice is set. Use the [paired settings API](contracts/hub-v1.md)
+  if the Mac has yet to upgrade. See [voice setup](docs/self-hosting.md#dictation-and-orbit-voices).
+- To enable an external agent, use `orbit-hub agents add-external` with the
+  permissions it needs and give the connector the resulting credential. For
+  an existing Hermes agent, use `orbit-hub agents attach-external`. Verify
+  that the plugin connects, then set `hermes_agents_v1_agent` and restart
+  the hub to route new conversations to it. Keep the WebSocket service for
+  existing conversations.
 
 ## [0.17.2] - 2026-12-03
 
