@@ -865,13 +865,12 @@ def wait_for_transcript(http: httpx.Client, recording: str) -> dict:
         time.sleep(TRANSCRIPT_POLL_SECONDS)
 
 
-def wait_for_note(http: httpx.Client, recording: str) -> dict:
-    """The recording's note document (`GET …/note`) once it is `ready`; fails
-    past `NOTE_SECONDS`."""
+def wait_for_note(http: httpx.Client, recording: str, *, states=("ready",)) -> dict:
+    """The note document (`GET …/note`) once it reaches an expected state."""
     deadline = time.monotonic() + NOTE_SECONDS
     while True:
         document = _answered(http.get(f"/v1/recordings/{recording}/note"))
-        if document["state"] == "ready":
+        if document["state"] in states:
             return document
         if time.monotonic() >= deadline:
             raise HubFailed(

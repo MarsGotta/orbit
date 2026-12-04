@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { shadowScreen, shadowWithin } from "../../test-shadow-screen";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OpenNoteSnapshot } from "../../bridge/generated/OpenNoteSnapshot";
+import { configureCopy, getCopy } from "../../i18n";
 import { NoteDetail } from "./NoteDetail";
 import { library, writingNote, writtenNote } from "./test-notes";
 
@@ -18,6 +19,36 @@ function detail(
 function tabs() {
   return screen.getAllByRole("tab").map((tab) => tab.textContent);
 }
+
+it.each([
+  ["es", "No se oyó a nadie en esta grabación."],
+  ["en", "No speech was detected in this recording."],
+] as const)("shows a terminal no-speech note in %s with its retry actions", (language, text) => {
+  configureCopy(language, [language], "Deimos");
+  try {
+    const note = writingNote();
+    note.recording_id = "cedar-silence";
+    note.progress.summary = { state: "done", cause: { kind: "no_speech" } };
+    note.progress.transcript = { state: "done", cause: null };
+    note.transcript.pending_chunks = 0;
+    note.transcript.turns = [];
+    const { send } = detail(note);
+    const copy = getCopy().noteScreen;
+    expect(screen.getByText(text)).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText(copy.preparing)).toBeNull();
+    expect(screen.getByRole("button", { name: getCopy().notes.retranscribe })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: copy.retry }));
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({ command: "note_regenerate", recording_id: note.recording_id }),
+    );
+    fireEvent.click(screen.getByRole("tab", { name: copy.summaryTab }));
+    expect(screen.getByRole("button", { name: copy.redoSummary })).toBeTruthy();
+    expect(screen.getByRole("tabpanel").querySelector('[aria-busy="true"]')).toBeNull();
+  } finally {
+    configureCopy("es", ["es"], "Deimos");
+  }
+});
 
 it("restores each recording’s chosen tab after Notes unmounts", () => {
   const first = { ...writtenNote(), recording_id: "remember-first" };

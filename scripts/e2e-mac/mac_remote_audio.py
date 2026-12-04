@@ -70,8 +70,8 @@ class RemoteAudio:
         return ",".join(str(pid) for pid, command in self.system.processes() if command in allowed)
 
     def _remote_probe(self):
-        # Only the isolated app/helper may read audio during this trial. No
-        # process names, device listings or unrelated pids enter the evidence.
+        # Only the isolated app/helper may read fixture audio during this trial.
+        # A refusal names only the blocking reader and the fixture sinks it reads.
         route = json.loads(
             self.system.run_checked(str(self.remote_executable), "--probe", self._remote_readers())
         )

@@ -61,7 +61,9 @@ UIDs, virtual transport, live devices, and input and output streams. Hardware,
 renamed substitutes and aggregate/multi-output sinks fail. Any aggregate whose
 active subdevices contain a fixture sink also fails, even if not selected.
 Any other process reading a fixture device fails conservatively: a separate
-monitor could forward it to hardware. Only Orbit Pruebas and its helper,
+monitor could forward it to hardware. The refusal gives that reader's PID and
+bundle ID or executable name, plus the names of the fixture devices it reads.
+Only Orbit Pruebas and its helper,
 identified by exact executable paths, may read them; a reader of another device
 (Siri on the built-in microphone) cannot hear them. An unreadable
 CoreAudio property fails closed; an object that went away since it was listed
@@ -108,6 +110,8 @@ On a consented, idle Mac with isolated fixtures, the reviewer must:
    without uninstalling anything. Confirm no speech starts with a failed
    preflight, the player exits, and the original default input and unchanged
    output settings are preserved. Check both ordinary failure and interruption.
+   With a consented input-only fixture reading BlackHole silently, confirm the
+   refusal names its PID, bundle ID or executable name, and the BlackHole device.
 4. Confirm actual remote audio is captured while AVPlayer targets the virtual
    device. This native behavior cannot be inferred from a Linux replay. Record
    timings and any capture/speech failures; do not count skipped as passed.

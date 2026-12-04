@@ -63,6 +63,7 @@ app_type! {
         Ready { preview: String },
         Failed {},
         NotConfigured {},
+        NoSpeech {},
     }
 }
 
@@ -176,6 +177,8 @@ app_type! {
         /// The hub has no processing model: not the user's fault, nor the Mac's.
         NotConfigured {},
         Failed {},
+        /// The hub found no speech to write a note from.
+        NoSpeech {},
         /// The hub could not be read.
         HubUnavailable {},
     }

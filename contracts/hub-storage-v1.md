@@ -1006,6 +1006,10 @@ columns whose context is `note-` followed by the column's name: what the note
 is written from, the note, the owner's edits, and the edits set aside when it
 was written again.
 
+For a completed empty transcript, `state` is `failed` and `error` holds
+`{code:"no_speech",words:0,segments}`. Generation attempts are unchanged,
+`next_attempt` is zero, and any prior note and its edits remain stored.
+
 | column | type | null | key | default | sealed |
 |---|---|---|---|---|---|
 | `device_id` | `TEXT` | no | 1 |  |  |

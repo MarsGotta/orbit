@@ -99,6 +99,7 @@ const base = {
     },
     hubUnavailable: "Sin conexión con el hub: sigue cuando vuelva.",
     noteFailed: "No se pudo escribir la nota",
+    noSpeech: "No se oyó a nadie en esta grabación.",
     noteFailedBody: "El hub no pudo escribirla. Vuelve a intentarlo.",
     notConfigured:
       "El hub no tiene un modelo para escribir notas. Configúralo en el hub y vuelve a intentarlo.",

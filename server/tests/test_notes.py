@@ -16,6 +16,7 @@ from test_meeting_language_and_title import routes_only
 
 from orbit_hub import error_reports
 from orbit_hub.app import create_app
+from orbit_hub.meeting_final_pass import FinalPassRepository
 from orbit_hub.meetings import repository as meetings
 from orbit_hub.notes import NoteRepository, NotesWorker
 from orbit_hub.processing import ProcessingClient, ProcessingError
@@ -215,13 +216,60 @@ async def test_exhausted_note_retries_keep_http_cause_for_mac_and_operator(envir
     assert "synthetic-note-key" not in telemetry
 
 
-async def test_an_empty_transcript_is_not_sent_to_the_model(notes):
-    worker, store, owner, model, clock = notes
-    identity = recording(store, owner, text="   ")
+@pytest.mark.parametrize("groups", [1, 8])
+async def test_completed_empty_groups_leave_a_note_without_speech(notes, groups):
+    worker, store, owner, model, _clock = notes
+    identity = str(uuid4())
+    for sequence in range(groups):
+        put(store, owner, identity, "mic_local", sequence, capture_epoch_id=str(uuid4()))
+    finalize(store, owner, identity, groups, tracks=("mic_local",))
+    for _ in range(groups):
+        job = store.groups.claim(1000)
+        assert job is not None
+        store.groups.finish(job, "   ")
+    assert store.groups.claim(1000) is None
     request(worker, owner, identity)
-    await step(worker, clock)
+    with LogLines() as logged:
+        assert await worker.run_once()
+        assert not await worker.run_once()
     document = worker.repository.document(owner, identity)
-    assert document["error"]["code"] == "transcript_empty" and model.calls == []
+    assert (document["state"], document["error"], document["note"], model.calls) == (
+        "failed",
+        {"code": "no_speech", "words": 0, "segments": groups},
+        None,
+        [],
+    )
+    assert not logged.with_event("note_generation_failed")
+    [line] = logged.with_event("note_without_speech")
+    assert (line["level"], line["code"], line["numbers"]) == (
+        "INFO",
+        "no_speech",
+        {"words": 0, "segments": groups},
+    )
+    assert document["attempts"] == 0 and document["next_attempt_ms"] is None
+
+
+async def test_an_empty_transcript_with_failed_groups_is_still_a_failure(notes):
+    worker, store, owner, model, _clock = notes
+    identity = recording(store, owner, transcribed=False)
+    while job := store.groups.claim(1000):
+        store.groups.fail(job, "transcription_failed", NOW, terminal=True)
+    final = FinalPassRepository(store)
+    assert final.request(owner, identity)
+    final.fail(final.claim(), {"code": "transcription_failed"})
+    request(worker, owner, identity)
+    with LogLines() as logged:
+        assert await worker.run_once()
+    document = worker.repository.document(owner, identity)
+    assert document["state"] == "failed"
+    assert document["error"] == {
+        "code": "note_transcript_incomplete",
+        "attempt": 1,
+        "segments": 0,
+        "failed_groups": 2,
+    }
+    assert model.calls == []
+    assert len(logged.with_event("note_generation_failed")) == 1
 
 
 async def test_without_a_processing_model_the_note_says_so(notes):
@@ -289,6 +337,31 @@ async def test_regenerating_keeps_done_marks_and_sets_text_edits_aside(notes):
     document = worker.repository.document(owner, identity)
     assert document["note"]["template_id"] == "project"
     assert document["edits"] == {"done": {task: True}}
+
+
+async def test_empty_regeneration_settles_without_losing_an_edit_made_during_it(notes):
+    from orbit_hub.notes.models import EditRequest
+
+    worker, store, owner, model, clock = notes
+    identity = recording(store, owner)
+    request(worker, owner, identity)
+    await step(worker, clock)
+    final = FinalPassRepository(store)
+    assert final.request(owner, identity)
+    final.complete(final.claim(), {"words": [], "spans": [], "audio_ms": 2000, "language": "es"})
+    request(worker, owner, identity)
+    job = worker.repository.claim(NOW)
+    assert job is not None
+    worker.repository.edit(
+        owner, identity, EditRequest(base_revision=job["revision"], title="Cedar"), NOW
+    )
+
+    await worker.generate(job)
+
+    document = worker.repository.document(owner, identity)
+    assert document["state"] == "failed" and document["error"]["code"] == "no_speech"
+    assert document["edits"]["title"] == "Cedar"
+    assert [call["purpose"] for call in model.calls] == ["note"]
 
 
 async def test_a_note_being_written_when_the_hub_stopped_is_written_again(notes):

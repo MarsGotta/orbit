@@ -30,6 +30,14 @@ export interface NoteFailure {
   retry: AppCommand;
 }
 
+export function regenerateNote(note: OpenNoteSnapshot): AppCommand {
+  return {
+    command: "note_regenerate",
+    recording_id: note.recording_id,
+    template_id: templateOf(note),
+  };
+}
+
 /**
  * Why a meeting has no note, when something failed: the transcript the hub
  * gave up on, or the note it could not write. Each says what to do and
@@ -51,11 +59,7 @@ export function noteFailure(note: OpenNoteSnapshot): NoteFailure | null {
         summary.cause?.kind === "not_configured"
           ? getCopy().noteScreen.notConfigured
           : getCopy().noteScreen.noteFailedBody,
-      retry: {
-        command: "note_regenerate",
-        recording_id: note.recording_id,
-        template_id: templateOf(note),
-      },
+      retry: regenerateNote(note),
     };
   }
   return null;
@@ -66,9 +70,14 @@ export function notRequested(note: OpenNoteSnapshot): boolean {
   return note.summary === null && note.progress.summary.cause?.kind === "not_requested";
 }
 
+export function hasNoSpeech(note: OpenNoteSnapshot): boolean {
+  return note.progress.summary.cause?.kind === "no_speech";
+}
+
 /** «Orbit está preparando tu nota»: after the recording, while a step is left. */
 export function isPreparing(note: OpenNoteSnapshot): boolean {
-  if (isRecording(note.progress) || noteFailure(note) || notRequested(note)) return false;
+  if (isRecording(note.progress) || noteFailure(note) || notRequested(note) || hasNoSpeech(note))
+    return false;
   return STEP_KEYS.some((key) => note.progress[key].state !== "done");
 }
 

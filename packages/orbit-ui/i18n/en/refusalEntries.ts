@@ -12,15 +12,14 @@ import type { Refusal, RefusalCode } from "../../bridge/refusal";
 import { openSettings, rearm, systemPrivacy, NoticeAction } from "./notices/types";
 
 /**
- * A refused order as the person sees it: something they can fix,
- * work still in progress, or a failure with the generic message and its code.
+ * A refused order as the person sees it, including an intentional stop.
  * The interceptor reads this as it reads the notice catalogue.
  * The words say what to do; the refusal's numbers stay in the log.
  */
 export type RefusalEntry =
   | { class: "failed"; text?: (refusal: Refusal) => string | undefined }
   | {
-      class: "fixable" | "working";
+      class: "fixable" | "working" | "done";
       text: (refusal: Refusal) => string;
       action?: (refusal: Refusal) => NoticeAction;
     };
@@ -132,7 +131,7 @@ export const refusalEntries: Record<RefusalCode, RefusalEntry> = {
     },
   },
   privacy_stopped: {
-    class: "fixable",
+    class: "done",
     text: () => "Everything is stopped. Rearm Orbit to continue.",
     action: () => rearm,
   },

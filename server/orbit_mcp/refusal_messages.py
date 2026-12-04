@@ -120,6 +120,7 @@ ERROR_MESSAGES = {
     "recording_not_found": "That recording does not exist in the hub: neither its audio nor its closure has arrived. Check the identifier with orbit_meetings.",
     "note_not_requested": "Nobody has requested that recording's note from the Mac yet, so it does not exist. This does not mean the meeting has no content: read its transcript with orbit_transcript.",
     "note_not_configured": "The hub has no model configured to write notes, so that recording's note has not been written. This is not a meeting failure: read its transcript with orbit_transcript.",
+    "note_no_speech": "No speech was detected in that recording, so the hub skipped its note.",
     "note_waiting_transcript": "That recording's note is waiting for its transcription to finish; there is no note to read yet. Read what is transcribed so far with orbit_transcript.",
     "note_generating": "The model is writing that recording's note now; there is no note to read yet. Request it again in a couple of minutes.",
     "note_queued": "That recording's note failed for a transient cause and the hub will retry automatically; there is no note to read yet.",

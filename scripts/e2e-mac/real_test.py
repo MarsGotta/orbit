@@ -1014,6 +1014,7 @@ class RealTest:
 def write_report(directory: Path, ev: dict, results: list[dict]) -> None:
     """report.json for machines, report.txt for people. No content but the
     synthetic meeting's, which is invented."""
+    voice = ev.get("voice_note")
     data = {
         "language": ev.get("language", "es"),
         "results": results,
@@ -1037,6 +1038,14 @@ def write_report(directory: Path, ev: dict, results: list[dict]) -> None:
         "lifecycle": ev.get("lifecycle"),
         "native_edit": ev.get("native_edit"),
         "listening_choice": ev.get("listening_choice"),
+        "voice_note": {
+            "phrase": voice.get("phrase"),
+            "duration_ms": voice.get("duration_ms"),
+            "transcript": voice.get("transcript"),
+            "spoken_seconds": (voice.get("spoken") or {}).get("seconds"),
+        }
+        if voice
+        else None,
         "drafts": ev.get("drafts"),
         "welcome_skipped": ev.get("welcome_skipped"),
     }

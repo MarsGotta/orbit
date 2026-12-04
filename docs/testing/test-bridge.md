@@ -302,6 +302,9 @@ is deliberately held, the run speaks the next unique script lines, once. The
 route check follows the rest of the spoken script. An abandoned wake phrase
 fails check 7, leaves 18 unchecked and permits the remaining independent checks.
 The harness never waits out a speech-model download in a silent meeting.
+After check 19 saves the silent recording, it waits for the note's terminal
+`no_speech` reason with zero words and verifies that the same meeting's row
+explains the outcome. Check 10 still treats an error-level log as a failure.
 
 On the reviewer Mac, rebuild Orbit Pruebas and run separate Spanish and English
 passes. Require 24/24 for each, inspect the four native-state flags and unchanged
@@ -314,6 +317,14 @@ still run. Both passes use the listening model the isolated hub selects in
 Settings › AI from `ORBIT_TEST_WHISPER_URL` and `ORBIT_TEST_WHISPER_MODEL`.
 Before check 11, the English pass reads that choice into `listening_choice`
 in `report.json`. Verify its provider and model against the hub's selection.
+On a recall failure, compare the synthesized phrase, recorded PCM duration and
+returned transcript in `report.json` under `voice_note`. The time spent
+sending the phrase includes both harness pauses. If the first words are absent,
+read the fixture note's WAV with `voice_note_audio` on Orbit Pruebas's local
+socket before the next run replaces its data. Compare its first second with
+the synthesized input on BlackHole. Submit that same captured clip through
+the isolated hub's listening route and compare its response with the Orbit
+transcript. Keep the fixture audio outside Git.
 For notes and vault distillation, set `ORBIT_TEST_PROCESSING_KIND` and
 `ORBIT_TEST_PROCESSING_MODEL` as described in the
 [provider variables](../../CONTRIBUTING.md#the-real-test-harness-and-orbit-pruebas).

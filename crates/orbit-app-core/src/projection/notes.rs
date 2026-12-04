@@ -42,6 +42,14 @@ pub(crate) fn project_row(row: MeetingRow, now_ms: i64, zone: &LocalZone) -> Not
                 .take(PREVIEW_CHARS)
                 .collect(),
         }),
+        NoteState::Failed
+            if note
+                .error
+                .as_ref()
+                .is_some_and(|error| error.code == "no_speech") =>
+        {
+            Some(NoteHeadlineSnapshot::NoSpeech {})
+        }
         NoteState::Failed => Some(NoteHeadlineSnapshot::Failed {}),
         NoteState::NotConfigured => Some(NoteHeadlineSnapshot::NotConfigured {}),
         NoteState::Unknown => None,
@@ -76,6 +84,7 @@ pub(crate) fn follow_writing<'a>(
     for item in list {
         let written = matches!(item.headline, Some(NoteHeadlineSnapshot::Ready { .. }));
         let in_progress = !written
+            && !matches!(item.headline, Some(NoteHeadlineSnapshot::NoSpeech {}))
             && (matches!(
                 item.state,
                 NoteListState::Recording | NoteListState::Uploading | NoteListState::Transcribing

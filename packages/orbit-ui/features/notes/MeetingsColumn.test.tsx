@@ -27,6 +27,16 @@ function deferred() {
 }
 
 describe("the list of meetings", () => {
+  it("uses a neutral line for a recording without speech", () => {
+    const notes = notesSnapshot();
+    const first = notes.list[0]!;
+    first.headline = { phase: "no_speech" };
+    column(notes);
+    const link = screen.getByRole("link", { name: /No se oyó a nadie en esta grabación/ });
+    expect(within(link).getByText("No se oyó a nadie en esta grabación.")).toBeTruthy();
+    expect(link.querySelector('[data-tone="failed"], [data-tone="working"]')).toBeNull();
+  });
+
   it("groups the meetings by day, each with its title, time and one line", () => {
     column();
     const list = screen.getByRole("complementary", { name: "Lista de reuniones" });

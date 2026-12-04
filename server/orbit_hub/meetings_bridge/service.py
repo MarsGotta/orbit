@@ -260,6 +260,8 @@ class MeetingsBridgeService:
         closes every 20 s of audio, so those are the waits Deimos is given.
         """
         if state == "failed":
+            if numbers.get("cause") == "no_speech":
+                raise MeetingsBridgeError(409, "note_no_speech", numbers)
             raise MeetingsBridgeError(503, "note_failed", numbers)
         if state == "queued":
             next_ms = numbers.get("retry_at_ms")

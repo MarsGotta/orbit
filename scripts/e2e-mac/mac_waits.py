@@ -176,6 +176,7 @@ def note(state: dict, ident):
             "short_summary": headline.get("short_summary"),
             "recording_id": row.get("recording_id"),
             "title": row.get("title"),
+            **({"error": headline["error"]} if headline.get("error") is not None else {}),
         }
     state["seen"] = f"transcript «{row.get('transcript')}», note «{headline.get('state', 'none')}»"
     return None

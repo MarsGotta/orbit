@@ -58,6 +58,15 @@ English and Spanish; labels quoted below may use either language.
 
 ### Fixed
 
+- Orbit records a command blocked by the local privacy stop as an intentional
+  stop and still offers local rearm where it explains the refusal.
+- When a completed transcript is empty, the hub skips note generation
+  without reporting a processing failure. Notes explains the outcome on the
+  meeting's page and in the list, with summary and transcription retries still available.
+- The Mac real-test harness names the blocking reader's PID, bundle ID or
+  executable name, and fixture input devices when remote playback is unsafe.
+  Its voice-note report retains the captured duration and transcript when
+  recall fails.
 - macOS packaging requires the pinned pnpm version and reports the cause of
   third-party license listing failures.
 - The hub answers parked external-agent mailbox polls during graceful
