@@ -156,7 +156,10 @@ SSH:
   `blackhole-2ch`, `blackhole-16ch` (check 25), `switchaudio-osx` and voices for the selected language
   (two English voices for the English pass), plus the corresponding on-device
   speech recognition; the run
-  switches the audio input and restores it afterwards. All presses, typing and readings inside
+  switches the audio input and restores it afterwards. Check 22 also routes playback
+  to BlackHole temporarily. If the previous device disconnects, the harness tries
+  the system-effects output, then the built-in speakers, or the built-in microphone
+  for input. The report records any change of device. All presses, typing and readings inside
   Orbit Pruebas use its [test bridge](docs/testing/test-bridge.md), including
   check 16's native menu snapshot. CuaDriver is started only around check 21,
   which reads macOS accessibility before and during recording. Active labels
@@ -167,7 +170,19 @@ SSH:
 - `dry-run --language en` covers the English pass; `dry-run` defaults to Spanish.
   Both walk the same orchestrator and checks on Linux against the example
   states in `scripts/e2e-mac/dry-run-examples/`. It proves the logic of the
-  checks, not Orbit, and the gate runs it.
+  checks, not Orbit, and the gate runs it. The isolated hub provisions its default
+  voice against a loopback catalogue fixture. Playback is replayed.
+
+Set the provider variables in the test server's environment for a real run.
+
+| Variable | Value |
+|---|---|
+| `ORBIT_TEST_WHISPER_URL` | Meeting transcription server URL |
+| `ORBIT_TEST_PROCESSING_URL` | OpenAI-compatible chat completions endpoint for notes |
+| `ORBIT_TEST_PROCESSING_KEY_FILE` | Private credential file for the notes provider |
+| `ORBIT_TEST_SPEECH_URL` | Base URL of the OpenAI-compatible voice server, with optional `/v1`. The hub reads `/v1/models` and sends speech requests to `/v1/audio/speech`. |
+| `ORBIT_TEST_SPEECH_MODEL` | Speech model ID from that server's catalogue |
+| `ORBIT_TEST_SPEECH_VOICE` | Voice name accepted by that model. The isolated hub uses it as the default Orbit voice. |
 
 **`run` sends real keystrokes and clicks to the Mac.** Use it
 only with the Mac owner's consent, on a Mac with nobody at the keyboard, with

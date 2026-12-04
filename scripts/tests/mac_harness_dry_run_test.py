@@ -162,6 +162,20 @@ def test_the_dry_run_starts_and_stops_the_real_test_hub(good):
     assert "Uvicorn running" in log
 
 
+def test_dry_hub_starts_with_an_effective_orbit_voice(good):
+    _, directory = good
+    log = (directory / "hub.log").read_text(encoding="utf-8")
+    voices = [
+        json.loads(line)["numbers"]
+        for line in log.splitlines()
+        if '"event": "orbit_voice_startup"' in line and '"code": "hermes_voice_retired"' in line
+    ]
+    assert len(voices) == 1
+    assert voices[0]["agent_id"] == "default"
+    assert voices[0]["voice_id"], voices[0]
+    assert voices[0]["voice"] == "fixture-narrator"
+
+
 @pytest.mark.parametrize("number", ALL)
 def test_each_check_fails_against_its_spoiled_example(number, tmp_path):
     results, _ = dry_run.run(f"bad-{number}", tmp_path)
@@ -228,6 +242,25 @@ def test_a_saved_input_no_longer_connected_does_not_stop_the_next_run(tmp_path):
     assert "«Auriculares de Alina» is no longer connected" in done["restored_input"]
     assert not paths.previous_input.exists()
     assert system.input == "Micrófono del MacBook Pro"
+
+
+@pytest.mark.parametrize("during_recording", (False, True))
+def test_disconnected_input_is_replaced_with_the_built_in_microphone(tmp_path, during_recording):
+    paths = mac_side.Paths(tmp_path)
+    example = dry_run.Example("good")
+    system = dry_run.DryRunSystem(example, paths)
+    system.input = "BlackHole 2ch"
+    mac = mac_side.Mac(paths, system, dry_run.DryRunOrbit(example))
+    paths.own.mkdir()
+    previous = "Fixture USB microphone"
+    if during_recording:
+        restored = mac.switch_input(previous)
+        assert restored["changed"] is True
+    else:
+        paths.previous_input.write_text(previous + "\n", encoding="utf-8")
+        restored = mac.restore(1)
+        assert not paths.previous_input.exists()
+    assert system.input == "Micrófono del MacBook Pro", restored
 
 
 def test_the_note_s_language_is_read_before_its_dictionaries():
@@ -1748,6 +1781,75 @@ def test_failed_privacy_key_stops_fixture_playback_before_restoring_physical_out
         mac.native("privacy-playback")
     assert not system.playing
     assert system.output == "Fixture speakers"
+
+
+@pytest.mark.parametrize(
+    "effects,speakers,expected,fail_shortcut",
+    (
+        ("Fixture monitor", True, "Fixture monitor", False),
+        ("BlackHole 16ch", True, "MacBook Pro Speakers", False),
+        (None, True, "MacBook Pro Speakers", False),
+        ("Detached dock", False, "BlackHole 2ch", False),
+        ("Fixture monitor", True, "Fixture monitor", True),
+    ),
+)
+def test_privacy_playback_reports_the_audio_route_after_airplay_disappears(
+    tmp_path, monkeypatch, effects, speakers, expected, fail_shortcut
+):
+    class AirPlayMac(dry_run.DryRunSystem):
+        def __init__(self, example, paths):
+            super().__init__(example, paths)
+            self.output = "AirPlay"
+            self.outputs = {
+                "AirPlay": "150",
+                "BlackHole 2ch": "108",
+                "BlackHole 16ch": "91",
+                "Fixture monitor": "80",
+            }
+            if speakers:
+                self.outputs["MacBook Pro Speakers"] = "79"
+            instances.append(self)
+
+        def switch_audio(self, command):
+            args = command[1:]
+            if args == ("-c", "-t", "system"):
+                return (0, effects + "\n", "") if effects else (1, "", "no system output")
+            if args == ("-a", "-t", "output", "-f", "cli"):
+                return (
+                    0,
+                    "".join(
+                        f"{name},output,{ident},fixture-{ident}\n"
+                        for name, ident in self.outputs.items()
+                    ),
+                    "",
+                )
+            if args == ("-c", "-t", "output"):
+                return 0, self.output + "\n", ""
+            if args[:3] == ("-t", "output", "-i"):
+                self.output = next(name for name, ident in self.outputs.items() if ident == args[3])
+                self.outputs.pop("AirPlay", None)
+                return 0, "", ""
+            return super().switch_audio(command)
+
+        def native_key(self, action, text):
+            if fail_shortcut and action == "privacy":
+                return 1, "", "fixture privacy shortcut failed"
+            return super().native_key(action, text)
+
+    instances = []
+    monkeypatch.setattr(dry_run, "DryRunSystem", AirPlayMac)
+    results, directory = dry_run.run("good", tmp_path)
+    playback = next(row for row in results if row["number"] == 22)
+    report = (directory / "report.txt").read_text(encoding="utf-8")
+    assert instances[0].output == expected, playback
+    if expected == "BlackHole 2ch":
+        assert playback["status"] == "fail"
+        assert "still «BlackHole 2ch»" in report
+    else:
+        assert playback["status"] == ("fail" if fail_shortcut else "pass"), playback
+        if fail_shortcut:
+            assert "fixture privacy shortcut failed" in playback["detail"]
+        assert f"«AirPlay» output disconnected. Using «{expected}»" in report
 
 
 @pytest.mark.parametrize("damage", (None, "checksum", "frames"))

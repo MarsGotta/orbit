@@ -2,8 +2,8 @@
 
 The hub runs from the tree under test (`server/`), with its own port, data
 directory and `orbit.toml` under `~/.orbit-pruebas/`, listening only on
-the test server's tailnet address. It uses the real Whisper and the real note model
-(`[processing]`, whose key file is named here and read only by the hub), and
+the test server's tailnet address. It uses Whisper, an Orbit voice and the note
+model (`[processing]`, whose key file is named here and read only by the hub), and
 talks to the test profile of Hermes served on its own loopback port. Both are
 started by the test and stopped by it, by the process group it created, also
 when the test fails. Production is never touched: other ports, other
@@ -54,6 +54,18 @@ def required_environment(name: str) -> str:
     if not value:
         raise RuntimeError(f"{name} is missing; see CONTRIBUTING.md, on the real test on the Mac")
     return value
+
+
+def speech_environment(providers: dict | None = None) -> dict[str, str]:
+    environment = {}
+    for field in ("URL", "MODEL", "VOICE"):
+        name = f"ORBIT_TEST_SPEECH_{field}"
+        environment[name] = (
+            required_environment(name)
+            if providers is None
+            else providers[f"speech_{field.lower()}"]
+        )
+    return environment
 
 
 @dataclass(frozen=True)
@@ -356,7 +368,7 @@ def pairing_code(paths: Paths) -> str:
     return done.stdout.strip()
 
 
-def start_hub(paths: Paths, host: str, port: int, log: Path) -> Process:
+def start_hub(paths: Paths, host: str, port: int, log: Path, providers: dict | None) -> Process:
     return Process(
         "test hub",
         [
@@ -371,6 +383,7 @@ def start_hub(paths: Paths, host: str, port: int, log: Path) -> Process:
             str(port),
         ],
         log,
+        {**os.environ, **speech_environment(providers)},
         ledger=paths.processes,
     )
 
@@ -425,6 +438,48 @@ def tailnet_is_secure(app):
     return wrapped
 
 
+def configure_voice(settings) -> None:
+    import asyncio
+
+    from orbit_hub.ai.discovery import discover
+    from orbit_hub.ai.registry import Registry
+    from orbit_hub.ai.routes import saved_models
+    from orbit_hub.ai.types import Model, Provider, Voice
+    from orbit_hub.errors import HubError
+    from orbit_hub.storage import Store
+
+    environment = speech_environment()
+    model = environment["ORBIT_TEST_SPEECH_MODEL"]
+    provider_id = "acceptance-speech"
+    voice_id = "acceptance-voice"
+    provider = Provider(
+        name="Acceptance speech",
+        kind="api",
+        base_url=environment["ORBIT_TEST_SPEECH_URL"],
+        models=[Model(id=model, capabilities=["speech"])],
+    )
+    voice = Voice(
+        provider_id=provider_id, model=model, voice=environment["ORBIT_TEST_SPEECH_VOICE"]
+    )
+    try:
+        models = saved_models(provider, asyncio.run(discover(provider, None)))
+        # Use the same validated, encrypted registry as the paired settings
+        # routes. Populate it before create_app reports each effective voice.
+        store = Store(settings.data_dir, settings.key_file, settings.storage_quota_bytes)
+        try:
+            registry = Registry(store, settings)
+            registry.save_provider(provider_id, provider, models, None)
+            registry.save_voice(voice_id, voice)
+            registry.choose_default_voice(voice_id)
+        finally:
+            store.close()
+    except HubError as refusal:
+        details = f" {refusal.numbers}" if refusal.numbers else ""
+        raise SystemExit(
+            f"cannot configure the test Orbit voice: {refusal.code}: {refusal}{details}"
+        ) from None
+
+
 def serve(arguments: list[str]) -> None:
     parser = argparse.ArgumentParser(description="Test hub of Orbit's real test on the Mac")
     parser.add_argument("--config", type=Path, required=True)
@@ -440,6 +495,7 @@ def serve(arguments: list[str]) -> None:
     from orbit_hub.config import Settings
 
     settings = Settings.load(options.config)
+    configure_voice(settings)
     # The same server options as `orbit-hub serve` (orbit_hub/cli.py).
     uvicorn.run(
         tailnet_is_secure(create_app(settings)),

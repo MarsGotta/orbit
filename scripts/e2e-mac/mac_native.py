@@ -135,7 +135,7 @@ class NativeChecks:
 
     def native_playback(self):
         self.activate()
-        with self.system.silent_output():
+        with self.system.silent_output() as restoration:
             try:
                 reply = self.orbit.call(
                     {
@@ -166,7 +166,7 @@ class NativeChecks:
                     self.audio_state({"playing": False})
                 except (MacFailure, OSError, ValueError):
                     self._close_ours(32)
-        return {"before": before, "after": after}
+        return {"before": before, "after": after, **restoration}
 
     def native_privacy(self):
         self.activate()

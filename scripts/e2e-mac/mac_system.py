@@ -23,6 +23,13 @@ from mac_controls import MacFailure
 BLACKHOLE = "BlackHole 2ch"
 
 
+def is_builtin_audio(name: str) -> bool:
+    return any(
+        part in name.casefold()
+        for part in ("macbook", "built-in", "internal", "integrad", "interno")
+    )
+
+
 class System:
     def run(self, *command: str) -> tuple[int, str, str]:
         """Runs a command to its end: exit code, stdout and stderr."""
@@ -75,6 +82,62 @@ class System:
 
     def select_audio_device(self, direction: str, device_id: str) -> None:
         self.run_checked("SwitchAudioSource", "-t", direction, "-i", device_id)
+
+    def current_audio_device(self, direction: str) -> str:
+        return self.run_checked("SwitchAudioSource", "-c", "-t", direction).strip()
+
+    def restore_audio_device(self, direction: str, previous: str) -> tuple[str, str | None]:
+        devices = self.audio_devices(direction)
+        if previous not in devices:
+            cause = (
+                f"«{previous}» output disconnected"
+                if direction == "output"
+                else f"«{previous}» is no longer connected"
+            )
+        elif direction == "output" and previous.casefold().startswith("blackhole"):
+            cause = f"previous output «{previous}» is a BlackHole device"
+        else:
+            try:
+                self.select_audio_device(direction, devices[previous])
+                if self.current_audio_device(direction) == previous:
+                    return previous, None
+                cause = f"«{previous}» {direction} did not become current"
+            except MacFailure as failure:
+                cause = f"could not restore «{previous}» {direction}: {failure}"
+            devices = self.audio_devices(direction)
+
+        physical = {
+            name: ident
+            for name, ident in devices.items()
+            if not name.casefold().startswith("blackhole")
+        }
+        effects = ""
+        if direction == "output":
+            code, name, _ = self.run("SwitchAudioSource", "-c", "-t", "system")
+            if code == 0:
+                effects = name.strip()
+        alternatives = dict.fromkeys(
+            [effects, *(name for name in physical if is_builtin_audio(name))]
+        )
+        current = self.current_audio_device(direction)
+        for name in alternatives:
+            if name not in physical:
+                continue
+            if name != current:
+                try:
+                    self.select_audio_device(direction, physical[name])
+                except MacFailure as failure:
+                    cause += f". Could not select «{name}» ({failure})"
+                current = self.current_audio_device(direction)
+            if current == name:
+                return name, f"{cause}. Using «{name}»"
+        fallback = (
+            "system-effects or built-in output" if direction == "output" else "built-in input"
+        )
+        detail = f"{cause}. No usable {fallback}. Listed {direction}s {list(devices)}"
+        if current in physical:
+            return current, f"{detail}. Keeping current {direction} «{current}»"
+        raise MacFailure(f"{detail}. Current {direction} is still «{current}»")
 
     def processes(self) -> list[tuple[int, str]]:
         output = self.run_checked("ps", "-axo", "pid=,comm=")
@@ -174,24 +237,28 @@ class System:
         outputs = self.audio_devices("output")
         if BLACKHOLE not in outputs:
             raise MacFailure(f"missing «{BLACKHOLE}» output; listed outputs: {list(outputs)}")
-        previous = self.run_checked("SwitchAudioSource", "-c", "-t", "output").strip()
+        previous = self.current_audio_device("output")
         if previous not in outputs:
             raise MacFailure(
                 f"current «{previous}» output missing; listed outputs: {list(outputs)}"
             )
+        restoration = {}
+        failure = None
         try:
             self.select_audio_device("output", outputs[BLACKHOLE])
-            observed = self.run_checked("SwitchAudioSource", "-c", "-t", "output").strip()
+            observed = self.current_audio_device("output")
             if observed != BLACKHOLE:
                 raise MacFailure("playback is not routed to BlackHole; no playback started")
-            yield
+            yield restoration
+        except (MacFailure, OSError, ValueError, KeyError) as cause:
+            failure = cause
+            raise
         finally:
-            outputs = self.audio_devices("output")
-            if previous not in outputs:
-                raise MacFailure(
-                    f"«{previous}» output disconnected; listed outputs: {list(outputs)}"
-                )
-            self.select_audio_device("output", outputs[previous])
+            _, note = self.restore_audio_device("output", previous)
+            if note:
+                if failure is not None:
+                    raise MacFailure(f"{failure}. Audio restoration note · {note}") from failure
+                restoration["output_restore_note"] = note
 
     def clear_clipboard(self):
         subprocess.run(["pbcopy"], input=b"", check=True, timeout=10)
