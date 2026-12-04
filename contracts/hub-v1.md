@@ -1140,7 +1140,7 @@ announces `recording.changed`. The body is at most 512 KiB.
 | field | `revision` | integer | grows with each edit and each new note |
 | field | `attempts` | integer | generation attempts |
 | field | `next_attempt_ms` | integer \| null | when the hub tries again, while `waiting_transcript` or `queued` |
-| field | `error` | object \| null | the last failure: its `code` and numbers |
+| field | `error` | object \| null | the last failure: its `code` and numbers, including `status` for a processing provider's HTTP refusal |
 | field | `template_id` | string \| null | the template asked for; null when the hub chose |
 | field | `note` | object \| null | what the model wrote, without the user's edits; null until written |
 | field | `edits` | {title?,sections?,done} \| null | the user's edits; null when none. After a regeneration only `done` stays |
@@ -1186,6 +1186,7 @@ Pairing, upload and finalization remain device-specific. See the
   that pending audio must upload from there.
   `note` is null or `{state,revision,attempts,next_attempt_ms,error,
   template_id,note,edited:{sections},superseded_available,updated_at_ms}`.
+  The `error` has the same shape as in [the note document](#the-note-document).
 - `GET /v1/recordings/{uuid}/turns?offset=` →
   `{turns:[{at_ms,speaker_key,text}],next_offset,total}`. Names come from the
   document's `speakers`. Pages allow 256 KiB JSON turns and at least one turn;

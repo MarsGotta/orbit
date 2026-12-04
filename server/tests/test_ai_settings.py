@@ -9,9 +9,11 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
 from support_client_e2e import tcp_server
 from support_synthetic_stt import form_fields
+from test_error_reports import FakeSentry, LogLines
 from test_meeting_language_and_title import routes_only
 from test_meeting_views import bearer
 
+from orbit_hub import error_reports
 from orbit_hub.app import create_app
 
 KEY = "synthetic-ai-key-never-real"
@@ -197,6 +199,36 @@ async def test_bad_key_and_slow_endpoint_refused_without_saving(environment, mon
         result = (await http.get("/v1/settings/ai", headers=bearer(owner))).json()
         assert not any(p["id"] == "cedar" for p in result["providers"])
         assert KEY not in failed.text + slow.text + caplog.text
+
+
+@pytest.mark.parametrize(
+    ("status", "code"), [(502, "ai_provider_http_error"), (401, "ai_key_invalid")]
+)
+async def test_provider_discovery_reports_the_same_http_cause_as_the_refusal(
+    environment, status, code
+):
+    settings, store, adapter = environment
+    app = create_app(settings, store=store, assistant=adapter, speech=adapter)
+    owner, endpoint = device(store), Endpoint()
+    endpoint.status = status
+    with FakeSentry() as sentry, LogLines() as logged:
+        error_reports.start(error_reports.ErrorReportsConfiguration(dsn=sentry.dsn), "fixture")
+        try:
+            async with tcp_server(endpoint.app) as url, routes_only(app) as http:
+                failed = await add(http, owner, url)
+        finally:
+            error_reports.stop()
+    assert failed.status_code == 502
+    assert failed.json()["code"] == code
+    assert failed.json()["refusal"]["provider_status"] == status
+    lines = logged.with_event("ai_discovery_failed")
+    events = [item for _, item in sentry.items() if item["tags"]["code"] == code]
+    assert (len(lines), len(events)) == (1, 1)
+    [line], [event] = lines, events
+    assert line["code"] == code
+    assert line["numbers"] == event["extra"] == {"provider_status": status}
+    assert line["op"] == event["tags"]["op"] == failed.json()["op"]
+    assert KEY not in failed.text + json.dumps(logged.lines) + b"".join(sentry.bodies).decode()
 
 
 async def test_load_migrates_legacy_key_and_separates_function_choices(environment):

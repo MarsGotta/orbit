@@ -9,6 +9,7 @@ from pathlib import Path
 import httpx
 import pytest
 from pydantic import SecretStr, ValidationError
+from test_error_reports import LogLines
 
 from orbit_hub.config import Settings
 from orbit_hub.processing import ProcessingClient, ProcessingConfiguration, open_client
@@ -260,6 +261,28 @@ async def test_neither_refusals_nor_logs_carry_the_secret_or_the_material(caplog
     rendered = repr(caught.value.as_dict()) + caplog.text
     assert SECRET not in rendered
     assert "transcripción sintética" not in rendered
+
+
+@pytest.mark.parametrize(
+    ("status", "code"), [(502, "provider_http_error"), (401, "provider_rejected_credential")]
+)
+async def test_processing_log_keeps_http_status_without_provider_or_meeting_text(status, code):
+    marker = "invented upstream response body"
+    client = client_for(lambda _: reply(status, text=marker))
+    try:
+        with LogLines() as logged, pytest.raises(ProcessingError) as caught:
+            await ask(client)
+    finally:
+        await client.close()
+    assert caught.value.as_dict() == {"code": code, "status": status}
+    [line] = logged.with_event("processing_failed")
+    assert line["code"] == code
+    assert line["field"] == "note"
+    assert line.get("numbers") == {"status": status}
+    rendered = json.dumps(logged.lines, ensure_ascii=False)
+    assert marker not in rendered
+    assert "transcripción sintética" not in rendered
+    assert SECRET not in rendered
 
 
 def write_secret(path: Path, mode: int) -> Path:

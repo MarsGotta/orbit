@@ -260,4 +260,7 @@ class NotesWorker:
         attempt = job["attempts"]
         now = self.now()
         error = {**failure.as_dict(), "attempt": attempt + 1}
-        await self._run(self.repository.fail, job, error, now, retry_at(failure.code, attempt, now))
+        retry = retry_at(failure.code, attempt, now)
+        await self._run(self.repository.fail, job, error, now, retry)
+        if retry is None:
+            report("note_generation_failed", failure.code, numbers=error, exc_info=False)
