@@ -8,6 +8,7 @@ import asyncio
 import base64
 from secrets import compare_digest, token_urlsafe
 
+from ..ai.types import MAX_AGENT_MODEL_ID_CHARS
 from ..errors import HubError
 from ..genui import CODEX_LAUNCH_ENV, UI_TOOL_NAMES
 from ..genui.turn import TurnGrant, current_grant
@@ -16,8 +17,91 @@ from .backend import ActivityItem, ImageBlock, MessageChunk, PlanStep, StatusNot
 from .codex_policy import thread_config
 from .codex_rpc import MAX_SERVER_REQUESTS, CodexRpc, RpcError
 from .deletion import command_deletion
-from .official_tools import OPEN_TIMEOUT_SECONDS, VendorProcess
+from .official_tools import OPEN_TIMEOUT_SECONDS, START_TIMEOUT_SECONDS, VendorProcess
 from .orbit_context import current_orbit_instructions
+
+# A settings picker needs far less than 256 entries. Even their longest
+# escaped IDs and labels fit in the Mac's HTTP envelope. This does not limit turns.
+MAX_CODEX_MODELS = 256
+
+
+async def list_models(backend, prefix):
+    async def notification(method, params):
+        pass
+
+    async def request(method, params):
+        raise HubError(
+            "agent_protocol", "Orbit does not answer Codex requests during model listing"
+        )
+
+    rpc = CodexRpc(backend, notification, request, prefix)
+    options = []
+    count = 0
+    try:
+        async with asyncio.timeout(START_TIMEOUT_SECONDS):
+            await rpc.open()
+            cursor = None
+            while True:
+                page = await rpc.call("model/list", {"cursor": cursor, "includeHidden": False})
+                next_cursor = page["nextCursor"]
+                entries = page["data"]
+                if not isinstance(entries, list):
+                    raise TypeError
+                count += len(entries)
+                if count > MAX_CODEX_MODELS:
+                    raise HubError(
+                        "agent_model_catalogue_too_large",
+                        "Codex listed too many models",
+                        502,
+                        {"count": count, "max_count": MAX_CODEX_MODELS},
+                    )
+                options.extend(model_options(entries))
+                if next_cursor is None:
+                    return options
+                if not entries or not isinstance(next_cursor, str) or next_cursor == cursor:
+                    raise ValueError
+                cursor = next_cursor
+    except RpcError as exc:
+        fields = {"count": count}
+        if type(exc.code) is int:
+            fields["rpc_code"] = exc.code
+        raise HubError(
+            "agent_model_catalogue_rpc", "Codex refused model/list", 502, fields
+        ) from None
+    except TimeoutError:
+        raise HubError(
+            "agent_model_catalogue_timeout",
+            "Codex exceeded its model catalogue deadline",
+            504,
+            {"timeout_ms": START_TIMEOUT_SECONDS * 1000},
+        ) from None
+    except (KeyError, TypeError, ValueError):
+        raise HubError(
+            "agent_model_catalogue_invalid",
+            "Codex returned an invalid model catalogue page",
+            502,
+            {"count": count},
+        ) from None
+    finally:
+        await rpc.close()
+
+
+def model_options(models):
+    for model in models:
+        hidden = model["hidden"]
+        if not isinstance(hidden, bool):
+            raise TypeError
+        if hidden:
+            continue
+        slug, label = model["model"], model["displayName"]
+        if not isinstance(slug, str) or not 1 <= len(slug) <= MAX_AGENT_MODEL_ID_CHARS:
+            raise ValueError
+        if not isinstance(label, str) or not 1 <= len(label) <= 256:
+            raise ValueError
+        # JSON may carry isolated UTF-16 surrogates that cannot reach the Mac.
+        slug.encode()
+        label.encode()
+        yield {"id": slug, "label": label}
 
 
 class CodexProcess(VendorProcess):
@@ -62,6 +146,8 @@ class CodexProcess(VendorProcess):
                 params["threadId"] = self.session_id
                 params["excludeTurns"] = True
             else:
+                if (model := self.backend.selected_model()) is not None:
+                    params["model"] = model
                 # Codex retains the opening developer prompt when a thread resumes.
                 params["developerInstructions"] = (
                     instructions_text(

@@ -5,6 +5,7 @@ import { Button } from "../../../design/Button";
 import { useFeedback } from "../../../design/feedback";
 import { Skeleton } from "../../../design/Skeleton";
 import { SkeletonRows } from "../../../shared/SettingsLayout";
+import { ModelCard } from "./ModelCard";
 import { VoiceCard } from "./VoiceCard";
 import { AccessCard } from "./AccessCard";
 import styles from "./Agents.module.css";
@@ -80,6 +81,9 @@ export function AgentCards({
       />
       {config.working_folder !== undefined && (
         <WorkingFolderCard key={config.working_folder} path={config.working_folder} {...props} />
+      )}
+      {config.model_selection === true && (
+        <ModelCard agent={agent} agentId={target.id} kind={config.kind} />
       )}
       <VoiceCard config={config} send={send} {...props} />
       <AccessCard access={config.access} {...props} />

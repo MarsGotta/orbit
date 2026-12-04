@@ -26,10 +26,19 @@ impl HubRoute {
 type RouteParts = (Method, Vec<String>, Option<Value>);
 
 pub(super) fn route(call: &AgentCall) -> HubRoute {
+    let (method, segments, body) = route_parts(call);
+    HubRoute {
+        method,
+        segments,
+        body,
+    }
+}
+
+fn route_parts(call: &AgentCall) -> RouteParts {
     use AgentCall::*;
 
     let agent = |tail: &[&str]| agent_segments(agent_id(call), tail);
-    let (method, segments, body) = match call {
+    match call {
         ConversationPreferences => preferences_route(Method::GET, None),
         SaveConversationPreferences { preferences } => {
             preferences_route(Method::PUT, Some(serde_json::json!(preferences)))
@@ -57,6 +66,8 @@ pub(super) fn route(call: &AgentCall) -> HubRoute {
         AiVoiceSave { voice_id, voice } => save_voice_route(voice_id, voice),
         AiDefaultVoice { voice_id } => default_voice_route(voice_id),
         Voice { voice_id, .. } => voice_choice_route(agent(&["voice"]), voice_id),
+        Models { .. } => (Method::GET, agent(&["model"]), None),
+        ModelSave { choice, .. } => put(agent(&["model"]), json!({ "choice": choice })),
         TranscriptionSettings => transcription_route(Method::GET, None),
         TranscriptionSave { model, api_key } => transcription_route(
             Method::PUT,
@@ -99,11 +110,6 @@ pub(super) fn route(call: &AgentCall) -> HubRoute {
         ),
         SignInCancel { .. } => (Method::DELETE, agent(&["sign-in"]), None),
         SignOut { .. } => (Method::POST, agent(&["sign-out"]), None),
-    };
-    HubRoute {
-        method,
-        segments,
-        body,
     }
 }
 
@@ -115,6 +121,8 @@ fn agent_id(call: &AgentCall) -> Option<&str> {
         Config { agent_id }
         | WorkingFolder { agent_id, .. }
         | Voice { agent_id, .. }
+        | Models { agent_id }
+        | ModelSave { agent_id, .. }
         | Personality { agent_id, .. }
         | Access { agent_id, .. }
         | Skill { agent_id, .. }
@@ -296,6 +304,34 @@ mod tests {
     use super::*;
     use orbit_core::agent_config::{AccessGroups, AgentConfig};
     use serde_json::json;
+
+    #[test]
+    fn model_calls_read_and_write_only_the_named_assistant() {
+        for (request, method, body) in [
+            (
+                json!({"call": "models", "agent_id": "vega"}),
+                Method::GET,
+                None,
+            ),
+            (
+                json!({"call": "model_save", "agent_id": "vega", "choice": null}),
+                Method::PUT,
+                Some(json!({"choice": null})),
+            ),
+            (
+                json!({"call": "model_save", "agent_id": "vega",
+                       "choice": {"provider_id": "cedar", "model": "cedar-tools"}}),
+                Method::PUT,
+                Some(json!({"choice": {"provider_id": "cedar", "model": "cedar-tools"}})),
+            ),
+        ] {
+            let call = serde_json::from_value(request).expect("model call");
+            let routed = route(&call);
+            assert_eq!(routed.method, method);
+            assert_eq!(routed.segments, ["v1", "agents", "vega", "model"]);
+            assert_eq!(routed.body, body);
+        }
+    }
 
     #[test]
     fn each_call_names_its_route_method_and_body() {

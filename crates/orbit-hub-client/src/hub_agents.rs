@@ -106,6 +106,7 @@ enum Answer {
     ConversationPreferences,
     ConversationInstructions,
     AiSettings,
+    AgentModels,
     TranscriptionSettings,
     Config,
     Skill,
@@ -130,6 +131,7 @@ impl Answer {
             | AgentCall::AiFunctionSave { .. }
             | AgentCall::AiVoiceSave { .. }
             | AgentCall::AiDefaultVoice { .. } => Some(Self::AiSettings),
+            AgentCall::Models { .. } | AgentCall::ModelSave { .. } => Some(Self::AgentModels),
             AgentCall::TranscriptionSettings | AgentCall::TranscriptionSave { .. } => {
                 Some(Self::TranscriptionSettings)
             }
@@ -161,6 +163,9 @@ impl Answer {
                 .map(|instructions| AgentOutcome::ConversationInstructions { instructions }),
             Self::AiSettings => {
                 serde_json::from_slice(bytes).map(|settings| AgentOutcome::AiSettings { settings })
+            }
+            Self::AgentModels => {
+                serde_json::from_slice(bytes).map(|settings| AgentOutcome::AgentModels { settings })
             }
             Self::TranscriptionSettings => serde_json::from_slice(bytes)
                 .map(|settings| AgentOutcome::TranscriptionSettings { settings }),

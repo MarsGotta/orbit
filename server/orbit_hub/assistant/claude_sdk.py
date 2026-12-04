@@ -127,6 +127,7 @@ class ClaudeProcess(VendorProcess):
         if (grant := current_grant.get()) is not None:
             orbit_mcp["env"][TURN_ENV] = json.dumps(grant.scope, separators=(",", ":"))
         return ClaudeAgentOptions(
+            model=self.backend.selected_model(),
             cli_path=self.backend.settings.command[0],
             cwd=self.workspace,
             env=variables,

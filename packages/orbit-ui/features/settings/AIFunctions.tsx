@@ -85,6 +85,7 @@ export function AIFunctions({ view }: { view: View }) {
       <List busy={view.busy}>
         {view.settings.functions
           .filter((fn) => fn.id !== "speech" || view.settings?.voices === undefined)
+          .filter((fn) => fn.id !== "assistants" || view.settings?.agent_models !== true)
           .map((fn) => (
             <FunctionRow
               key={fn.id}

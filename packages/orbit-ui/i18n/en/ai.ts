@@ -2,6 +2,11 @@ import { formatQuantity } from "../locale";
 export const aiCopy = {
   title: "AI",
   lead: "Your providers and the model for each job. Keys are stored encrypted on the hub.",
+  agentModel: "Model",
+  runtimeModel: "Runtime default",
+  codexModelHelp: "Changes apply to new Codex conversations.",
+  noToolsModels: "Add a model with tools in Settings › AI.",
+  readingModels: "Reading available models…",
   voices: "Orbit voices",
   defaultVoice: "Default voice",
   noVoice: "No voice",

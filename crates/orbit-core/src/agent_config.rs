@@ -125,6 +125,9 @@ pub struct AgentConfig {
     pub personality: PersonalityConfig,
     pub access: AccessConfig,
     pub skills: SkillsConfig,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub model_selection: Option<bool>,
 }
 
 /// `GET /v1/agents/{agent_id}/skills/{name}`: the whole `SKILL.md`.
@@ -184,6 +187,13 @@ pub enum AgentCall {
     Voice {
         agent_id: String,
         voice_id: Option<String>,
+    },
+    Models {
+        agent_id: String,
+    },
+    ModelSave {
+        agent_id: String,
+        choice: Option<crate::ai_config::AgentModelChoice>,
     },
     TranscriptionSettings,
     TranscriptionSave {
@@ -418,6 +428,9 @@ pub enum AgentOutcome {
     },
     AiSettings {
         settings: crate::ai_config::AiSettings,
+    },
+    AgentModels {
+        settings: crate::ai_config::AgentModels,
     },
     TranscriptionSettings {
         settings: crate::transcription_config::TranscriptionSettings,

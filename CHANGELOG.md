@@ -11,6 +11,9 @@ English and Spanish; labels quoted below may use either language.
 
 ### Added
 
+- Each API assistant can choose its own provider and tools-capable model
+  from Orbit's AI catalogue. Claude Code and Codex offer their runtime
+  models and a runtime default in the assistant's settings.
 - Settings › AI can use a Claude API key to choose an Anthropic model for
   meeting notes and vault distillation. The hub checks the model catalogue,
   stores the key encrypted and adapts response schemas for Anthropic.

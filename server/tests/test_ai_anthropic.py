@@ -19,6 +19,7 @@ from test_error_reports import FakeSentry, LogLines
 from test_meeting_language_and_title import routes_only
 from test_meeting_views import bearer
 from test_notes import recording
+from test_openai_assistant import entry
 
 from orbit_hub import error_reports
 from orbit_hub.ai import discovery, routes
@@ -162,6 +163,40 @@ async def test_anthropic_catalogue_refuses_a_repeated_cursor():
             await discovery.discover(SimpleNamespace(base_url=url, kind="anthropic"), KEY)
     assert failure.value.code == "ai_invalid_catalog"
     assert provider.catalogues == [(None, VERSION), (MODEL, VERSION)]
+
+
+async def test_anthropic_catalogue_is_excluded_from_api_assistant_models(
+    environment, monkeypatch, tmp_path
+):
+    settings, store, adapter = environment
+    agent = entry("http://127.0.0.1:9", tmp_path / "mcp.toml")
+    settings = replace(settings, agents=(agent,))
+    app = create_app(settings, store=store, assistant=adapter, speech=adapter)
+    owner = device(store)
+    headers = bearer(owner)
+    path = f"/v1/agents/{agent['id']}/model"
+    provider = Anthropic({None: ([model(MODEL)], MODEL)})
+    async with tcp_server(provider.app) as url, routes_only(app) as http:
+        monkeypatch.setattr(routes, "ANTHROPIC_URL", url + "/v1")
+        saved = await save(http, owner, url + "/v1")
+        assert saved.status_code == 200, saved.text
+        view = await http.get(path, headers=headers)
+        rejected = await http.put(
+            path, headers=headers, json={"choice": {"provider_id": "anthropic", "model": MODEL}}
+        )
+
+    assert provider.catalogues == [(None, VERSION)]
+    assert view.status_code == 200, view.text
+    assert view.json()["options"] == [], (view.json()["options"], rejected.status_code)
+    assert rejected.status_code == 422, rejected.text
+    assert rejected.json()["code"] == "agent_model_not_offered"
+    assert rejected.json()["refusal"] == {
+        "code": "agent_model_not_offered",
+        "retry": {"kind": "never"},
+        "count": 0,
+        "model": MODEL,
+        "provider_id": "anthropic",
+    }
 
 
 @pytest.mark.parametrize("operator_reasoning", [None, "off"])

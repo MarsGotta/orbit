@@ -42,6 +42,8 @@ CREATE TABLE IF NOT EXISTS agent_workspaces (
     agent_id TEXT PRIMARY KEY, body BLOB NOT NULL);
 CREATE TABLE IF NOT EXISTS agent_voice_choices (
     agent_id TEXT PRIMARY KEY, voice_id TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS agent_model_choices (
+    agent_id TEXT PRIMARY KEY, provider_id TEXT, model TEXT);
 CREATE TABLE IF NOT EXISTS agent_access (
     agent_id TEXT PRIMARY KEY, groups TEXT NOT NULL);
 """
@@ -135,6 +137,14 @@ class AgentConfigStore:
 
     def __init__(self, store: Store):
         self.store = store
+
+    def runtime_model(self, agent_id: str) -> str | None:
+        with self.store.read_snapshot() as db:
+            row = db.execute(
+                "SELECT model FROM agent_model_choices WHERE agent_id=? AND provider_id IS NULL",
+                (agent_id,),
+            ).fetchone()
+        return row[0] if row is not None else None
 
     def voices(self) -> dict[str, str]:
         with self.store.read_snapshot() as db:

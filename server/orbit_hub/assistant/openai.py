@@ -19,7 +19,7 @@ import asyncio
 import logging
 import re
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 from uuid import uuid4
@@ -430,6 +430,7 @@ class OpenAIConnection:
         # Whether the provider answered anything: only its first answer can be
         # a refusal of the turn's images.
         answered = False
+        destination = self.backend.settings
         try:
             history, history_chars = await self._history(session_id, session)
             output = ""
@@ -437,9 +438,12 @@ class OpenAIConnection:
             # reaches the next turn of every conversation.
             # A skill's instructions come from orbit-mcp's `orbit_skill`.
             current = self.backend.instructions()
+            model = self.backend.model_choice()
+            if model is not None:
+                destination = replace(destination, provider="openai", base_url=model.base_url)
             async with self.backend.agent_loop.run_stream_events(
                 prompt,
-                model=self.backend.model_choice(),
+                model=model,
                 message_history=history,
                 instructions=instructions_text(
                     current, orbit_instructions=current_orbit_instructions.get()
@@ -477,8 +481,8 @@ class OpenAIConnection:
                 session.held.append(("assistant", answer))
             await self.on_event(MessageComplete(session_id, answer, "interrupted"))
         except Exception as exc:  # noqa: BLE001 - every failure ends the turn with its cause
-            refused = None if answered else image_refusal(exc, self.backend.settings, images)
-            failure = refused or describe_failure(exc, self.backend.settings, history_chars)
+            refused = None if answered else image_refusal(exc, destination, images)
+            failure = refused or describe_failure(exc, destination, history_chars)
             report(
                 event="assistant_turn_failed", code=failure.code, device=self.device, exc_info=False
             )

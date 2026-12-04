@@ -62,6 +62,7 @@ class OfficialBackend:
         self.config_dir = self.folder / HOME_FOLDERS[agent.kind]
         self.processes = []
         self._admission = asyncio.Lock()
+        self._listing_models = False
         self.observe = lambda fact, **values: None
 
     def rename(self, name: str) -> None:
@@ -83,18 +84,52 @@ class OfficialBackend:
             },
         }
 
+    def selected_model(self):
+        configs = self.workspaces.configs
+        return configs.runtime_model(self.agent_id) if configs is not None else None
+
+    async def codex_models(self):
+        from .codex_server import list_models
+        from .jail import launch
+
+        async with self._admission:
+            if self._listing_models or len(self.processes) >= MAX_AGENT_PROCESSES:
+                raise HubError(
+                    "agent_models_busy",
+                    "Codex has no free process to list its models",
+                    429,
+                    {
+                        "catalogues": int(self._listing_models),
+                        "processes": len(self.processes),
+                        "max_processes": MAX_AGENT_PROCESSES,
+                    },
+                )
+            self._listing_models = True
+        try:
+            for path in (self.folder.parent, self.folder, self.config_dir):
+                private_folder(path)
+            prefix = await launch(
+                self.hub, self.agent, self.workspaces.current(), self.workspaces.configs
+            )
+            return await list_models(self, prefix)
+        finally:
+            self._listing_models = False
+
     async def start(self, connection, stored_id=None):
         from .claude_sdk import ClaudeProcess
         from .codex_server import CodexProcess
 
         async with self._admission:
-            if len(self.processes) >= MAX_AGENT_PROCESSES:
+            if len(self.processes) + self._listing_models >= MAX_AGENT_PROCESSES:
                 idle = next((p for p in self.processes if p.held and p.turn is None), None)
                 if idle is None:
                     raise HubError(
                         "agent_process_limit",
                         f"{self.agent_name} has {len(self.processes)} busy processes; maximum {MAX_AGENT_PROCESSES}",
-                        numbers={"busy": len(self.processes), "limit": MAX_AGENT_PROCESSES},
+                        numbers={
+                            "busy": len(self.processes) + self._listing_models,
+                            "limit": MAX_AGENT_PROCESSES,
+                        },
                     )
                 await idle.stop()
             for path in (self.folder.parent, self.folder, self.config_dir):

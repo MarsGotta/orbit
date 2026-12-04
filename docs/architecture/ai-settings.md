@@ -22,7 +22,8 @@ shown from their existing account status, with a link to Asistentes.
 | Assistant speech | Hermes profile or `assistant/openai_settings.SpeechSettings` (`base_url`, `model`, `voice`, optional key file), via `OpenAISpeech` | `ai/consumers.FunctionSpeech` wraps each configured agent and resolves speech per clip. Original voice names are preserved when available; otherwise the compatible endpoint receives `alloy`, also used by the probe. Agents without their own voice retain the default-agent fallback. |
 | Meeting summary and note | `config.Settings.processing`, `processing.ProcessingClient`, `notes/worker.NotesWorker` | `ai/consumers.FunctionProcessing` resolves `meeting_notes` once per note, including all map/reduce parts, preserving the operator's reasoning, context and request budgets. An app provider also works without an operator processing entry. |
 | Vault distillation | `config.Settings.processing`, used by `distillation/service.Distillations` | `ai/consumers.FunctionProcessing` resolves `vault` when preparing a proposal. A selected provider and model override the operator's processing model and can supply one when `[processing]` is absent. Vault settings report the effective model as `maintenance_model`. |
-| Compatible assistants | `assistant/openai_settings.OpenAIAgentSettings` and `assistant/openai.OpenAIBackend` | `ai/consumers.assistant_model` overrides the OpenAI-compatible model at the next turn, preserving tools, instructions and conversation history. Anthropic-key and subscription assistants retain their own configuration. |
+| API assistants | `[[agents]]` supplies the initial provider and model. | Each assistant's settings select a provider and model with the Tools capability from the Orbit catalogue. The change applies on the next turn. |
+| Claude Code and Codex | The vendor runtime supplies the default. | Claude Code accepts the documented aliases through the Python SDK's model option. Codex lists its models through app-server and uses the selected model when it opens a new thread. |
 | Voice separation | `config.Settings.diarization`, `meeting_diarization`, final-pass separator | Remains pyannote, displayed read-only. |
 
 ## Discovery, bounds and privacy
@@ -75,8 +76,30 @@ URLs require HTTPS except loopback HTTP and cannot contain userinfo, queries
 or fragments. Discovery, processing and audio requests disable redirects and
 environment proxy inheritance. Only loopback endpoints count as on-hub; a LAN endpoint
 is explicitly off-hub. Rows identify audio versus text and the destination.
-Hermes defaults name the configured Hermes host and state that its own
-configuration controls any onward provider.
+Hermes runs the model chosen by its profile. External agents choose their
+model in their own installation and use the agents-v1 mailbox to claim and
+answer turns. This keeps inference with the agent's identity and runtime.
+Orbit still provides its own voice, tools and conversation settings.
+
+## Assistant model defaults
+
+An API assistant can return to the operator's entry in `orbit.toml`.
+An existing global Assistants choice remains effective for OpenAI-compatible
+agents until each gets a personal selection or explicitly returns to its
+operator default. The older function route still reads and writes that
+global choice for older Macs. The hub validates each new selection against
+the Tools-capable catalogue and refuses provider edits that would invalidate
+one. The choice stores provider and model identifiers; the provider's
+credential stays in the hub's encrypted registry.
+
+Claude Code and Codex offer **Runtime default**, which leaves the model
+option unset. Claude Code uses `ClaudeAgentOptions.model` at each turn.
+The pinned Python SDK has no documented catalogue of model entries, so
+Orbit offers the documented `sonnet`, `opus` and `haiku` aliases. The runtime
+resolves them subject to its account and managed settings. For Codex, Orbit
+reads visible models using `model/list` under that agent's own app-server
+configuration and uses the selected model in `thread/start`. Existing
+Codex threads keep their model through resume.
 
 ## Compatibility and verification
 

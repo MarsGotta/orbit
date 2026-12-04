@@ -319,3 +319,28 @@ def test_a_turn_the_kit_holds_is_answered_by_its_agent(sample_hub, kit_turn, kit
     assert session != manifest["conversation"]["id"]
     read = ok(http.get(f"/v1/sessions/{session}/messages"))["messages"]
     assert [(message["role"], message["text"]) for message in read][-1] == ("assistant", text)
+
+
+def test_mac_0171_agent_configuration_survives_a_model_write(sample_hub):
+    http, manifest = sample_hub
+    agent_id = manifest["agent"]["id"]
+    path = f"/v1/agents/{agent_id}"
+    before = ok(http.get(f"{path}/config"))
+    assert ok(http.put(f"{path}/model", json={"choice": None}))["choice"] is None
+
+    # v0.17.1 AgentConfig deserializes just these fields; working_folder is
+    # optional, as is every field the hub added after that version.
+    old_fields = (
+        "agent_id",
+        "kind",
+        "working_folder",
+        "personality",
+        "access",
+        "skills",
+    )
+    current = ok(http.get(f"{path}/config"))
+    assert {key: current.get(key) for key in old_fields} == {
+        key: before.get(key) for key in old_fields
+    }
+    assert current["personality"]["text"] == manifest["agent"]["personality"]
+    assert isinstance(ok(http.get("/v1/settings/ai"))["functions"], list)

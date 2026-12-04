@@ -10,7 +10,8 @@ from fastapi import Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict
 
-from ..ai.types import VoiceChoice
+from ..ai.registry import require_agent_option
+from ..ai.types import AgentModelChoice, VoiceChoice
 from ..assistant.agent_config import (
     MAX_PERSONALITY_BYTES,
     AgentConfigStore,
@@ -31,6 +32,13 @@ PERSONALITY_BODY_BYTES = 6 * MAX_PERSONALITY_BYTES + 1024
 SKILL_BODY_BYTES = 6 * MAX_SKILL_BYTES + 1024
 # Access-group booleans or a 64-character voice identifier, plus JSON.
 SMALL_BODY_BYTES = 1024
+# One provider/model pair and its JSON envelope, including escaped characters.
+# This bounds settings input independently of model requests.
+MODEL_BODY_BYTES = 4096
+MODEL_AGENT_KINDS = {"openai", "claude-code", "codex"}
+# Claude Agent SDK's model option accepts these documented Claude Code aliases.
+# The Python SDK does not expose a documented, typed model catalogue.
+CLAUDE_MODELS = ("sonnet", "opus", "haiku")
 
 
 class Strict(BaseModel):
@@ -80,6 +88,7 @@ def mount(
         return {
             "agent_id": agent.id,
             "kind": agent.kind,
+            "model_selection": agent.kind in MODEL_AGENT_KINDS,
             "voice_id": configs.voice(agent.id),
             **registry.public_voices(registry.read()),
             **working_folder_config(settings, agent, configs),
@@ -110,6 +119,7 @@ def mount(
     mount_workspaces(app, settings, agents, configs, identity, bounded_body, configuration)
 
     mount_voice(app, agents, configs, registry, identity, bounded_body)
+    mount_models(app, agents, configs, registry, identity, bounded_body)
 
     mount_personality(app, agents, admin, identity, bounded_body, configuration)
 
@@ -196,6 +206,87 @@ def mount_voice(app, agents, configs, registry, identity, bounded_body):
         configs.choose_voice(agent.id, choice)
         agents.changed()
         return Response(status_code=204)
+
+
+async def runtime_models(agent, configs):
+    selected = configs.runtime_model(agent.id)
+    view = {
+        "default_model": None,
+        "choice": {"provider_id": None, "model": selected} if selected is not None else None,
+        "options": [],
+    }
+    if agent.kind == "claude-code":
+        view["options"] = [
+            {"provider_id": None, "models": [{"id": model} for model in CLAUDE_MODELS]}
+        ]
+    elif hasattr(agent.backend, "codex_models"):
+        try:
+            models = await agent.backend.codex_models()
+            if models:
+                view["options"] = [{"provider_id": None, "models": models}]
+        except HubError as error:
+            view["catalogue_refusal"] = {
+                "status": error.http_status,
+                "code": error.code,
+                "numbers": error.numbers or {},
+            }
+    else:
+        view["catalogue_refusal"] = {
+            "status": 503,
+            "code": "agent_model_adapter_missing",
+            "numbers": {"count": 0},
+        }
+    return view
+
+
+def mount_models(app, agents, configs, registry, identity, bounded_body):
+    def find(agent_id):
+        agent = agents.get(agent_id)
+        if agent.kind not in MODEL_AGENT_KINDS:
+            raise HubError(
+                "agent_model_managed_externally",
+                "This agent manages its own model",
+                422,
+                {"kind": agent.kind, "count": 0},
+            )
+        return agent
+
+    @app.get("/v1/agents/{agent_id}/model")
+    async def read_model(agent_id: str, request: Request):
+        identity(request)
+        agent = find(agent_id)
+        if agent.kind == "openai":
+            return registry.agent_model(agent.id, agent.settings, options=True)
+        return await runtime_models(agent, configs)
+
+    @app.put("/v1/agents/{agent_id}/model")
+    async def write_model(agent_id: str, request: Request):
+        device = identity(request)
+        agent = find(agent_id)
+        choice = parse_body(
+            await bounded_body(request, MODEL_BODY_BYTES),
+            AgentModelChoice,
+            "agent_model_invalid",
+            "Assistant model",
+        ).choice
+        view = None if agent.kind == "openai" else await runtime_models(agent, configs)
+        if not configs.store.devices.is_active(device):
+            raise HubError("revoked", "Device revoked")
+        # A Codex catalogue read can await the runtime while an agent is removed.
+        find(agent_id)
+        if view is None:
+            return registry.choose_agent_model(agent.id, choice, settings=agent.settings)
+        if choice is not None and (refusal := view.get("catalogue_refusal")) is not None:
+            raise HubError(
+                refusal["code"],
+                "Cannot list the runtime's models",
+                refusal["status"],
+                refusal["numbers"],
+            )
+        require_agent_option(choice, view["options"])
+        registry.choose_agent_model(agent.id, choice)
+        view["choice"] = choice.model_dump() if choice is not None else None
+        return view
 
 
 def mount_workspaces(app, settings, agents, configs, identity, bounded_body, configuration):

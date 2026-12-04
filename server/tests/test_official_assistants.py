@@ -797,3 +797,95 @@ def test_vendor_retry_is_a_wait_and_observation_keeps_it(official, tmp_path):
                 f["event"] == "chat.status" and f["data"]["kind"] == expected for f in frames
             )
             assert observed["sessions"][0]["retry"] == expected
+
+
+def test_agent_model_uses_the_vendor_runtime_and_default(official, tmp_path):
+    vendor, _, _, _, headers, client = official
+    path = "/v1/agents/helper/model"
+    model = "haiku" if vendor == "claude-code" else "codex-fixture"
+    with mcp_hub() as url:
+        write_mcp_config(tmp_path, url)
+        with (
+            client() as http,
+            http.websocket_connect("wss://localhost/v1/ws", headers=headers) as ws,
+        ):
+            frames = []
+            until(ws, "ready", frames)
+            view = http.get(path, headers=headers)
+            assert view.status_code == 200, view.text
+            assert view.json()["choice"] is None
+            offered = {m["id"] for group in view.json()["options"] for m in group["models"]}
+            assert model in offered
+            assert "codex-hidden" not in offered
+            amount = len(offered)
+            rejected = http.put(
+                path, headers=headers, json={"choice": {"provider_id": None, "model": "absent"}}
+            )
+            assert rejected.status_code == 422, rejected.text
+            assert rejected.json()["code"] == "agent_model_not_offered"
+            assert rejected.json()["refusal"]["count"] == amount
+            chosen = http.put(
+                path, headers=headers, json={"choice": {"provider_id": None, "model": model}}
+            )
+            assert chosen.status_code == 200, chosen.text
+            assert chosen.json()["choice"]["model"] == model
+            send(ws, "chat.send", text="MODEL PICKER: First synthetic turn")
+            first_session = until(ws, "chat.session", frames)["session_id"]
+            until(ws, "chat.completed", frames)
+        with (
+            client() as http,
+            http.websocket_connect("wss://localhost/v1/ws", headers=headers) as ws,
+        ):
+            until(ws, "ready", frames)
+            if vendor == "codex":
+                send(ws, "chat.send", text="MODEL PICKER: Resume", session_id=first_session)
+                until(ws, "chat.completed", frames)
+            cleared = http.put(path, headers=headers, json={"choice": None})
+            assert cleared.status_code == 200, cleared.text
+            assert cleared.json()["choice"] is None
+            send(ws, "chat.send", text="MODEL PICKER: Second synthetic turn")
+            until(ws, "chat.completed", frames)
+
+    records = [json.loads(line) for line in (tmp_path / "record.jsonl").read_text().splitlines()]
+    if vendor == "claude-code":
+        first, second = [record["args"] for record in records if record.get("vendor") == vendor]
+        assert first[first.index("--model") + 1] == model
+        assert "--model" not in second
+    else:
+        first, second = [
+            record["params"] for record in records if record.get("method") == "thread/start"
+        ]
+        assert first["model"] == model
+        assert "model" not in second
+        (resumed,) = [
+            record["params"] for record in records if record.get("method") == "thread/resume"
+        ]
+        assert "model" not in resumed
+
+
+@pytest.mark.parametrize("official", ["codex"], indirect=True)
+def test_codex_catalogue_refusal_keeps_the_choice_and_allows_default(official, tmp_path):
+    _, _, _, _, headers, client = official
+    path = "/v1/agents/helper/model"
+    choice = {"provider_id": None, "model": "codex-fixture"}
+    with client() as http:
+        stored = http.put(path, headers=headers, json={"choice": choice})
+        assert stored.status_code == 200, stored.text
+        (tmp_path / "deny-model-list").touch()
+        view = http.get(path, headers=headers)
+        assert view.status_code == 200, view.text
+        assert view.json()["choice"] == choice
+        assert view.json()["options"] == []
+        assert view.json()["catalogue_refusal"] == {
+            "status": 502,
+            "code": "agent_model_catalogue_rpc",
+            "numbers": {"count": 0, "rpc_code": -32600},
+        }
+        assert SECRET not in view.text
+        refused = http.put(path, headers=headers, json={"choice": choice})
+        assert refused.status_code == 502, refused.text
+        assert refused.json()["refusal"]["rpc_code"] == -32600
+        assert SECRET not in refused.text
+        cleared = http.put(path, headers=headers, json={"choice": None})
+        assert cleared.status_code == 200, cleared.text
+        assert cleared.json()["choice"] is None
