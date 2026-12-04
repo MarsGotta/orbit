@@ -229,7 +229,10 @@ CHANGED_BY_THE_HUB = {
 }
 # What could be a device token: the hub makes them with token_urlsafe(32).
 TOKEN_LIKE = re.compile(r"[A-Za-z0-9_-]{20,}")
-KIT_RUN_SECONDS = 180
+# Reap the kit subprocess if it stalls. Across 20 runs, including concurrent
+# Rust builds and tests, the measured p99 and maximum were 120.1 s. 150 s
+# leaves about 25% headroom for scheduling. Requests and cleanup have their own budgets.
+KIT_RUN_SECONDS = 150
 # The kit's fixture that hands a copy of the sample to the hub it serves:
 # every test that reads the sample asks for it, directly or through another
 # fixture. A hub that reads a column wrong can only make those tests fail, so
