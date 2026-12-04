@@ -637,6 +637,7 @@ class ReleaseBuildTests(unittest.TestCase):
             "native/macos/Resources/en.lproj/Localizable.strings",
             "native/macos/Resources/es.lproj/Localizable.strings",
             "native/macos/Orbit.entitlements",
+            "apps/desktop/package.json",
             "apps/desktop/src-tauri/icons/icon.icns",
             "third-party/cua-driver/LICENSE.md",
             "LICENSE",
@@ -728,7 +729,7 @@ class ReleaseBuildTests(unittest.TestCase):
         driver.chmod(0o755)
         return fixture, driver
 
-    def test_swift_failure_stops_before_pnpm(self):
+    def test_swift_failure_stops_before_frontend_install_and_build(self):
         fixture, driver = self.bundle_fixture(swift_fails=True)
         result = subprocess.run(
             ["bash", str(fixture / "scripts/macos/bundle.sh")],
@@ -745,7 +746,140 @@ class ReleaseBuildTests(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 46, result.stderr)
         self.assertIn("swift broken", result.stderr)
-        self.assertNotIn("pnpm", self.log.read_text())
+        calls = self.log.read_text().splitlines()
+        self.assertEqual([call for call in calls if call.startswith("pnpm ")], ["pnpm --version"])
+
+    def test_pnpm_launcher_delegates_to_the_pin_for_the_build(self):
+        fixture, driver = self.bundle_fixture()
+        cached = self.bin / "pnpm-cached"
+        (self.bin / "pnpm").rename(cached)
+        self.tool(
+            "pnpm",
+            '#!/bin/sh\n'
+            'if [ "${pnpm_config_pm_on_fail:-}" = ignore ]; then echo 11.14.0; exit 0; fi\n'
+            f'exec "{cached}" "$@"\n',
+        )
+        result = subprocess.run(
+            ["bash", str(fixture / "scripts/macos/bundle.sh")],
+            env={
+                **self.env,
+                "ORBIT_CUA_DRIVER_BINARY": str(driver),
+                "pnpm_config_pm_on_fail": "download",
+            },
+            cwd=fixture,
+            text=True,
+            capture_output=True,
+            timeout=20,
+            check=False,
+        )
+        # The fixture stops at the smoke check, after building and signing.
+        self.assertEqual(result.returncode, 47, result.stdout + result.stderr)
+        self.assertIn(f"Using pnpm@{notice_fixture.PNPM_VERSION}", result.stdout)
+        self.assertIn("smoke broken", result.stderr)
+        calls = self.log.read_text().splitlines()
+        self.assertEqual(
+            [call for call in calls if call.startswith("pnpm ")],
+            [
+                "pnpm --version",
+                "pnpm install --frozen-lockfile",
+                "pnpm tauri build --no-bundle",
+                "pnpm licenses list --prod --json",
+            ],
+        )
+
+    def test_pnpm_launcher_reports_why_it_cannot_delegate(self):
+        fixture, driver = self.bundle_fixture()
+        message = f"Failed to resolve pnpm@{notice_fixture.PNPM_VERSION} in package mirror"
+        for redirect in (" >&2", ""):
+            with self.subTest(redirect=redirect):
+                self.log.write_text("")
+                self.tool(
+                    "pnpm",
+                    '#!/bin/sh\necho "pnpm $*" >> "$ORBIT_TEST_LOG"\n'
+                    f'echo "[ERROR] {message}"{redirect}\n'
+                    'exit 1\n',
+                )
+                result = subprocess.run(
+                    ["bash", str(fixture / "scripts/macos/bundle.sh")],
+                    env={**self.env, "ORBIT_CUA_DRIVER_BINARY": str(driver)},
+                    cwd=fixture,
+                    text=True,
+                    capture_output=True,
+                    timeout=20,
+                    check=False,
+                )
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn(message, result.stderr)
+                self.assertIn("pnpm --version failed (exit 1)", result.stderr)
+                calls = self.log.read_text().splitlines()
+                self.assertEqual(
+                    [call for call in calls if call.startswith("pnpm ")], ["pnpm --version"]
+                )
+                self.assertFalse(any(call.startswith("swift ") for call in calls), calls)
+
+    def test_unpinned_pnpm_is_refused_before_any_build(self):
+        fixture, driver = self.bundle_fixture()
+        self.tool(
+            "pnpm",
+            '#!/bin/sh\necho "pnpm $*" >> "$ORBIT_TEST_LOG"\n'
+            'if [ "$1" = --version ]; then echo 11.14.0; fi\n',
+        )
+        result = subprocess.run(
+            ["bash", str(fixture / "scripts/macos/bundle.sh")],
+            env={**self.env, "ORBIT_CUA_DRIVER_BINARY": str(driver)},
+            cwd=fixture,
+            text=True,
+            capture_output=True,
+            timeout=20,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 1, result.stderr)
+        calls = self.log.read_text().splitlines()
+        self.assertEqual([call for call in calls if call.startswith("pnpm ")], ["pnpm --version"])
+        self.assertFalse(any(call.startswith("swift ") for call in calls), calls)
+        self.assertIn("11.14.0", result.stderr)
+        self.assertIn(notice_fixture.PNPM_VERSION, result.stderr)
+        self.assertIn("PATH", result.stderr)
+
+    def test_pnpm_license_error_names_the_command_and_cause_before_signing(self):
+        fixture, driver = self.bundle_fixture()
+        message = (
+            "Failed to find package index file for @tauri-apps/api@2.11.1, "
+            "please consider running 'pnpm install'"
+        )
+        error = '{"error":{"code":"ERR_PNPM_MISSING_PACKAGE_INDEX_FILE","message":"'
+        error += message + '"}}'
+        failure = self.scratch / "pnpm-error.json"
+        failure.write_text(error)
+        self.tool(
+            "pnpm",
+            '#!/bin/sh\necho "pnpm $*" >> "$ORBIT_TEST_LOG"\n'
+            f'case "$*" in --version) echo "{notice_fixture.PNPM_VERSION}";; '
+            f'*"licenses list"*) cat "{failure}"; exit 1;; esac\n',
+        )
+        result = subprocess.run(
+            ["bash", str(fixture / "scripts/macos/bundle.sh")],
+            env={
+                **self.env,
+                "ORBIT_CUA_DRIVER_BINARY": str(driver),
+                "ORBIT_OUTPUT_DIR": str(self.scratch / "output"),
+                "TMPDIR": str(self.scratch),
+            },
+            cwd=fixture,
+            text=True,
+            capture_output=True,
+            timeout=20,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 1, result.stderr)
+        calls = self.log.read_text()
+        self.assertIn("licenses list --prod --json", calls)
+        self.assertNotIn("cargo metadata", calls)
+        self.assertNotIn("codesign", calls)
+        self.assertIn("pnpm licenses list --prod --json", result.stderr)
+        self.assertIn("ERR_PNPM_MISSING_PACKAGE_INDEX_FILE", result.stderr)
+        self.assertIn(message, result.stderr)
+        self.assertNotIn('"error"', result.stdout + result.stderr)
 
     def test_smoke_failure_stops_before_notary(self):
         fixture, driver = self.bundle_fixture()

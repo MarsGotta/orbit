@@ -112,12 +112,35 @@ if ! xcrun --find actool >/dev/null 2>&1; then
   echo "actool is missing: install Xcode 26 or later and select it with xcode-select." >&2
   exit 1
 fi
+orbit_desktop="$orbit_repo/apps/desktop"
+orbit_pnpm() (
+  cd -- "$orbit_desktop" && pnpm "$@"
+)
+if ! orbit_pnpm_pin="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["packageManager"])' "$orbit_desktop/package.json")" ||
+   [[ ! "$orbit_pnpm_pin" =~ ^pnpm@([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+  echo "apps/desktop/package.json must pin an exact packageManager version as pnpm@major.minor.patch." >&2
+  exit 1
+fi
+# A launcher such as Homebrew's pnpm can select the pinned version for this directory.
+orbit_pnpm_version="$(orbit_pnpm --version)" || {
+  orbit_status=$?
+  if [[ -n "$orbit_pnpm_version" ]]; then printf '%s\n' "$orbit_pnpm_version" >&2; fi
+  printf 'pnpm --version failed (exit %s) in apps/desktop while resolving %s.\n' \
+    "$orbit_status" "$orbit_pnpm_pin" >&2
+  exit "$orbit_status"
+}
+orbit_pnpm_path="$(cd -- "$orbit_desktop" && command -v pnpm)"
+if [[ "pnpm@$orbit_pnpm_version" != "$orbit_pnpm_pin" ]]; then
+  echo "The pnpm launcher on PATH ($orbit_pnpm_path) reported $orbit_pnpm_version. The pin in apps/desktop/package.json requires $orbit_pnpm_pin." >&2
+  exit 1
+fi
+echo "Using $orbit_pnpm_pin via $orbit_pnpm_path."
 cd -- "$orbit_repo"
 swift test --package-path native/macos
-pnpm --dir apps/desktop install --frozen-lockfile
+orbit_pnpm install --frozen-lockfile
 # The daemon runs inside the app, so this one build is the daemon's
 # too, with the same features; the separate daemon binary is no longer shipped.
-pnpm --dir apps/desktop tauri build --no-bundle ${orbit_tauri_config[@]+"${orbit_tauri_config[@]}"} ${orbit_features[@]+"${orbit_features[@]}"}
+orbit_pnpm tauri build --no-bundle ${orbit_tauri_config[@]+"${orbit_tauri_config[@]}"} ${orbit_features[@]+"${orbit_features[@]}"}
 swift build --package-path native/macos --configuration release
 orbit_swift_bin="$(swift build --package-path native/macos --configuration release --show-bin-path)"
 mkdir -p -- \
@@ -152,15 +175,41 @@ cp -- third-party/cua-driver/LICENSE.md \
 # packages as pnpm installed them for this build, and the crates compiled into
 # the app, read from this checkout's lockfiles offline: nothing is fetched.
 orbit_notice_input="$(mktemp -d)"
-pnpm --dir apps/desktop licenses list --prod --json > "$orbit_notice_input/pnpm.json"
+trap 'rm -rf -- "$orbit_notice_input"' EXIT
+orbit_pnpm licenses list --prod --json > "$orbit_notice_input/pnpm.json" || {
+  orbit_status=$?
+  printf 'pnpm licenses list --prod --json failed (exit %s).\n' "$orbit_status" >&2
+  python3 - "$orbit_notice_input/pnpm.json" >&2 <<'PY'
+import json
+import sys
+
+try:
+    with open(sys.argv[1], encoding="utf-8") as listing:
+        error = json.load(listing)["error"]
+    code, message = error["code"], error["message"]
+    if not isinstance(code, str) or not isinstance(message, str):
+        raise TypeError
+except (OSError, ValueError, KeyError, TypeError):
+    print("pnpm did not report a readable JSON error code and message on stdout.")
+else:
+    print(f"{code}: {message}")
+PY
+  exit "$orbit_status"
+}
 cargo metadata --format-version 1 --locked --offline --filter-platform "$orbit_rust_target" \
-  ${orbit_features[@]+"${orbit_features[@]}"} > "$orbit_notice_input/cargo.json"
+  ${orbit_features[@]+"${orbit_features[@]}"} > "$orbit_notice_input/cargo.json" || {
+  orbit_status=$?
+  printf 'cargo metadata --locked --offline --filter-platform %s failed (exit %s).\n' \
+    "$orbit_rust_target" "$orbit_status" >&2
+  exit "$orbit_status"
+}
 python3 -B "$orbit_repo/scripts/release/third-party-notices.py" \
   --pnpm-licenses "$orbit_notice_input/pnpm.json" \
   --cargo-metadata "$orbit_notice_input/cargo.json" \
   --root orbit-desktop \
   --output "$orbit_bundle/Contents/Resources/third-party/NOTICES.txt"
 rm -rf -- "$orbit_notice_input"
+trap - EXIT
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $orbit_version" "$orbit_bundle/Contents/Info.plist"
 if [[ "${ORBIT_PRUEBAS:-}" == 1 ]]; then
   # Its own identity for macOS: its permissions, its WebView storage and its
@@ -203,7 +252,11 @@ if [[ -n "$orbit_keychain" ]]; then
   # authorisation prompt, and codesign fails with errSecInternalComponent instead
   # of saying the key was unreachable.
   if [[ -n "$orbit_keychain_password_file" ]]; then
-    security unlock-keychain -p "$(cat -- "$orbit_keychain_password_file")" "$orbit_keychain" > /dev/null
+    security unlock-keychain -p "$(cat -- "$orbit_keychain_password_file")" "$orbit_keychain" > /dev/null || {
+      orbit_status=$?
+      printf 'security unlock-keychain failed for %s (exit %s).\n' "$orbit_keychain" "$orbit_status" >&2
+      exit "$orbit_status"
+    }
   fi
   orbit_sign_options+=(--keychain "$orbit_keychain")
 fi
@@ -300,7 +353,11 @@ fi
 ditto -c -k --keepParent --norsrc --noextattr --noqtn "$orbit_bundle" "$orbit_archive"
 (
   cd -- "$orbit_output"
-  shasum -a 256 "Orbit-$orbit_version-macos-$orbit_arch.zip" > "Orbit-$orbit_version-macos-$orbit_arch.zip.sha256"
+  shasum -a 256 "Orbit-$orbit_version-macos-$orbit_arch.zip" > "Orbit-$orbit_version-macos-$orbit_arch.zip.sha256" || {
+    orbit_status=$?
+    printf 'shasum -a 256 failed for %s (exit %s).\n' "$orbit_archive" "$orbit_status" >&2
+    exit "$orbit_status"
+  }
 )
 echo "Created: $orbit_bundle"
 if [[ "$orbit_identity" == "-" ]]; then

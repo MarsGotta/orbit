@@ -11,6 +11,23 @@ Recording can continue offline.
 
 Install the development tools listed in the [README](../README.md#build-and-check).
 Run the full repository gate before packaging, then the Swift tests on macOS.
+
+Use Node 22 and a pnpm launcher on the build Mac's `PATH`. Homebrew pnpm
+11.14.0 works when it delegates to pnpm 9.15.4, the `packageManager` pin in
+`apps/desktop/package.json`. Corepack or pnpm 9.15.4 directly also works.
+Verify which version the launcher selects from the desktop directory.
+
+```sh
+(cd apps/desktop && pnpm --version)
+```
+
+The first build may download the pinned version if the launcher's cache lacks
+it. Run the same command beforehand to populate the cache. `bundle.sh` checks
+and logs the selected version before building, and stops if the launcher
+fails or reports a different version. The frozen install, Tauri build and
+third-party license list run from the same directory. pnpm 9 reads the
+dependency overrides from `package.json`.
+
 The bundle script requires the published `cua-driver` version recorded in
 `crates/orbit-control/src/cua.rs` (currently 0.28.2):
 
