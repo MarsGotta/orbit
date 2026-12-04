@@ -612,7 +612,7 @@ class RealTest:
             )
             isolated_hub.init_store(self.paths)
             process = isolated_hub.start_hub(
-                self.paths, self.host, self.port, self.directory / "hub.log"
+                self.paths, self.host, self.port, self.directory / "hub.log", self.providers
             )
             self.processes.append(process)
             self.measure(
@@ -1051,6 +1051,13 @@ def write_report(directory: Path, ev: dict, results: list[dict]) -> None:
         where = ", ".join(ev["welcome_skipped"])
         skipped = f"Orbit Pruebas {first_run.REPORTED} ({where}); «{copy_text('onboarding.skipAll')}» skipped it."
         lines += ["", skipped]
+    notes = [
+        (data["mac"] or {}).get("input_restore_note"),
+        (data["audio_route"] or {}).get("restore_note"),
+        ((data["privacy"] or {}).get("playback") or {}).get("output_restore_note"),
+        (data["restored"] or {}).get("input_restore_note"),
+    ]
+    lines += [f"Audio restoration note · {note}" for note in notes if note]
     lines += ["", "Not covered:"]
     lines += [f"  {render(text)}" for text in all_checks.NOT_COVERED]
     lines += ["", "Steps:"]
@@ -1095,6 +1102,7 @@ def tailnet_ip() -> str:
 def run_real(language: str = "es") -> int:
     paths = isolated_hub.Paths(BASE)
     isolated_hub.config_text(paths, "127.0.0.1", isolated_hub.HERMES_PORT, language=language)
+    isolated_hub.speech_environment()
     isolated_hub.required_environment("ORBIT_TEST_HERMES_TOKEN_ENV")
     for secret in (paths.hermes_token,):
         if not secret.exists() or secret.stat().st_mode & 0o077:

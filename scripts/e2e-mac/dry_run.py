@@ -5,8 +5,8 @@ What is real: the orchestrator (real_test.py), the Mac-side steps and waits
 (mac.py) with their predicates, the reading of the trees and the search for
 what to click (interface.py, ax_tree.py), the checks, the report, the
 reading of the test hub's database (hub_traces.py), and the test hub itself —
-started from this tree on loopback with a Whisper and a note model that do
-not exist and are never called, and stopped again.
+started from this tree on loopback with a synthetic speech catalogue, a
+Whisper and a note model that are never called, and stopped again.
 
 What is replayed from scripts/e2e-mac/dry-run-examples/<example>/: the Mac's
 system commands, the in-app bridge's semantic trees (screens/), menu reply
@@ -28,7 +28,10 @@ import plistlib
 import socket
 import tempfile
 import time
+from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from threading import Thread
 
 import isolated_hub
 import mac as mac_side
@@ -51,6 +54,37 @@ EXAMPLES = Path(__file__).resolve().parent / "dry-run-examples"
 CUA_PID = 4343
 # cua-driver walks at most 2 000 nodes of a window (ax/tree.rs) and then says so.
 MAX_NODES = 2000
+SPEECH_MODEL = "fixture-speech"
+SPEECH_VOICE = "fixture-narrator"
+
+
+@contextmanager
+def speech_catalogue():
+    """The hub validates an OpenAI-compatible catalogue. The replay runs no synthesis."""
+
+    class Catalogue(BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path != "/v1/models":
+                self.send_error(404)
+                return
+            body = json.dumps({"data": [{"id": SPEECH_MODEL}]}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, _format, *_args):
+            pass
+
+    with HTTPServer(("127.0.0.1", 0), Catalogue) as server:
+        worker = Thread(target=server.serve_forever)
+        worker.start()
+        try:
+            yield f"http://127.0.0.1:{server.server_port}"
+        finally:
+            server.shutdown()
+            worker.join()
 
 
 class Example:
@@ -509,30 +543,40 @@ def run(
         "whisper": "http://127.0.0.1:9",
         "processing": "https://processing.invalid/v1/chat/completions",
         "processing_key": str(key),
+        "speech_model": SPEECH_MODEL,
+        "speech_voice": SPEECH_VOICE,
     }
     run_directory = root / "run"
 
-    test = real_test.RealTest(
-        mac,
-        paths,
-        "127.0.0.1",
-        free_port(),
-        run_directory,
-        hermes=False,
-        providers=providers,
-        language=language,
-    )
-    # A replayed screen never changes: reading it again could not help. Nor
-    # does a replayed hub.
-    test.bounds["screen"] = (0, "in the dry run the screens never change by themselves")
-    for wait in ("hub-chunks", "hub-deleted", "silence-hub", "distillation", "distillation-write"):
-        test.bounds[wait] = (0, "in the dry run the test hub's answers are replayed")
-    # Nor does a replayed panel change with time: it is read at once.
-    test.bounds["answer-held"] = (0, "in the dry run the panel never changes by itself")
-    test.bounds["accessibility-tree"] = (2, "cua.json may hold back the first reads")
-    test.hub_kept = DryRunHub(example, test.hub_kept)
-    test.hub_audio = lambda ident: example.json("native.json")["hub_audio"]
-    test.hub_remote_audio = lambda ident: example.json("remote-audio.json")["stored"]
-    # Nothing writes the dry run's vault: what Apply and Undo leave is replayed.
-    test.vault_files = lambda phase: example.json("distillation.json")["files"][phase]
-    return test.run(), run_directory
+    with speech_catalogue() as url:
+        providers["speech_url"] = url
+        test = real_test.RealTest(
+            mac,
+            paths,
+            "127.0.0.1",
+            free_port(),
+            run_directory,
+            hermes=False,
+            providers=providers,
+            language=language,
+        )
+        # A replayed screen never changes: reading it again could not help. Nor
+        # does a replayed hub.
+        test.bounds["screen"] = (0, "in the dry run the screens never change by themselves")
+        for wait in (
+            "hub-chunks",
+            "hub-deleted",
+            "silence-hub",
+            "distillation",
+            "distillation-write",
+        ):
+            test.bounds[wait] = (0, "in the dry run the test hub's answers are replayed")
+        # Nor does a replayed panel change with time: it is read at once.
+        test.bounds["answer-held"] = (0, "in the dry run the panel never changes by itself")
+        test.bounds["accessibility-tree"] = (2, "cua.json may hold back the first reads")
+        test.hub_kept = DryRunHub(example, test.hub_kept)
+        test.hub_audio = lambda ident: example.json("native.json")["hub_audio"]
+        test.hub_remote_audio = lambda ident: example.json("remote-audio.json")["stored"]
+        # Nothing writes the dry run's vault: what Apply and Undo leave is replayed.
+        test.vault_files = lambda phase: example.json("distillation.json")["files"][phase]
+        return test.run(), run_directory

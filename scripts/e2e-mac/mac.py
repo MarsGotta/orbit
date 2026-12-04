@@ -372,20 +372,13 @@ class Mac(DraftsAndPanel, CuaDriver, NativeChecks, RemoteAudio, VaultCalls):
             self.system.signal(pid, signal.SIGKILL)
         return {"closed": len(pids), "forced": len(left), "came_back": len(back)}
 
-    def _restore_input(self) -> str | None:
+    def _restore_input(self) -> tuple[str | None, str | None]:
         if not self.paths.previous_input.exists():
-            return None
+            return None, None
         previous = self.paths.previous_input.read_text(encoding="utf-8").strip()
-        # Real run of 2026-10-21: the input saved was a pair of headphones no
-        # longer connected; SwitchAudioSource refused it and every later run
-        # stopped while preparing. Such an input cannot be put back.
-        inputs = self.system.audio_devices("input")
-        if previous not in inputs:
-            self.paths.previous_input.unlink()
-            return f"«{previous}» is no longer connected; the current input stays"
-        self.system.select_audio_device("input", inputs[previous])
+        restored, note = self.system.restore_audio_device("input", previous)
         self.paths.previous_input.unlink()
-        return previous
+        return restored, note
 
     def prepare(self, max_s: float) -> dict:
         paths = self.paths
@@ -421,9 +414,9 @@ class Mac(DraftsAndPanel, CuaDriver, NativeChecks, RemoteAudio, VaultCalls):
         self.engine_stop(max_s)
         before = self._close_ours(max_s)
         # A run that could not restore the input left the original here.
-        self._restore_input()
+        _, restore_note = self._restore_input()
         paths.own.mkdir(mode=0o700, exist_ok=True)
-        current = self.system.run_checked("SwitchAudioSource", "-c", "-t", "input").strip()
+        current = self.system.current_audio_device("input")
         paths.previous_input.write_text(current + "\n", encoding="utf-8")
         self.system.select_audio_device("input", inputs[BLACKHOLE])
         # Its data, and the drafts in its webview's storage, which keeps the
@@ -453,6 +446,7 @@ class Mac(DraftsAndPanel, CuaDriver, NativeChecks, RemoteAudio, VaultCalls):
             "language": language(),
             "locale": locale,
             "previous_input": current,
+            "input_restore_note": restore_note,
             "macos": macos,
             "closed_before": before,
             "drafts_removed": drafts,
@@ -612,14 +606,16 @@ class Mac(DraftsAndPanel, CuaDriver, NativeChecks, RemoteAudio, VaultCalls):
                     closed = self._close_ours(max_s)
                 finally:
                     try:
-                        previous = self._restore_input()
+                        input_restoration = self._restore_input()
                     finally:
                         self.paths.say_output.unlink(missing_ok=True)
+        previous, note = input_restoration
         return {
             "remote_audio": remote,
             "cua_driver": cua,
             "orbit_pruebas": closed,
-            "restored_input": previous,
+            "restored_input": note or previous,
+            "input_restore_note": note,
         }
 
     # ── CuaDriver: its manifest and its target (mac_engine.py runs it) ──

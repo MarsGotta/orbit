@@ -20,22 +20,22 @@ BOUNDS = {
 
 def switch_input(mac, name=None):
     from mac_controls import MacFailure
+    from mac_system import is_builtin_audio
 
-    current = mac.system.run_checked("SwitchAudioSource", "-c", "-t", "input").strip()
+    current = mac.system.current_audio_device("input")
+    if name is not None:
+        restored, note = mac.system.restore_audio_device("input", name)
+        return {"previous": current, "changed": restored != current, "restore_note": note}
+
     inputs = mac.system.audio_devices("input")
-    if name is None:
-        others = [device for device in inputs if device != current]
-        # The Mac's own microphone first («MacBook Pro Microphone», «Micrófono
-        # del MacBook Pro»): another input can be a phone's, which Continuity
-        # would wake.
-        own = [i for i in others if any(word in i for word in ("MacBook", "Built-in", "integrado"))]
-        name = next(iter(own or others), None)
-    if not name or name == current:
+    others = [device for device in inputs if device != current]
+    # Prefer the built-in microphone so Continuity does not wake a phone.
+    own = [device for device in others if is_builtin_audio(device)]
+    name = next(iter(own or others), None)
+    if not name:
         raise MacFailure("the route check needs a second input device")
-    if name not in inputs:
-        raise MacFailure(f"missing «{name}» input; listed inputs: {list(inputs)}")
     mac.system.select_audio_device("input", inputs[name])
-    observed = mac.system.run_checked("SwitchAudioSource", "-c", "-t", "input").strip()
+    observed = mac.system.current_audio_device("input")
     if observed != name:
         raise MacFailure("the default input did not change")
     return {"previous": current, "changed": True}
@@ -76,6 +76,8 @@ def recovered(state, argument):
 
 
 def exercise(test):
+    from interface import StepFailed
+
     with test.step("change the default input during the meeting and restore it", (20,)):
         evidence = test.ev["audio_route"] = {}
         changed = test.mac.switch_input()
@@ -83,7 +85,10 @@ def exercise(test):
         try:
             evidence["away"] = test.wait_mac("audio-route", json.dumps(expected))
         finally:
-            test.mac.switch_input(changed["previous"])
+            restored = test.mac.switch_input(changed["previous"])
+            evidence["restore_note"] = restored["restore_note"]
+        if not restored["changed"]:
+            raise StepFailed("restoring the input did not produce the second audio route change")
         away = evidence["away"]
         expected.update(gaps=away["gaps"], sequence=away["sequence"])
         evidence["back"] = test.wait_mac("audio-route", json.dumps(expected))
