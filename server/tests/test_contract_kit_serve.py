@@ -73,17 +73,18 @@ import uvicorn
 
 from orbit_hub import cli
 
-real_run, real_serve = uvicorn.run, cli.serve
+real_run, real_serve = uvicorn.Server.run, cli.serve
 
 
-def loopback_run(*args, **kwargs):
+def loopback_run(server, *args, **kwargs):
     # Whatever a wrong hub was asked, it listens on loopback only.
     with open(LOG, "a") as out:
-        out.write(json.dumps({"pid": os.getpid(), "served": kwargs.get("port")}) + "\\n")
-    return real_run(*args, **{**kwargs, "host": "127.0.0.1"})
+        out.write(json.dumps({"pid": os.getpid(), "served": server.config.port}) + "\\n")
+    server.config.host = "127.0.0.1"
+    return real_run(server, *args, **kwargs)
 
 
-uvicorn.run = loopback_run
+uvicorn.Server.run = loopback_run
 
 
 def serve(settings, args):

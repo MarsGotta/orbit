@@ -172,6 +172,8 @@ def test_missing_default_names_service_path_and_republish(
 def test_serve_prepares_mcp_with_its_listener(environment, monkeypatch):
     from argparse import Namespace
 
+    import uvicorn
+
     from orbit_hub.cli import serve
     from orbit_mcp.config import Config
 
@@ -181,7 +183,8 @@ def test_serve_prepares_mcp_with_its_listener(environment, monkeypatch):
     monkeypatch.setattr(
         "orbit_hub.app.create_app", lambda configured: seen.setdefault("settings", configured)
     )
-    monkeypatch.setattr("uvicorn.run", lambda *a, **kw: None)
+    monkeypatch.setattr(uvicorn.Config, "configure_logging", lambda _: None)
+    monkeypatch.setattr(uvicorn.Server, "run", lambda server: setattr(server, "started", True))
     serve(settings, Namespace(host="127.0.0.1", port=19431, tls_cert=None, tls_key=None))
     prepared = seen["settings"]
     assert (

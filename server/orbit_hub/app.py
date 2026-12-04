@@ -67,7 +67,7 @@ def mount_routes(app: FastAPI, hub: composition.Hub) -> None:
     _mount_meetings(app, hub, identity, transport)
     from .external_agents.routes import mount as mount_external_agents
 
-    mount_external_agents(app, hub)
+    app.state.external_agent_routes = mount_external_agents(app, hub)
     _mount_devices(app, hub, identity)
     calls = {
         plugin.id: plugin.mount(app, hub, identity, bounded_body, transport)

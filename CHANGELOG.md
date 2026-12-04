@@ -58,6 +58,8 @@ English and Spanish; labels quoted below may use either language.
 
 ### Fixed
 
+- The hub answers parked external-agent mailbox polls during graceful
+  shutdown and preserves cursor replay after restart.
 - Selects in generated chat surfaces use native controls on macOS 15 when
   WebKit lacks CSS anchor positioning. They submit the same action and values.
 - The hub includes the provider HTTP status in processing and AI discovery

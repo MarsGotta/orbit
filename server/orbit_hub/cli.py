@@ -105,25 +105,41 @@ def serve(settings: Settings, args) -> None:
     from dataclasses import replace
 
     import uvicorn
+    from uvicorn.config import STARTUP_FAILURE
 
     from .app import create_app
     from .assistant.local_mcp import listener_url, prepare
 
     settings = replace(settings, tls_key_file=args.tls_key)
     settings = prepare(settings, listener_url(settings, args))
+    app = create_app(settings)
 
-    uvicorn.run(
-        create_app(settings),
-        host=args.host,
-        port=args.port,
-        ssl_certfile=str(args.tls_cert) if args.tls_cert else None,
-        ssl_keyfile=str(args.tls_key) if args.tls_key else None,
-        ws_max_size=settings.max_frame_bytes,
-        ws_max_queue=16,
-        limit_concurrency=64,
-        access_log=False,
-        proxy_headers=False,
+    class HubServer(uvicorn.Server):
+        async def shutdown(self, sockets=None):
+            # ASGI lifespan shutdown runs only after Uvicorn drains requests.
+            app.state.external_agent_routes.stop_waiting()
+            await super().shutdown(sockets)
+
+    server = HubServer(
+        uvicorn.Config(
+            app,
+            host=args.host,
+            port=args.port,
+            ssl_certfile=str(args.tls_cert) if args.tls_cert else None,
+            ssl_keyfile=str(args.tls_key) if args.tls_key else None,
+            ws_max_size=settings.max_frame_bytes,
+            ws_max_queue=16,
+            limit_concurrency=64,
+            access_log=False,
+            proxy_headers=False,
+        )
     )
+    try:
+        server.run()
+    except KeyboardInterrupt:
+        pass
+    if not server.started:
+        raise SystemExit(STARTUP_FAILURE)
 
 
 def administer(settings: Settings, args) -> None:
