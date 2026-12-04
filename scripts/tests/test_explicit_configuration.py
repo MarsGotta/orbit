@@ -160,6 +160,8 @@ class InfrastructureTests(unittest.TestCase):
                     from orbit_hub.storage import Store, initialize
 
                     async def catalogue(provider, _key):
+                        if provider.models is None:
+                            return [{"id": "explicit-anthropic", "capabilities": ["text"]}]
                         return [model.model_dump() for model in provider.models]
 
                     settings = Settings.load(Path(sys.argv[1]))
@@ -221,6 +223,7 @@ class InfrastructureTests(unittest.TestCase):
             environment = {
                 "ORBIT_TEST_WHISPER_URL": "https://transcriber.example.test",
                 "ORBIT_TEST_WHISPER_MODEL": "explicit-transcriber",
+                "ORBIT_TEST_PROCESSING_KIND": "api",
                 "ORBIT_TEST_PROCESSING_URL": "https://model.example.test/v1/chat/completions",
                 "ORBIT_TEST_PROCESSING_MODEL": "explicit-processor",
                 "ORBIT_TEST_PROCESSING_KEY_FILE": str(key),
@@ -267,6 +270,27 @@ class InfrastructureTests(unittest.TestCase):
                 )
                 paths.config.write_text(config_text, encoding="utf-8")
                 self.assert_harness_ai(self.read_harness_ai(module, paths), environment)
+            with (
+                self.subTest(kind="anthropic"),
+                patch.dict(os.environ, environment, clear=True),
+            ):
+                os.environ["ORBIT_TEST_PROCESSING_KIND"] = "anthropic"
+                os.environ["ORBIT_TEST_PROCESSING_MODEL"] = "explicit-anthropic"
+                del os.environ["ORBIT_TEST_PROCESSING_URL"]
+                anthropic = module.Paths(Path(directory) / "anthropic")
+                anthropic.base.mkdir()
+                anthropic.config.write_text(
+                    module.config_text(anthropic, "127.0.0.1", 8653), encoding="utf-8"
+                )
+                settings = self.read_harness_ai(module, anthropic)
+                provider = next(p for p in settings["providers"] if p["id"] == "anthropic")
+                self.assertEqual(provider["kind"], "anthropic")
+                self.assertEqual(provider["base_url"], "https://api.anthropic.com/v1")
+                self.assertTrue(provider["key_configured"])
+                choices = {function["id"]: function for function in settings["functions"]}
+                for function in ("meeting_notes", "vault"):
+                    self.assertEqual(choices[function]["provider_id"], "anthropic")
+                    self.assertEqual(choices[function]["model"], "explicit-anthropic")
         with patch.dict(
             os.environ, {"HOME": "/nonexistent", "PATH": "/usr/bin:/bin"}, clear=True
         ):
@@ -278,6 +302,7 @@ class InfrastructureTests(unittest.TestCase):
                     {
                         "ORBIT_TEST_WHISPER_URL": "http://127.0.0.1:1234",
                         "ORBIT_TEST_WHISPER_MODEL": "fixture-transcriber",
+                        "ORBIT_TEST_PROCESSING_KIND": "api",
                         "ORBIT_TEST_PROCESSING_URL": "http://127.0.0.1:1235/v1",
                         "ORBIT_TEST_PROCESSING_MODEL": "fixture-processor",
                         "ORBIT_TEST_PROCESSING_KEY_FILE": "/fixture/model.key",

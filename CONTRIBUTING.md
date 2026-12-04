@@ -179,7 +179,8 @@ Set the provider variables in the test server's environment for a real run.
 |---|---|
 | `ORBIT_TEST_WHISPER_URL` | Base URL of the OpenAI-compatible transcription server, with optional `/v1`. It must list models at `/v1/models` and return word timestamps from `/v1/audio/transcriptions`. |
 | `ORBIT_TEST_WHISPER_MODEL` | Model ID from that catalogue, selected for meeting transcription and listening. The hub's mandatory transcription section also uses it as the operator default. |
-| `ORBIT_TEST_PROCESSING_URL` | Base URL of the OpenAI-compatible API for meeting notes and vault distillation, with optional `/v1`. The previous `/v1/chat/completions` URL also works. The hub verifies the model at `/v1/models` and requests strict JSON Schema output from `/v1/chat/completions`. |
+| `ORBIT_TEST_PROCESSING_KIND` | Required provider type for meeting notes and vault distillation. Use `api` for an OpenAI-compatible API or `anthropic` for Anthropic's versioned catalogue and adapted response schemas. |
+| `ORBIT_TEST_PROCESSING_URL` | For `api`, supply the base URL with optional `/v1`. The previous `/v1/chat/completions` URL also works. The hub verifies the model at `/v1/models` and requests strict JSON Schema output from `/v1/chat/completions`. For `anthropic`, the hub uses `https://api.anthropic.com/v1`. Leave the variable unset or supply that exact URL. |
 | `ORBIT_TEST_PROCESSING_MODEL` | Model ID from that catalogue, selected for meeting notes and vault distillation. |
 | `ORBIT_TEST_PROCESSING_KEY_FILE` | Private file (mode `0600` or more restrictive) with the API key. The isolated hub reads it and stores the credential encrypted in Settings › AI. |
 | `ORBIT_TEST_SPEECH_URL` | Base URL of the OpenAI-compatible voice server, with optional `/v1`. The hub reads `/v1/models` and sends speech requests to `/v1/audio/speech`. |

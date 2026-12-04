@@ -314,6 +314,12 @@ still run. Both passes use the listening model the isolated hub selects in
 Settings › AI from `ORBIT_TEST_WHISPER_URL` and `ORBIT_TEST_WHISPER_MODEL`.
 Before check 11, the English pass reads that choice into `listening_choice`
 in `report.json`. Verify its provider and model against the hub's selection.
+For notes and vault distillation, set `ORBIT_TEST_PROCESSING_KIND` and
+`ORBIT_TEST_PROCESSING_MODEL` as described in the
+[provider variables](../../CONTRIBUTING.md#the-real-test-harness-and-orbit-pruebas).
+When running with Anthropic, verify both functions use the `anthropic`
+provider and the selected model, then check the saved notes and vault results
+in both language passes.
 Measure added/whole-run time; the estimates above are not Mac measurements.
 
 Independent remote audio remains blocked on the prerequisite in

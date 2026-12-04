@@ -558,6 +558,7 @@ def run(
         providers = {
             "ORBIT_TEST_WHISPER_URL": f"{url}/transcription",
             "ORBIT_TEST_WHISPER_MODEL": TRANSCRIPTION_MODEL,
+            "ORBIT_TEST_PROCESSING_KIND": "api",
             "ORBIT_TEST_PROCESSING_URL": f"{url}/processing/v1/chat/completions",
             "ORBIT_TEST_PROCESSING_MODEL": PROCESSING_MODEL,
             "ORBIT_TEST_PROCESSING_KEY_FILE": str(key),

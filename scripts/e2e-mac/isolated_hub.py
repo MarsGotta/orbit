@@ -51,7 +51,7 @@ HERMES_PORT = 8653
 PROVIDER_VARIABLES = (
     "ORBIT_TEST_WHISPER_URL",
     "ORBIT_TEST_WHISPER_MODEL",
-    "ORBIT_TEST_PROCESSING_URL",
+    "ORBIT_TEST_PROCESSING_KIND",
     "ORBIT_TEST_PROCESSING_MODEL",
     "ORBIT_TEST_PROCESSING_KEY_FILE",
     "ORBIT_TEST_SPEECH_URL",
@@ -70,7 +70,20 @@ def required_environment(name: str) -> str:
 def provider_environment(providers: dict[str, str] | None = None) -> dict[str, str]:
     if providers is not None:
         return providers
-    return {name: required_environment(name) for name in PROVIDER_VARIABLES}
+    environment = {name: required_environment(name) for name in PROVIDER_VARIABLES}
+    kind_var, url_var = "ORBIT_TEST_PROCESSING_KIND", "ORBIT_TEST_PROCESSING_URL"
+    kind = environment[kind_var]
+    if kind == "api":
+        environment[url_var] = required_environment(url_var)
+    elif kind == "anthropic":
+        if url_var in os.environ:
+            from orbit_hub.ai.types import ANTHROPIC_URL
+
+            if os.environ[url_var] != ANTHROPIC_URL:
+                raise RuntimeError(f"{url_var} must be {ANTHROPIC_URL} or unset for Anthropic")
+    else:
+        raise RuntimeError(f"{kind_var} must be api or anthropic")
+    return environment
 
 
 @dataclass(frozen=True)
@@ -438,21 +451,21 @@ async def verified_provider(environment, prefix, provider_id, name, capabilities
 
     from orbit_hub.ai.discovery import api_root, discover
     from orbit_hub.ai.routes import refuse_provider, saved_models
-    from orbit_hub.ai.types import Model, Provider
+    from orbit_hub.ai.types import ANTHROPIC_URL, Model, Provider
     from orbit_hub.errors import HubError
 
     url_var, model_var = f"ORBIT_TEST_{prefix}_URL", f"ORBIT_TEST_{prefix}_MODEL"
+    kind = environment["ORBIT_TEST_PROCESSING_KIND"] if prefix == "PROCESSING" else "api"
     try:
-        url = environment[url_var].rstrip("/")
-        if prefix == "PROCESSING":
-            url = url.removesuffix("/chat/completions")
-        provider = Provider(
-            name=name,
-            kind="api",
-            base_url=api_root(url),
-            api_key=credential,
-            models=[Model(id=environment[model_var], capabilities=capabilities)],
-        )
+        if kind == "anthropic":
+            name, url, models = "Anthropic", ANTHROPIC_URL, None
+        else:
+            url = environment[url_var].rstrip("/")
+            if prefix == "PROCESSING":
+                url = url.removesuffix("/chat/completions")
+            url = api_root(url)
+            models = [Model(id=environment[model_var], capabilities=capabilities)]
+        provider = Provider(name=name, kind=kind, base_url=url, api_key=credential, models=models)
         refuse_provider(provider_id, provider)
         models = saved_models(provider, await discover(provider, credential))
     except ValidationError as invalid:
@@ -466,7 +479,8 @@ async def verified_provider(environment, prefix, provider_id, name, capabilities
         raise ValueError(f"{variable}: {error['msg']}") from None
     except HubError as refusal:
         details = f" {refusal.numbers}" if refusal.numbers else ""
-        raise ValueError(f"{url_var}: {refusal.code}: {refusal}{details}") from None
+        source = "Anthropic catalogue" if kind == "anthropic" else url_var
+        raise ValueError(f"{source}: {refusal.code}: {refusal}{details}") from None
     return provider_id, provider, models, credential
 
 
@@ -482,9 +496,11 @@ async def configure_ai(settings) -> None:
     speech_provider = "acceptance-speech"
     voice_id = "acceptance-voice"
 
-    transcription_provider, processing_provider = (
-        "acceptance-transcription",
-        "acceptance-processing",
+    transcription_provider = "acceptance-transcription"
+    processing_provider = (
+        "anthropic"
+        if environment["ORBIT_TEST_PROCESSING_KIND"] == "anthropic"
+        else "acceptance-processing"
     )
     providers = await asyncio.gather(
         verified_provider(
@@ -495,7 +511,12 @@ async def configure_ai(settings) -> None:
             ["transcription", "word_timestamps"],
         ),
         verified_provider(
-            environment, "PROCESSING", processing_provider, "Acceptance processing", ["text"], key
+            environment,
+            "PROCESSING",
+            processing_provider,
+            "Acceptance processing",
+            ["text"],
+            key,
         ),
         verified_provider(environment, "SPEECH", speech_provider, "Acceptance speech", ["speech"]),
     )
