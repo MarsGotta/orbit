@@ -100,6 +100,11 @@ class AgentRoutes:
         self.hub = hub
         self.repository = hub.store.external_agents
         self.polling: set[str] = set()
+        self.closing = False
+
+    def stop_waiting(self) -> None:
+        self.closing = True
+        self.repository.notify()
 
     def now_ms(self):
         return round(self.hub.now() * 1000)
@@ -132,7 +137,7 @@ class AgentRoutes:
             changed = self.repository.change_event()
             _, page, cursor = self.repository.event_page(digest, after, self.now_ms())
             remaining = deadline - loop.time()
-            if page or not wait or remaining <= 0:
+            if page or self.closing or not wait or remaining <= 0:
                 body = Mailbox.pack(cursor, page)
                 self.repository.authenticate(digest, EVENTS_READ)
                 return Response(body, media_type="application/json")
@@ -213,7 +218,7 @@ async def _deliver(runtime, conversation, turn, output, accepted):
         )
 
 
-def mount(app, hub):
+def mount(app, hub) -> AgentRoutes:
     routes = AgentRoutes(hub)
 
     @app.get("/v1/agents/me")
@@ -246,3 +251,5 @@ def mount(app, hub):
     @app.post("/v1/agents/conversations/{conversation_id}/turns/{turn_id}/outputs")
     async def outputs(conversation_id: str, turn_id: str, request: Request):
         return await routes.submit(request, conversation_id, turn_id)
+
+    return routes

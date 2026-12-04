@@ -112,6 +112,10 @@ survive cursor expiry. Cancellation events and output receipts are retained
 for the same interval after the turn closes. Conversation messages have their own
 retention.
 
+On graceful shutdown, the hub ends waiting polls early with the usual page,
+including its cursor even when empty. Events committed after that page's
+mailbox snapshot can be read from its cursor after restart.
+
 ## Claim before starting
 
 All turn writes use
