@@ -126,7 +126,12 @@ class RemoteAudio:
         if action.startswith("mic"):
             voice = required_voices(self.system.run_checked("say", "-v", "?"))[0]
             self.system.run_checked(
-                "say", "-v", voice, "-a", "BlackHole 2ch", phrases(language())[action]
+                "say",
+                "-v",
+                voice,
+                "-a",
+                self.system.prepared_say_output_id(self.paths.say_output),
+                phrases(language())[action],
             )
         else:
             (self.remote_directory / f"{action}-done.json").unlink(missing_ok=True)

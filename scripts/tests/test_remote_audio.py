@@ -159,7 +159,11 @@ class RemoteAudioTests(unittest.TestCase):
             device = mac.Mac(mac.Paths(Path(directory)), system)
             with self.assertRaisesRegex(mac.MacFailure, "missing BlackHole 16ch"):
                 device.remote_audio("prepare")
-            self.assertFalse(any(c[0] in ("say", "open") or "-s" in c for c in system.commands))
+            self.assertFalse(
+                any(
+                    c[0] in ("say", "open") or {"-i", "-s"}.intersection(c) for c in system.commands
+                )
+            )
 
     def test_cleanup_signals_only_the_exact_fixture_executable(self):
         import mac

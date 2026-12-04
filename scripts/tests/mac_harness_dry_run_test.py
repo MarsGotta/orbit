@@ -1220,6 +1220,100 @@ Mónica              es_ES    # ¡Hola! Me llamo Mónica.
 Samantha            en_US    # Hello! My name is Samantha.
 """
 
+MAC_27_VOICES = """Albert              en_US    # Hello! My name is Albert.
+Bad News            en_US    # Hello! My name is Bad News.
+Daniel (English (UK)) en_GB    # Hello! My name is Daniel.
+Eddy (English (UK)) en_GB    # Hello! My name is Eddy.
+Eddy (English (US)) en_US    # Hello! My name is Eddy.
+Eddy (Spanish (Spain)) es_ES    # ¡Hola! Me llamo Eddy.
+Eddy (Spanish (Mexico)) es_MX    # ¡Hola! Me llamo Eddy.
+Flo (English (US))  en_US    # Hello! My name is Flo.
+Flo (Spanish (Spain)) es_ES    # ¡Hola! Me llamo Flo.
+Grandma (Spanish (Spain)) es_ES    # ¡Hola! Me llamo Grandma.
+Mónica (Spanish (Spain)) es_ES    # ¡Hola! Me llamo Mónica.
+Reed (Spanish (Spain)) es_ES    # ¡Hola! Me llamo Reed.
+"""
+
+SAY_OUTPUTS = """  150 AirPlay
+  180 Fixture Microphone
+   91 BlackHole 16ch
+  118 BlackHole 2ch Monitor
+"""
+
+
+@pytest.mark.parametrize("output_id", ["108", "208", None])
+def test_say_uses_the_exact_output_id_resolved_during_prepare(
+    tmp_path, capsys, monkeypatch, output_id
+):
+    import mac_system
+
+    paths = mac_side.Paths(tmp_path)
+    (paths.app / "Contents").mkdir(parents=True)
+    (paths.app / "Contents/Info.plist").write_bytes(
+        dry_run.plistlib.dumps({"CFBundleIdentifier": mac_side.BUNDLE_ID})
+    )
+    example = dry_run.Example("good")
+
+    class System(dry_run.DryRunSystem):
+        def run(self, *command):
+            if command == ("say", "-a", "?"):
+                self.commands.append(list(command))
+                listing = SAY_OUTPUTS
+                if output_id is not None:
+                    listing += f"  {output_id} BlackHole 2ch\n"
+                return 0, listing + "   79 Fixture Speakers\n", ""
+            return super().run(*command)
+
+    system = System(example, paths)
+    prepare = mac_side.Mac(paths, system, dry_run.DryRunOrbit(example))
+    result = mac_side.main(["prepare", "--max", "1"], prepare)
+    prepared = json.loads(capsys.readouterr().out)
+    if output_id is None:
+        assert result == 1, "prepare accepted a listing without BlackHole 2ch"
+        assert "BlackHole 2ch" in prepared["error"]
+        assert "say -a ?" in prepared["error"]
+        assert "AirPlay" in prepared["error"] and "BlackHole 16ch" in prepared["error"]
+        assert not system.app_open and not paths.previous_input.exists()
+        return
+
+    assert result == 0, prepared
+    for parts in (["say", "part1"], ["voice-note"], ["remote-audio", "mic"]):
+        # Each real subcommand starts with a new Mac instance.
+        mac = mac_side.Mac(paths, system, dry_run.DryRunOrbit(example))
+        result = mac_side.main(parts, mac)
+        assert result == 0, capsys.readouterr().out
+
+    class Process:
+        def poll(self):
+            return None
+
+        def terminate(self):
+            pass
+
+        def wait(self, timeout):
+            pass
+
+    def popen(command, **_):
+        system.commands.append(command)
+        return Process()
+
+    with monkeypatch.context() as patch:
+        patch.setattr(mac_system.subprocess, "Popen", popen)
+        with mac_system.System.speaking(system, paths, "Invented fixture speech."):
+            pass
+    speech = [
+        command
+        for command in system.commands
+        if command[0] == "say" and "-a" in command and command != ["say", "-a", "?"]
+    ]
+    assert {command[command.index("-a") + 1] for command in speech} == {output_id}
+    assert len(speech) == 13
+    assert system.commands.count(["say", "-a", "?"]) == 1
+    assert ["SwitchAudioSource", "-t", "input", "-i", "108"] in system.commands
+    mac.restore(1)
+    assert ["SwitchAudioSource", "-t", "input", "-i", "79"] in system.commands
+    assert not paths.say_output.exists()
+
 
 @pytest.mark.parametrize(
     "language,phrase,transcript",
@@ -1281,6 +1375,7 @@ def test_check_10_does_not_count_what_the_privacy_brake_causes_by_design():
     assert not run([row("upstream_failed", 110, "failed")])[0]
 
 
+@pytest.mark.parametrize("listing", [MAC_VOICES, MAC_27_VOICES], ids=["legacy", "macos-27"])
 @pytest.mark.parametrize(
     "language,expected",
     [
@@ -1288,11 +1383,11 @@ def test_check_10_does_not_count_what_the_privacy_brake_causes_by_design():
         ("en", ["Eddy (English (US))", "Flo (English (US))"]),
     ],
 )
-def test_both_passes_speak_with_the_same_voice_families(language, expected):
+def test_both_passes_speak_with_the_same_voice_families(language, expected, listing):
     import harness_copy
 
     with harness_copy.language_scope(language):
-        assert mac_side.voices(MAC_VOICES)[:2] == expected
+        assert mac_side.voices(listing)[:2] == expected
 
 
 @pytest.mark.parametrize("listing,count", [("Mora es_ES # Hola", 0), ("Aster en_US # Hello", 1)])
@@ -1450,7 +1545,8 @@ def test_english_prepare_refuses_before_switching_input_or_launching(
     assert f"{count} English voices" in json.loads(capsys.readouterr().out)["error"]
     assert not system.app_open and not paths.data.exists()
     assert not any(
-        command[0] == "SwitchAudioSource" and "-s" in command for command in system.commands
+        command[0] == "SwitchAudioSource" and {"-i", "-s"}.intersection(command)
+        for command in system.commands
     )
 
 
@@ -1597,6 +1693,7 @@ def test_failed_privacy_key_stops_fixture_playback_before_restoring_physical_out
     tmp_path,
 ):
     paths = mac_side.Paths(tmp_path)
+    devices = {"79": "Fixture speakers", "108": "BlackHole 2ch"}
 
     class Device(mac_side.System):
         output = "Fixture speakers"
@@ -1612,9 +1709,19 @@ def test_failed_privacy_key_stops_fixture_playback_before_restoring_physical_out
             if command[0] == "open":
                 return 0, "", ""
             if command[0] == "SwitchAudioSource":
+                if command[1:] == ("-a", "-t", "output", "-f", "cli"):
+                    return (
+                        0,
+                        "".join(
+                            f"{name},output,{device_id},fixture:{device_id}\n"
+                            for device_id, name in devices.items()
+                        ),
+                        "",
+                    )
                 if "-c" in command:
                     return 0, self.output, ""
-                self.output = command[-1]
+                assert command[1:4] == ("-t", "output", "-i"), command
+                self.output = devices[command[-1]]
                 return 0, "", ""
             raise AssertionError(command)
 

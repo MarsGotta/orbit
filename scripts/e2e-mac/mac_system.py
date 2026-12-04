@@ -10,13 +10,17 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import select
 import shutil
 import subprocess
 import time
 from contextlib import contextmanager
+from pathlib import Path
 
 from mac_controls import MacFailure
+
+BLACKHOLE = "BlackHole 2ch"
 
 
 class System:
@@ -33,6 +37,44 @@ class System:
 
     def has_command(self, name: str) -> bool:
         return shutil.which(name) is not None
+
+    def say_output_id(self, name: str) -> str:
+        # macOS 27.2 can crash when say compares an output name to a shorter name.
+        listing = self.run_checked("say", "-a", "?")
+        devices = {}
+        for line in listing.splitlines():
+            fields = line.strip().split(None, 1)
+            if len(fields) == 2 and re.fullmatch(r"[0-9]+", fields[0]):
+                device_id, device_name = fields
+                devices.setdefault(device_name, device_id)
+        if name not in devices:
+            raise MacFailure(f"«{name}» is missing from say -a ?; listed outputs: {list(devices)}")
+        return devices[name]
+
+    def prepared_say_output_id(self, path: Path) -> str:
+        try:
+            device_id = path.read_text(encoding="utf-8").strip()
+        except FileNotFoundError:
+            raise MacFailure(
+                f"prepare must resolve the «{BLACKHOLE}» output before speech"
+            ) from None
+        if not re.fullmatch(r"[0-9]+", device_id):
+            raise MacFailure(f"the prepared «{BLACKHOLE}» output ID is invalid; run prepare again")
+        return device_id
+
+    def audio_devices(self, direction: str) -> dict[str, str]:
+        listing = self.run_checked("SwitchAudioSource", "-a", "-t", direction, "-f", "cli")
+        devices = {}
+        for line in listing.splitlines():
+            # The last field is the UID, which can itself contain commas.
+            match = re.fullmatch(rf"(.+),{direction},([0-9]+),.*", line)
+            if match:
+                name, device_id = match.groups()
+                devices.setdefault(name, device_id)
+        return devices
+
+    def select_audio_device(self, direction: str, device_id: str) -> None:
+        self.run_checked("SwitchAudioSource", "-t", direction, "-i", device_id)
 
     def processes(self) -> list[tuple[int, str]]:
         output = self.run_checked("ps", "-axo", "pid=,comm=")
@@ -114,7 +156,7 @@ class System:
         # speaker output. The child is owned by this call and always reaped.
         passage = " ".join(f"{text} Passage {n}." for n in range(100))
         process = subprocess.Popen(
-            ["say", "-a", "BlackHole 2ch", passage],
+            ["say", "-a", self.prepared_say_output_id(paths.say_output), passage],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
@@ -129,15 +171,27 @@ class System:
 
     @contextmanager
     def silent_output(self):
+        outputs = self.audio_devices("output")
+        if BLACKHOLE not in outputs:
+            raise MacFailure(f"missing «{BLACKHOLE}» output; listed outputs: {list(outputs)}")
         previous = self.run_checked("SwitchAudioSource", "-c", "-t", "output").strip()
+        if previous not in outputs:
+            raise MacFailure(
+                f"current «{previous}» output missing; listed outputs: {list(outputs)}"
+            )
         try:
-            self.run_checked("SwitchAudioSource", "-t", "output", "-s", "BlackHole 2ch")
+            self.select_audio_device("output", outputs[BLACKHOLE])
             observed = self.run_checked("SwitchAudioSource", "-c", "-t", "output").strip()
-            if observed != "BlackHole 2ch":
+            if observed != BLACKHOLE:
                 raise MacFailure("playback is not routed to BlackHole; no playback started")
             yield
         finally:
-            self.run_checked("SwitchAudioSource", "-t", "output", "-s", previous)
+            outputs = self.audio_devices("output")
+            if previous not in outputs:
+                raise MacFailure(
+                    f"«{previous}» output disconnected; listed outputs: {list(outputs)}"
+                )
+            self.select_audio_device("output", outputs[previous])
 
     def clear_clipboard(self):
         subprocess.run(["pbcopy"], input=b"", check=True, timeout=10)
