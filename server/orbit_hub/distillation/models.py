@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-from pydantic import Field, JsonValue
+from pydantic import Field, JsonValue, ValidationError
 
 from ..vault.models import MAX_NOTE_BYTES, Strict
 
@@ -48,6 +48,42 @@ class Answer(Strict):
     summary: str = Field(min_length=1, max_length=4096)
     quotes: list[Quote] = Field(min_length=1, max_length=200)
     changes: list[Change] = Field(min_length=1, max_length=MAX_CHANGES)
+
+
+ANSWER_FIELDS = frozenset(
+    field for model in (Answer, Quote, Property, Lines, Change) for field in model.model_fields
+)
+
+
+def answer_error_details(failure: ValidationError) -> dict[str, int | str]:
+    """Keep the first violation's schema path and measurements, never model text."""
+    problem = failure.errors(include_url=False)[0]
+    rule, location = problem["type"], problem["loc"]
+    if rule == "extra_forbidden":
+        location = (*location[:-1], "*")
+    parts = []
+    for part in location:
+        parts.append(part if part in ANSWER_FIELDS else "*")
+        if part == "after":
+            # Keys inside the model's free-form JSON value are payload data.
+            break
+    field = ".".join(parts) or "response"
+    details: dict[str, int | str] = {"field": field, "rule": rule}
+    context = problem.get("ctx", {})
+    value = problem["input"]
+    if rule in {"too_long", "string_too_long", "too_short", "string_too_short"}:
+        limit = "max_length" if rule.endswith("too_long") else "min_length"
+        bound = context.get(limit)
+        if type(bound) is int:
+            details[limit] = bound
+        if isinstance(value, (str, list)):
+            details["actual_length"] = len(value)
+    if rule == "greater_than_equal" and field == "quotes.*.at_ms" and type(value) is int:
+        details["actual_value"] = value
+        minimum = context.get("ge")
+        if type(minimum) is int:
+            details["minimum"] = minimum
+    return details
 
 
 class ChangeEdit(Strict):

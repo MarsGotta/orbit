@@ -198,6 +198,61 @@ async def test_distillation_has_headroom_and_reports_the_effective_ceiling(
         assert {p: (root / p).read_bytes().decode() for p in FILES} == FILES
 
 
+@pytest.mark.parametrize(
+    "fault,details",
+    [
+        (
+            "item_count",
+            {
+                "field": "changes.*.lines.*.quote_ids",
+                "rule": "too_long",
+                "actual_length": 21,
+                "max_length": 20,
+            },
+        ),
+        (
+            "text_length",
+            {
+                "field": "quotes.*.text",
+                "rule": "string_too_long",
+                "actual_length": 4097,
+                "max_length": 4096,
+            },
+        ),
+        (
+            "time",
+            {
+                "field": "quotes.*.at_ms",
+                "rule": "greater_than_equal",
+                "actual_value": -5,
+                "minimum": 0,
+            },
+        ),
+        ("extra", {"field": "quotes.*.*", "rule": "extra_forbidden"}),
+    ],
+)
+async def test_invalid_shape_reaches_review_with_its_safe_field_and_limits(
+    distillation_client, fault, details
+):
+    client, root, meeting, responses, _, _, _ = distillation_client
+    content = answer()
+    if fault == "item_count":
+        content["changes"][0]["lines"][0]["quote_ids"] = ["q1"] * 21
+    elif fault == "text_length":
+        content["quotes"][0]["text"] = "é" * 4097
+    elif fault == "time":
+        content["quotes"][0]["at_ms"] = -5
+    else:
+        content["quotes"][0]["synthetic-private-key"] = "synthetic-private-value"
+    responses.append(content)
+    proposal = await prepare(client, meeting)
+    assert proposal["status"] == "failed"
+    assert proposal["changes"] == []
+    assert proposal["error"] == {"code": "invalid_model_shape", **details}
+    assert (await client.post(base(proposal) + "/apply")).status_code == 409
+    assert {p: (root / p).read_bytes().decode() for p in FILES} == FILES
+
+
 @pytest.mark.parametrize("count", [0, 2])
 async def test_failed_proposal_reports_how_many_meeting_notes_it_found(distillation_client, count):
     client, root, meeting, responses, calls, _, _ = distillation_client
