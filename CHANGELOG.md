@@ -7,31 +7,27 @@ English and Spanish; labels quoted below may use either language.
 
 ## [Unreleased]
 
-## [0.18.0] - 2026-12-04
+## [0.18.0] - 2026-12-05
 
 ### Added
 
 - Each API assistant can choose its own provider and tools-capable model
   from Orbit's AI catalogue. Claude Code and Codex offer their runtime
   models and a runtime default in the assistant's settings.
-- Settings › AI can use a Claude API key to choose an Anthropic model for
-  meeting notes and vault distillation. The hub checks the model catalogue,
-  stores the key encrypted and adapts response schemas for Anthropic.
-- External assistants can claim conversation turns, stream text, save final
-  replies and receive Stop requests through [agents-v1](contracts/agents-v1.md).
-  The contract kit exercises the API with an [echo agent](integrations/example-agent/echo.py).
-- With the granted permissions, external assistants can attach a Kimen surface
-  to the answer for their turn and receive validated clicks as new turns.
-  Native approval and clarification cards reflect the assistant's receipt for
-  the person's decision. Assistants can discover and call authorized Orbit
-  tools during a claimed turn and check the recorded outcome of a Mac action
-  after losing its response.
-- [Hermes Agent](docs/hermes-orbit.md) can connect through the Orbit platform
-  plugin. [OpenClaw](docs/openclaw-orbit.md) can connect through its Orbit channel
-  plugin. Both use `agents-v1`.
-- An existing Hermes assistant such as Deimos can use the plugin for new
-  conversations while earlier conversations keep their WebSocket sessions.
-  The assistant keeps its name, wake phrase and Orbit voice across transports.
+- Anthropic is available as a meeting processing provider. The hub reads its
+  model catalogue, encrypts the API key and adapts structured output schemas.
+- External assistants can claim turns, stream text, save replies and receive
+  Stop requests through [agents-v1](contracts/agents-v1.md). With permission,
+  they can attach a Kimen surface to their reply, receive validated clicks as
+  new turns, and discover and call authorized Orbit tools. Native approval
+  and clarification cards show when the assistant receives the user's
+  decision. Assistants can look up the recorded outcome of a Mac action if
+  its response was lost. The contract kit exercises the API with an
+  [echo agent](integrations/example-agent/echo.py).
+- [Hermes Agent](docs/hermes-orbit.md) and [OpenClaw](docs/openclaw-orbit.md)
+  connect through `agents-v1` plugins. An existing Hermes assistant can use
+  the plugin for new conversations while earlier conversations keep their
+  WebSocket sessions. Its name, wake phrase and Orbit voice carry across.
 - Settings › General saves a response language, tone and notes about the
   person on the hub. Add, edit or remove instructions from the chat header.
   Claude Code, OpenAI-compatible agents and compatible `agents-v1` connectors
@@ -44,70 +40,82 @@ English and Spanish; labels quoted below may use either language.
 
 - Settings › AI chooses the listening provider and model for dictation. With
   no selection, the hub uses its meeting transcription service. Read-aloud
-  uses the default Orbit voice or a saved voice selected for the assistant.
+  uses the assistant's selected Orbit voice, with the default as a fallback.
   Each assistant can preview an Orbit voice in its settings.
 - Avatars, status badges, progress cards, radio lists and matching icons use
-  Kimen. The add-assistant dialog, attachment viewer and reply editor use the
-  same dialog controls. Escape finishes closing the dialog before focus returns.
-- Generated chat surfaces use Orbit's colors for controls, status indicators
-  and charts. Text and control boundaries have stronger contrast in light
-  and dark appearances.
+  Kimen. Orbit's theme provides stronger text and control contrast in light
+  and dark appearances and applies Orbit's colors to generated chat surfaces.
+- The add-assistant dialog, attachment viewer and reply editor use the same
+  dialog controls.
 - [Hub-v1](contracts/hub-v1.md) documents the voice, preference and conversation
   instruction APIs. [Hub storage v1](contracts/hub-storage-v1.md) describes the
   new records for external agents, voices and conversation settings.
 
 ### Fixed
 
-- Vault distillation scales its output budget with transcript size on Claude
-  Haiku 5.5. Hub operators can also set a separate vault budget for other models.
-- Refused vault proposals carry the affected schema field and violated limits
-  through the app's review response.
-- Vault distillation can retain up to 32 supporting quotes per text patch
-  for review and Markdown citations.
+- With `claude-haiku-5-5`, including through an OpenAI-compatible provider,
+  vault distillation automatically budgets 12,288–32,768 output tokens based
+  on public transcript size. An explicit `max_completion_tokens` overrides
+  that default. `max_distillation_completion_tokens` takes precedence for
+  distillation and can be set for any model.
+- Vault distillation asks for exactly one meeting note, an explicit frontmatter
+  type on new notes and cited property patches when stored values change.
+  Anthropic's response schema enforces required non-empty text. Distillation
+  supports up to 32 transcript quotes per text patch and 20 per property
+  patch for review and Markdown citations.
+- Vault review refusals identify the schema field and rule, with measured
+  values and limits where available. A proposal with the wrong number of
+  meeting notes reports the count. A truncated answer reports the tokens
+  used and the output ceiling.
 - Orbit records a command blocked by the local privacy stop as an intentional
   stop and still offers local rearm where it explains the refusal.
-- When a completed transcript is empty, the hub skips note generation
-  without reporting a processing failure. Notes explains the outcome on the
-  meeting's page and in the list, with summary and transcription retries still available.
-- The Mac real-test harness names the blocking reader's PID, bundle ID or
-  executable name, and fixture input devices when remote playback is unsafe.
-  Its voice-note report retains the captured duration and transcript when
-  recall fails.
-- Vault distillation asks for an explicit frontmatter type on new notes and
-  a cited property patch when a meeting changes a stored property.
-  Anthropic's response schema also enforces non-empty text where required.
+- When a completed transcript is empty, the hub skips the notes model and
+  records a terminal `failed` note with cause `no_speech`, logged at `INFO`.
+  Orbit shows a no-speech notice in the meeting and the list. The user can
+  retry note generation or transcription.
 - macOS packaging requires the pinned pnpm version and reports the cause of
   third-party license listing failures.
 - The hub answers parked external-agent mailbox polls during graceful
   shutdown and preserves cursor replay after restart.
 - Selects in generated chat surfaces use native controls on macOS 15 when
   WebKit lacks CSS anchor positioning. They submit the same action and values.
+- Escape finishes closing dialogs before focus returns.
 - The hub includes the provider HTTP status in processing and AI discovery
   logs. When processing fails and a note will not be retried, the hub reports
   the cause and attempt count to the operator, including to Sentry when
   configured, without meeting or provider response text.
-- The Mac real-test harness restores audio output and input with a fallback
-  when the previous device disappears. The test hub selects its transcription,
-  listening, meeting notes, vault and default Orbit voice models in AI settings
-  from the test server's environment and can register Anthropic for meeting
-  notes and vault distillation through its versioned catalogue.
+- The Mac real-test harness selects audio devices by ID and falls back when a
+  previous device disappears during restoration. If another process is
+  reading a fixture input, the remote playback refusal names the process and
+  the devices it is reading.
+  Its voice-note report keeps the captured duration and transcript when word
+  recall falls short. The test hub configures transcription, listening, note
+  and vault models and a default Orbit voice from the test server's
+  environment, with Anthropic support for notes and vault distillation.
 
 ### Compatibility
 
 - Upgrade the hub first, then the Mac. A Mac 0.17.x can keep using chat with
-  the 0.18.0 hub. Calls and voice notes still use the same API with the hub's
-  audio configured. The new settings controls are in the 0.18.0 app.
-  The contract kit simulates Mac 0.17.1 requests for
-  [calls and voice notes](contracts/kit/test_external_agent.py)
-  and checks [Deimos's identity and voice across transport selection](contracts/kit/test_external_agent.py).
-- Record the intended provider, model and voice name before upgrading a hub
-  that uses Hermes speech, `[agents.speech]` or the former AI speech model
-  setting. The old configuration still loads. After the upgrade, check
-  `orbit_voice_startup` for each affected assistant's
-  effective voice. If `voice_id` is null, provision an Orbit voice and assign
-  it to the assistant or set it as the default. Read-aloud returns
-  `speech_not_configured` until a voice is set. Use the [paired settings API](contracts/hub-v1.md)
-  if the Mac has yet to upgrade. See [voice setup](docs/self-hosting.md#dictation-and-orbit-voices).
+  the 0.18.0 hub and use calls and voice notes once hub audio is configured.
+  The [contract kit](contracts/kit/test_external_agent.py) simulates Mac 0.17.1
+  audio requests and verifies that an assigned Orbit voice works across
+  Hermes transports.
+- After activating the 0.18.0 hub, check `orbit_voice_startup` for any agent
+  that used Hermes speech on 0.17.2. The code `hermes_voice_retired` means
+  Orbit has retired Hermes speech. If `voice_id` is null, add a provider
+  with an OpenAI-compatible `/audio/speech` endpoint, choose a speech model
+  and save the provider's voice name as an Orbit voice. Set it as the default
+  or assign it to the agent. On Mac 0.18.0, add the voice and set the default
+  in Settings › AI, or select it in the assistant's settings.
+  You can also use the [paired settings API](contracts/hub-v1.md) as soon as the
+  hub is upgraded. Until a voice is assigned or a default is set, read-aloud
+  for that agent returns `speech_not_configured`. The same event also flags
+  retired `[agents.speech]` and AI speech settings. See
+  [voice setup](docs/self-hosting.md#dictation-and-orbit-voices).
+- In Settings › AI or through the paired API, choose the models for meeting
+  notes and vault distillation independently. To use Anthropic, add it as a
+  provider with an API key and select a model from its catalogue for either
+  function.
 - To enable an external agent, use `orbit-hub agents add-external` with the
   permissions it needs and give the connector the resulting credential. For
   an existing Hermes agent, use `orbit-hub agents attach-external`. Verify
