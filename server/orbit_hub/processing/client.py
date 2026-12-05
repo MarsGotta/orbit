@@ -170,8 +170,13 @@ class ProcessingClient:
         messages: list[dict[str, str]],
         schema_name: str,
         schema: dict[str, Any],
+        transcript_bytes: int = 0,
     ) -> Completion:
-        limit = self.configuration.max_completion_tokens
+        limit = (
+            self.configuration.distillation_completion_limit(transcript_bytes)
+            if purpose == "vault_distillation"
+            else self.configuration.max_completion_tokens
+        )
         outgoing = anthropic_schema(schema) if self._provider_kind == "anthropic" else schema
         body = request_body(self.configuration, messages, schema_name, outgoing, limit)
         async with self._slot:

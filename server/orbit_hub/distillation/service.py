@@ -104,6 +104,7 @@ class Distillations:
                             messages=material.messages(snapshot, schema, facts),
                             schema_name="orbit_distillation",
                             schema=material.answer_schema(),
+                            transcript_bytes=material.transcript_text_bytes(facts),
                         )
                 value = await run_in_threadpool(
                     self._build, value, answer.content, snapshot, schema, facts

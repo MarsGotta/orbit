@@ -103,5 +103,9 @@ def messages(snapshot, schema, material):
     ]
 
 
+def transcript_text_bytes(material) -> int:
+    return sum(len(line["text"].encode("utf-8")) for line in material["lines"])
+
+
 def answer_schema():
     return Answer.model_json_schema()

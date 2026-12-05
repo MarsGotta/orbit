@@ -502,6 +502,18 @@ context_tokens = 131072
 ```
 
 Choose the model's actual context size. The credential stays on the hub.
+Set `max_distillation_completion_tokens` in the same table if the vault model
+needs a different output budget. Use a value within the selected vault model's
+output limit, including any lower limit imposed by its endpoint. This setting
+also applies to models chosen for vault distillation in Settings › AI.
+An explicit `max_completion_tokens` still applies to both functions when the
+vault-specific setting is omitted. If both settings are omitted, meeting notes
+use 8,192 tokens. For `claude-haiku-5-5`, including on compatible API providers,
+distillation uses 12,288–32,768 output tokens. The budget grows in 1,024-token
+steps per 2 KiB of public transcript text. Vault size and the review limit on
+the number of changes are independent. Other model IDs use the 8,192 default
+because their output capacity may be unknown.
+
 Without `[processing]` or an app choice for meeting notes in Ajustes › IA,
 transcription still works and notes report `not_configured`. Optional `[error_reports] dsn = "…"` enables your Sentry
 destination; omit the table to send no reports.

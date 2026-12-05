@@ -58,6 +58,8 @@ English and Spanish; labels quoted below may use either language.
 
 ### Fixed
 
+- Vault distillation scales its output budget with transcript size on Claude
+  Haiku 5.5. Hub operators can also set a separate vault budget for other models.
 - Vault distillation asks for an explicit frontmatter type on new notes and
   a cited property patch when a meeting changes a stored property.
   Anthropic's response schema also enforces non-empty text where required.

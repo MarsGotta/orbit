@@ -56,7 +56,7 @@ class FakeModel:
     def last(self, purpose: str) -> dict:
         return [call for call in self.calls if call["purpose"] == purpose][-1]
 
-    async def complete_json(self, *, purpose, messages, schema_name, schema):
+    async def complete_json(self, *, purpose, messages, schema_name, schema, transcript_bytes=0):
         self.calls.append(
             {"purpose": purpose, "messages": messages, "schema_name": schema_name, "schema": schema}
         )
