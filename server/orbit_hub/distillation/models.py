@@ -15,6 +15,12 @@ MAX_PROPOSAL_BYTES = 8 * 1024 * 1024
 # minutes admits hundreds of round trips while bounding occupation of the job
 # worker; this is not the seven-second budget of an ordinary app read.
 CONNECTOR_JOB_SECONDS = 120
+# Every eligible Markdown line gets one footnote marker per cited quote.
+# Hour-long probes rejected five patches with 21 IDs, and valid answers had
+# up to 24 quotes in total. Allow those 24 plus eight, bounding the added
+# markup to 1 824 bytes per line at the longest current marker. The proposal's
+# total quote count and note byte limit are separate.
+MAX_LINE_QUOTE_IDS = 32
 
 
 class Quote(Strict):
@@ -27,6 +33,7 @@ class Quote(Strict):
 class Property(Strict):
     key: str = Field(min_length=1, max_length=128)
     after: JsonValue
+    # Keep the existing 20-reference review budget for evidence of one value.
     quote_ids: list[str] = Field(min_length=1, max_length=20)
 
 
@@ -34,7 +41,7 @@ class Lines(Strict):
     section: str = Field(max_length=256)
     before: str = Field(max_length=MAX_NOTE_BYTES)
     after: str = Field(max_length=MAX_NOTE_BYTES)
-    quote_ids: list[str] = Field(min_length=1, max_length=20)
+    quote_ids: list[str] = Field(min_length=1, max_length=MAX_LINE_QUOTE_IDS)
 
 
 class Change(Strict):
