@@ -60,6 +60,17 @@ English and Spanish; labels quoted below may use either language.
 
 - Vault distillation scales its output budget with transcript size on Claude
   Haiku 5.5. Hub operators can also set a separate vault budget for other models.
+- Refused vault proposals carry the affected schema field and violated limits
+  through the app's review response.
+- Orbit records a command blocked by the local privacy stop as an intentional
+  stop and still offers local rearm where it explains the refusal.
+- When a completed transcript is empty, the hub skips note generation
+  without reporting a processing failure. Notes explains the outcome on the
+  meeting's page and in the list, with summary and transcription retries still available.
+- The Mac real-test harness names the blocking reader's PID, bundle ID or
+  executable name, and fixture input devices when remote playback is unsafe.
+  Its voice-note report retains the captured duration and transcript when
+  recall fails.
 - Vault distillation asks for an explicit frontmatter type on new notes and
   a cited property patch when a meeting changes a stored property.
   Anthropic's response schema also enforces non-empty text where required.

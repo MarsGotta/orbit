@@ -270,6 +270,12 @@ def device_listing(store, notes, db, device, before_ms, limit, before_id=None) -
             if note["state"] == "not_requested"
             else {"state": note["state"], "short_summary": note.get("short_summary")}
         )
+        if note["state"] == "failed" and note.get("cause") == "no_speech":
+            entry["note"]["error"] = {
+                "code": note["cause"],
+                "words": note["words"],
+                "segments": note["segments"],
+            }
     return page
 
 

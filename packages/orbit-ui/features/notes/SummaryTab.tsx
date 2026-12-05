@@ -5,7 +5,7 @@ import type { OpenNoteSnapshot } from "../../bridge/generated/OpenNoteSnapshot";
 import { Button } from "../../design/Button";
 import { Skeleton } from "../../design/Skeleton";
 
-import { notRequested, templateOf } from "./note-progress";
+import { hasNoSpeech, notRequested, templateOf } from "./note-progress";
 import { shortName } from "./notes-format";
 import type { Send } from "./send";
 import type { NoteWriting } from "./note-writing";
@@ -82,6 +82,7 @@ function Unwritten({
   note: OpenNoteSnapshot;
 }) {
   const es = useCopy();
+  if (hasNoSpeech(note)) return null;
   if (notRequested(note)) return <p className={styles.quiet}>{es.noteScreen.notRequested}</p>;
   const id = templateOf(note);
   const template = library?.items.find((item) => item.id === id)?.name ?? id;

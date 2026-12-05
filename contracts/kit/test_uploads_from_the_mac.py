@@ -108,14 +108,14 @@ def mac_hub(tmp_path) -> Iterator[MacHub]:
                 yield MacHub(url, paired["device_id"], http, configuration, asked)
 
 
-def wav(frames: int) -> bytes:
-    """`frames` of 16-bit mono audio, all of one sample that is not silence."""
+def wav(frames: int, *, silent: bool = False) -> bytes:
+    """`frames` of 16-bit mono audio, with a constant sample."""
     output = io.BytesIO()
     with wave.open(output, "wb") as audio:
         audio.setnchannels(1)
         audio.setsampwidth(2)
         audio.setframerate(MEETING_SAMPLE_RATE)
-        audio.writeframes(b"\x00\x01" * frames)
+        audio.writeframes((b"\x00\x00" if silent else b"\x00\x01") * frames)
     return output.getvalue()
 
 
@@ -127,10 +127,11 @@ def put(
     *,
     frames: int = CHUNK_FRAMES,
     started_at_ms: int | None = None,
+    silent: bool = False,
 ) -> None:
     """One chunk over `PUT /v1/chunks/{id}` with its capture headers: each
     chunk a second after the one before unless `started_at_ms` is given."""
-    body = wav(frames)
+    body = wav(frames, silent=silent)
     timing = {
         "started-at-ms": FIRST_STARTED_AT_MS + sequence * 1000
         if started_at_ms is None
@@ -165,6 +166,43 @@ def listed(http: httpx.Client, **params) -> dict:
     answer = http.get("/v1/recordings", params=params)
     assert answer.status_code == 200, answer.text
     return answer.json()
+
+
+def test_mac_0171_reads_no_speech_as_a_terminal_note(mac_hub, tmp_path):
+    http = mac_hub.http
+    identity = str(uuid.uuid4())
+    put(http, identity, "mic_local", 0, silent=True)
+    manifest = {
+        "kind": "meeting",
+        "title": "Cedar planning",
+        "gaps": 0,
+        "started_at_ms": FIRST_STARTED_AT_MS,
+        "finalized_at_ms": FIRST_STARTED_AT_MS + 1000,
+        "tracks": [
+            {
+                "track": "mic_local",
+                "chunk_count": 1,
+                "last_sequence": 0,
+                "total_frames": CHUNK_FRAMES,
+            }
+        ],
+    }
+    _answered(http.post(f"/v1/recordings/{identity}/finalize", json=manifest))
+    note = wait_for_note(http, identity, states=("failed", "no_speech", "ready", "not_configured"))
+    detail = _answered(http.get(f"/v1/recordings/{identity}"))["note"]
+    headline = next(
+        row["note"] for row in listed(http)["meetings"] if row["recording_id"] == identity
+    )
+    # Actual wire values for the released Mac decoder and catalogue.
+    (tmp_path / "note-wire.json").write_text(json.dumps({"detail": detail, "headline": headline}))
+    # In 0.17.1 both NoteDocument and NoteHeadline decode the snake_case
+    # NoteState enum. Its Failed variant ends work, and its serde(other)
+    # Unknown variant leaves the summary waiting and the row without a headline.
+    assert (note["state"], detail["state"], headline["state"]) == ("failed", "failed", "failed")
+    reason = {"code": "no_speech", "words": 0, "segments": 1}
+    assert note["error"] == detail["error"] == headline["error"] == reason
+    assert note["attempts"] == 0 and note["next_attempt_ms"] is None
+    assert note["note"] is None and mac_hub.asked == []
 
 
 def link_template(http: httpx.Client) -> None:

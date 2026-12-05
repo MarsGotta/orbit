@@ -960,6 +960,8 @@ def test_silent_recording_closes_normally_and_keeps_hub_chunks(good):
     assert evidence["saved"]["recording_id"] == evidence["recording"]["id"]
     assert evidence["saved"]["capture"] == "closed"
     assert evidence["hub"]["rows"]["chunks"] > 0
+    assert evidence["note"]["phase"] == "failed"
+    assert evidence["note"]["error"] == {"code": "no_speech", "words": 0, "segments": 6}
     assert {"silence-question", "silence-saved", "silence-hub"} <= {
         wait["wait"] for wait in data["waits"]
     }
@@ -993,7 +995,9 @@ def test_silence_waits_follow_the_rust_constants(monkeypatch):
     assert waits["silence-hub"][0] == finalizing + http
 
 
-@pytest.mark.parametrize("missing", ("question", "saved", "hub", "list"))
+@pytest.mark.parametrize(
+    "missing", ("question", "saved", "hub", "list", "note", "note_reason", "note_words", "row_copy")
+)
 def test_silence_check_requires_positive_question_save_and_hub_evidence(good, missing):
     import silence_recording
 
@@ -1011,10 +1015,32 @@ def test_silence_check_requires_positive_question_save_and_hub_evidence(good, mi
     }
     if missing == "list":
         ev["trees"]["silence-meetings"] = ""
+    elif missing == "row_copy":
+        ev["trees"]["silence-meetings"] = ev["trees"]["silence-meetings"].replace(
+            "No se oyó a nadie en esta grabación.", "Escribiendo la nota…"
+        )
+    elif missing == "note_reason":
+        ev["silence"]["note"]["error"]["code"] = "processing_not_configured"
+    elif missing == "note_words":
+        ev["silence"]["note"]["error"]["words"] = 1
     else:
         ev["silence"][missing] = {}
     ok, _ = silence_recording.c19_saved(ev)
     assert not ok
+
+
+def test_log_check_accepts_no_speech_only_at_a_non_failure_level():
+    from checks import c10_no_failures
+
+    line = {
+        "event": "note_without_speech",
+        "code": "no_speech",
+        "numbers": {"words": 0, "segments": 8},
+    }
+    evidence = {"logs": {}, "hub_log": json.dumps({**line, "level": "INFO"})}
+    assert c10_no_failures(evidence)[0]
+    evidence["hub_log"] = json.dumps({**line, "level": "ERROR"})
+    assert not c10_no_failures(evidence)[0]
 
 
 def test_silence_question_wait_rejects_unknown_old_resolved_or_ended_recordings():
@@ -1408,6 +1434,33 @@ def test_english_pass_through_the_public_cli(tmp_path):
     assert harness_copy.language() == "es"
     assert report["mac"]["locale"] == "en-US"
     assert len(report["mac"]["voices"]) == 2
+
+
+def test_report_keeps_the_voice_note_duration_and_transcript_on_a_recall_failure(tmp_path):
+    from checks import c11_voice_note
+    from real_test import write_report
+
+    note = {
+        "phrase": "Deimos, respond with only the word received.",
+        "duration_ms": 4100,
+        "transcript": "Received.",
+        "spoken": {"seconds": 4.3},
+        "role": "user",
+        "complete": True,
+        "answer": "Fixture reply.",
+    }
+    evidence = {"language": "en", "steps": [], "waits": [], "voice_note": note}
+    passed, detail = c11_voice_note(evidence)
+    assert not passed and "1 of 2 words" in detail
+    results = [{"number": 11, "status": "fail", "name": "Voice note", "detail": detail}]
+    write_report(tmp_path, evidence, results)
+    report = json.loads((tmp_path / "report.json").read_text())
+    assert report["voice_note"] == {
+        "phrase": note["phrase"],
+        "duration_ms": 4100,
+        "transcript": "Received.",
+        "spoken_seconds": 4.3,
+    }
 
 
 def test_catalogue_lookup_refuses_a_missing_key():

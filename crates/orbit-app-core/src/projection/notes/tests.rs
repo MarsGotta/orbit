@@ -40,11 +40,32 @@ fn a_row_says_where_the_recording_stands_from_the_mac_and_the_hub() {
 }
 
 #[test]
+fn the_list_names_a_note_skipped_for_no_speech() {
+    let mut meeting = row(None, TranscriptState::None);
+    meeting.note = Some(
+        serde_json::from_value(serde_json::json!({
+            "state": "failed", "short_summary": null,
+            "error": {"code": "no_speech", "words": 0, "segments": 0},
+        }))
+        .expect("the hub's no-speech headline"),
+    );
+    let item = project_row(meeting, 1_800_000_000_000, &LocalZone::utc());
+    assert_eq!(
+        serde_json::to_value(&item.headline).expect("serializable headline"),
+        serde_json::json!({"phase": "no_speech"})
+    );
+    let mut writing = std::collections::BTreeSet::from([item.recording_id.clone()]);
+    assert!(follow_writing(&mut writing, &[item]).is_none());
+    assert!(writing.is_empty());
+}
+
+#[test]
 fn the_title_is_the_meetings_and_the_line_begins_the_short_summary() {
     let mut meeting = row(None, TranscriptState::Ready);
     meeting.note = Some(NoteHeadline {
         state: NoteState::Ready,
         short_summary: Some("á".repeat(200)),
+        error: None,
     });
     let item = project_row(meeting, 1_800_000_000_000, &LocalZone::utc());
     assert_eq!(item.title, "Comité de dirección");
@@ -123,6 +144,7 @@ fn a_note_seen_being_written_and_then_ready_is_news_once() {
         row.note = Some(NoteHeadline {
             state,
             short_summary: Some("Se aprobó el plan.".into()),
+            error: None,
         });
         project_row(row, now, &zone)
     };

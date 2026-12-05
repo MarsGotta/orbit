@@ -4,6 +4,7 @@ import { Checkbox } from "../../design/Checkbox";
 
 import { actionsMarkdown, groupActions } from "./action-groups";
 import { CopyButton } from "./copy-button";
+import { hasNoSpeech } from "./note-progress";
 import { sent, type Send } from "./send";
 import styles from "./Note.module.css";
 
@@ -16,7 +17,9 @@ export function ActionsTab({ note, send }: { note: OpenNoteSnapshot; send: Send 
   if (note.actions.length === 0) {
     return (
       <p className={styles.quiet}>
-        {note.summary === null ? es.noteScreen.actionsLater : es.noteScreen.noActions}
+        {note.summary === null && !hasNoSpeech(note)
+          ? es.noteScreen.actionsLater
+          : es.noteScreen.noActions}
       </p>
     );
   }

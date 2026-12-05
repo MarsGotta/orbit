@@ -1752,6 +1752,44 @@
    ]
   },
   {
+   "wait": "silence-note",
+   "topics": [
+    "notes"
+   ],
+   "frames": [
+    {
+     "topic": "notes",
+     "knowledge": {
+      "state": "present",
+      "value": {
+       "revision": 21
+      },
+      "as_of_ms": null
+     }
+    }
+   ],
+   "reads": [
+    [
+     {
+      "recording_id": "9f1c2d3e-0000-4000-8000-000000000003",
+      "title": "Reunión 16/10/26, 10:12",
+      "capture": "closed",
+      "duration_ms": 150000,
+      "transcript": "ready",
+      "note": {
+       "state": "failed",
+       "short_summary": null,
+       "error": {
+        "code": "no_speech",
+        "words": 0,
+        "segments": 6
+       }
+      }
+     }
+    ]
+   ]
+  },
+  {
    "wait": "remote-recording",
    "topics": [
     "recording"

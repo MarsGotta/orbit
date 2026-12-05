@@ -59,6 +59,9 @@ NOTE_CAUSES = {
     "processing_not_configured": "the hub has no model configured to write notes",
     "note_template_not_found": "template «{template_id}» does not exist",
     "transcript_empty": "the transcript has no text ({segments} empty chunks)",
+    "note_transcript_incomplete": (
+        "the transcript has no text ({segments} completed groups, {failed_groups} failed groups)"
+    ),
     "note_internal_error": "an internal hub failure while writing it",
     "quota_exceeded": (
         "the hub reached its storage quota: it uses {used_bytes} bytes of {max_bytes} and "
@@ -74,6 +77,7 @@ NOTE_REFUSALS = frozenset(
         "note_generating",
         "note_waiting_transcript",
         "note_not_configured",
+        "note_no_speech",
     }
 )
 
@@ -131,6 +135,8 @@ def note_phrase(note: dict) -> str:
         )
     elif state == "not_configured":
         phrase = "note not written: the hub has no model configured to write notes"
+    elif state == "failed" and note.get("cause") == "no_speech":
+        phrase = "note skipped: no speech detected"
     elif state == "waiting_transcript":
         phrase = "note waiting for transcription to finish"
     elif state == "generating" and _is_int(note.get("attempt")):
@@ -386,6 +392,12 @@ def refusal_sentence(code: str, refusal) -> str:
             parts.append(f"{attempts_text(attempts)} so far.")
     elif code == "note_generating" and _is_int(refusal.get("attempt")):
         parts.append(f"Attempt {refusal['attempt']} in progress.")
+    elif code == "note_no_speech":
+        if _is_int(refusal.get("words")) and _is_int(refusal.get("segments")):
+            parts.append(
+                f"The transcript contains {refusal['words']} transcribed words "
+                f"across {refusal['segments']} completed groups."
+            )
     elif code == "note_waiting_transcript":
         if _is_int(refusal.get("pending_chunks")):
             parts.append(f"Remaining: {refusal['pending_chunks']} chunks to transcribe.")

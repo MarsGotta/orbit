@@ -138,6 +138,24 @@ describe("«Reunión guardada», until its note", () => {
     expect((await noticeContent("alert")).textContent).toContain("No se pudo transcribir");
   });
 
+  it("replaces the writing notice with a neutral confirmation when no speech was detected", async () => {
+    const view = show({ meeting: meeting("recording"), notes: notes([row()]) });
+    view.update({ meeting: meeting("idle"), notes: notes([row()]) });
+    await noticeContent("status");
+    view.update({
+      meeting: meeting("idle"),
+      notes: notes([row({ state: "ready", headline: { phase: "no_speech" } })]),
+    });
+    expect((await noticeContent("status")).textContent).toContain(
+      "No se oyó a nadie en esta grabación.",
+    );
+    expect(notices()).toHaveLength(1);
+    expect(shadowScreen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText("Te avisamos cuando la nota esté lista.")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Abrir" }));
+    expect(view.send).toHaveBeenCalledWith({ command: "notes_open", recording_id: RECORDING });
+  });
+
   it("closed by hand, it says nothing more of that meeting", () => {
     const view = show({ meeting: meeting("recording"), notes: notes([row()]) });
     view.update({ meeting: meeting("idle"), notes: notes([row()]) });

@@ -234,6 +234,27 @@ async def test_a_note_waiting_for_its_retry_says_when(environment, tmp_path):
     assert "1970-01-01 00:17:10 UTC" in text
 
 
+async def test_an_empty_transcript_leaves_the_meeting_visible_to_deimos(environment, tmp_path):
+    _, store, _ = environment
+    owner = device(store)["device_id"]
+    identity = finished_meeting(
+        store, owner, title="Cedar planning", text_by_track={"mic_local": "", "remote_app": ""}
+    )
+    await write_note(store, owner, identity)
+
+    async with deimos(environment, tmp_path, owner) as server:
+        listing = await server.call_tool("orbit_meetings", {"device": DEFAULT_DEVICE})
+        note = await server.call_tool(
+            "orbit_note", {"device": DEFAULT_DEVICE, "recording_id": identity}
+        )
+
+    listing_text = text_of(listing)
+    assert not listing.is_error, listing_text
+    assert identity in listing_text and "no speech detected" in listing_text
+    assert note.is_error and text_of(note).startswith("note_no_speech: ")
+    assert "0 transcribed words across 2 completed groups" in text_of(note)
+
+
 async def test_orbit_meetings_lists_the_meeting_in_progress_and_each_notes_state(
     environment, tmp_path
 ):

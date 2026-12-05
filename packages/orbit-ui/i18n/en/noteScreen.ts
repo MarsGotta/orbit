@@ -100,6 +100,7 @@ const base = {
     },
     hubUnavailable: "No connection to the hub. Continues when it reconnects.",
     noteFailed: "Couldn’t write note",
+    noSpeech: "No speech was detected in this recording.",
     noteFailedBody: "The hub couldn’t write the note. Try again.",
     notConfigured:
       "The hub has no model for writing notes. Configure one on the hub and try again.",

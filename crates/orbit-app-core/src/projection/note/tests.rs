@@ -56,6 +56,23 @@ fn hub_document() -> orbit_core::notes::MeetingDocument {
     .expect("a document of the contract")
 }
 
+#[test]
+fn a_note_without_speech_has_its_own_terminal_summary() {
+    let mut document = hub_document();
+    document.note = Some(
+        serde_json::from_value(serde_json::json!({
+            "state": "failed", "revision": 0, "attempts": 0,
+            "error": {"code": "no_speech", "words": 0, "segments": 8},
+        }))
+        .expect("the hub's no-speech note"),
+    );
+    let progress = project_progress(&document);
+    assert_eq!(
+        serde_json::to_value(progress.summary).expect("serializable summary"),
+        serde_json::json!({"state": "done", "cause": {"kind": "no_speech"}})
+    );
+}
+
 /// Defects 1–4 at app-core: the open note carries the hub's times, names
 /// and language as they came, and the turns it was given.
 #[test]

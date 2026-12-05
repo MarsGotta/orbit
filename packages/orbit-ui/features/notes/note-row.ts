@@ -40,6 +40,8 @@ export function noteRowState(note: NoteListItem): RowState {
     case "failed":
     case "not_configured":
       return { text: getCopy().noteScreen.listFailed, tone: "failed" };
+    case "no_speech":
+      return { text: getCopy().noteScreen.noSpeech, tone: "plain" };
     case "ready":
       return { text: note.headline.preview, tone: "plain" };
     case undefined:

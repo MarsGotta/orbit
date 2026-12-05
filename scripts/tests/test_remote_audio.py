@@ -262,10 +262,12 @@ class RemoteAudioTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             device = mac.Mac(mac.Paths(Path(directory)), System())
             device.remote_directory.mkdir(parents=True)
-            failure = {"error": "another input client reads a fixture device"}
+            diagnostic = 'input client "fixture-meter" (PID 4242) reads BlackHole 16ch'
+            failure = {"error": diagnostic + "; close it before speaking"}
             (device.remote_directory / "failure.json").write_text(json.dumps(failure))
-            with self.assertRaisesRegex(mac.MacFailure, "stopped: another input client"):
+            with self.assertRaises(mac.MacFailure) as refused:
                 device.remote_audio("remote-muted")
+            self.assertEqual(str(refused.exception), "remote speaker stopped: " + failure["error"])
 
     def test_failed_player_stop_still_restores_the_owners_input(self):
         import mac

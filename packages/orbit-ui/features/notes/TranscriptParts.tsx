@@ -4,6 +4,7 @@ import { Button } from "../../design/Button";
 import { Icon } from "../../design/Icon";
 import { Skeleton } from "../../design/Skeleton";
 
+import { hasNoSpeech } from "./note-progress";
 import type { Send } from "./send";
 import styles from "./Note.module.css";
 
@@ -65,7 +66,7 @@ export function TranscriptState({ note, send }: { note: OpenNoteSnapshot; send: 
       </div>
     );
   }
-  if (note.transcript.turns.length === 0 && !arriving(note))
+  if (note.transcript.turns.length === 0 && !arriving(note) && !hasNoSpeech(note))
     return <p className={styles.quiet}>{es.notes.noTranscript}</p>;
   return null;
 }
