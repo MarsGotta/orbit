@@ -445,6 +445,12 @@ async def test_anthropic_vault_distillation_sends_schema_and_keeps_validation(
         schema = provider.completions[0]["response_format"]["json_schema"]["schema"]
         assert schema["properties"]["changes"]["description"] == "At most 24 items."
         assert schema["$defs"]["Quote"]["properties"]["at_ms"]["description"] == "At least 0."
+        assert schema["$defs"]["Lines"]["properties"]["quote_ids"]["description"].endswith(
+            "At most 32 items."
+        )
+        assert schema["$defs"]["Property"]["properties"]["quote_ids"]["description"].endswith(
+            "At most 20 items."
+        )
         assert {p: (root / p).read_bytes().decode() for p in FILES} == FILES
         chosen = await select(http, owner, "vault", "anthropic", MODEL)
         assert chosen.status_code == 200, chosen.text

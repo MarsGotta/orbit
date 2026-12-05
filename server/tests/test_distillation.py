@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import re
 from copy import deepcopy
 
 import pytest
@@ -198,6 +199,36 @@ async def test_distillation_has_headroom_and_reports_the_effective_ceiling(
         assert {p: (root / p).read_bytes().decode() for p in FILES} == FILES
 
 
+@pytest.mark.parametrize("citation_count", [21, 32])
+async def test_line_patch_preserves_all_citations_through_apply(
+    distillation_client, citation_count
+):
+    client, root, meeting, responses, _, _, _ = distillation_client
+    content = answer()
+    original = content["quotes"][0]
+    content["quotes"].extend(
+        {**original, "id": f"q-r6-{index}", "text": original["text"][: index + 20]}
+        for index in range(2, citation_count + 1)
+    )
+    ids = [quote["id"] for quote in content["quotes"]]
+    content["changes"][0]["lines"][0]["quote_ids"] = ids
+    responses.append(content)
+
+    proposal = await prepare(client, meeting)
+    assert proposal["status"] == "proposed", proposal["error"]
+    change = proposal["changes"][0]
+    assert change["lines"][0]["quote_ids"] == ids
+    assert [quote["id"] for quote in proposal["quotes"]] == ids
+
+    reviewed = await decide(client, proposal)
+    assert reviewed.status_code == 200
+    applied = await client.post(base(proposal) + "/apply")
+    assert applied.status_code == 200, applied.text
+    note = (root / change["path"]).read_text()
+    summary = next(line for line in note.splitlines() if line.startswith("The pilot starts on"))
+    assert re.findall(r"\[\^s[0-9a-f]{12}-([a-z0-9-]+)\]", summary) == ids
+
+
 @pytest.mark.parametrize(
     "fault,details",
     [
@@ -205,6 +236,15 @@ async def test_distillation_has_headroom_and_reports_the_effective_ceiling(
             "item_count",
             {
                 "field": "changes.*.lines.*.quote_ids",
+                "rule": "too_long",
+                "actual_length": 33,
+                "max_length": 32,
+            },
+        ),
+        (
+            "property_item_count",
+            {
+                "field": "changes.*.properties.*.quote_ids",
                 "rule": "too_long",
                 "actual_length": 21,
                 "max_length": 20,
@@ -237,7 +277,9 @@ async def test_invalid_shape_reaches_review_with_its_safe_field_and_limits(
     client, root, meeting, responses, _, _, _ = distillation_client
     content = answer()
     if fault == "item_count":
-        content["changes"][0]["lines"][0]["quote_ids"] = ["q1"] * 21
+        content["changes"][0]["lines"][0]["quote_ids"] = ["q1"] * 33
+    elif fault == "property_item_count":
+        content["changes"][0]["properties"][0]["quote_ids"] = ["q1"] * 21
     elif fault == "text_length":
         content["quotes"][0]["text"] = "é" * 4097
     elif fault == "time":
