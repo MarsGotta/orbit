@@ -137,6 +137,76 @@ async def test_provider_default_reasoning_sends_no_template_field():
 
 
 @pytest.mark.parametrize(
+    "overrides,note_tokens,vault_tokens",
+    [
+        ({"model": "claude-haiku-5-5"}, 8192, 12_288),
+        ({}, 8192, 8192),
+        ({"model": "claude-haiku-5-5", "max_completion_tokens": 4096}, 4096, 4096),
+        (
+            {"max_completion_tokens": 4096, "max_distillation_completion_tokens": 12_288},
+            4096,
+            12_288,
+        ),
+        (
+            {"model": "claude-haiku-5-5", "max_distillation_completion_tokens": 4096},
+            8192,
+            4096,
+        ),
+    ],
+)
+async def test_note_and_distillation_use_their_own_output_ceilings(
+    overrides, note_tokens, vault_tokens
+):
+    sent = []
+
+    def handler(request):
+        sent.append(json.loads(request.content)["max_tokens"])
+        return reply(200, json_body=completion('{"title": "Synthetic"}'))
+
+    client = client_for(handler, **overrides)
+    try:
+        await ask(client)
+        await client.complete_json(
+            purpose="vault_distillation",
+            messages=[{"role": "user", "content": "transcripción sintética"}],
+            schema_name="orbit_distillation",
+            schema=SCHEMA,
+        )
+    finally:
+        await client.close()
+    assert sent == [note_tokens, vault_tokens]
+
+
+@pytest.mark.parametrize(
+    "overrides,expected",
+    [
+        ({}, 8192),
+        ({"model": "claude-haiku-5-5", "max_completion_tokens": 4096}, 4096),
+        ({"model": "claude-haiku-5-5", "max_distillation_completion_tokens": 12_288}, 12_288),
+    ],
+)
+async def test_long_transcript_respects_configured_or_unknown_model_caps(overrides, expected):
+    seen = []
+
+    def handler(request):
+        seen.append(json.loads(request.content)["max_tokens"])
+        return reply(200, json_body=completion('{"title": "Synthetic"}'))
+
+    client = client_for(handler, **overrides)
+    try:
+        await client.complete_json(
+            purpose="vault_distillation",
+            messages=[{"role": "user", "content": "transcripción sintética"}],
+            schema_name="orbit_distillation",
+            schema=SCHEMA,
+            transcript_bytes=80_000,
+        )
+    finally:
+        await client.close()
+    assert seen == [expected]
+
+
+@pytest.mark.parametrize(
     "make,code,details",
     [
         (

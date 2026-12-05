@@ -58,6 +58,10 @@ English and Spanish; labels quoted below may use either language.
 
 ### Fixed
 
+- Vault distillation scales its output budget with transcript size on Claude
+  Haiku 5.5. Hub operators can also set a separate vault budget for other models.
+- Refused vault proposals carry the affected schema field and violated limits
+  through the app's review response.
 - Orbit records a command blocked by the local privacy stop as an intentional
   stop and still offers local rearm where it explains the refusal.
 - When a completed transcript is empty, the hub skips note generation

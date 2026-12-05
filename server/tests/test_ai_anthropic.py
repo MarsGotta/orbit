@@ -430,6 +430,8 @@ async def test_anthropic_vault_distillation_sends_schema_and_keeps_validation(
                 "code": "invalid_model_shape",
                 "field": "changes",
                 "rule": "too_long",
+                "actual_length": 25,
+                "max_length": 24,
             }, (proposal, provider.schema_refusals)
             assert proposal["status"] == "failed"
         else:

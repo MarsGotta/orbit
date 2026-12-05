@@ -18,7 +18,7 @@ from ..vault.privacy import private_read
 from ..vault.schema import load
 from ..vault.service import Vault, connector
 from . import effects, material, validation, writing
-from .models import CONNECTOR_JOB_SECONDS
+from .models import CONNECTOR_JOB_SECONDS, answer_error_details
 from .patches import render
 from .repository import Proposals, digest, namespace
 
@@ -104,6 +104,7 @@ class Distillations:
                             messages=material.messages(snapshot, schema, facts),
                             schema_name="orbit_distillation",
                             schema=material.answer_schema(),
+                            transcript_bytes=material.transcript_text_bytes(facts),
                         )
                 value = await run_in_threadpool(
                     self._build, value, answer.content, snapshot, schema, facts
@@ -111,17 +112,11 @@ class Distillations:
             except ProcessingError as exc:
                 value.update(status="failed", error=exc.as_dict())
             except ValidationError as failure:
-                problem = failure.errors(include_input=False, include_context=False)[0]
-                field = (
-                    problem["loc"][0]
-                    if problem["loc"] and problem["loc"][0] in {"changes", "quotes", "summary"}
-                    else "response"
-                )
                 value.update(
                     status="failed",
                     changes=[],
                     conflicts=[],
-                    error={"code": "invalid_model_shape", "field": field, "rule": problem["type"]},
+                    error={"code": "invalid_model_shape", **answer_error_details(failure)},
                 )
             except ValueError as exc:
                 value.update(

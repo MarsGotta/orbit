@@ -200,7 +200,7 @@ async def test_bad_encoded_json_reaches_the_caller_as_a_redacted_shape_refusal(v
             )
         assert failure.value.as_dict() == {
             "code": "invalid_model_shape",
-            "field": "changes",
+            "field": "changes.*.properties.*.after",
             "rule": "json_invalid",
         }
     finally:

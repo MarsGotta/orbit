@@ -109,20 +109,25 @@ def _decode_json_value(value: Any) -> Any:
     raise ValueError("Expected a JSON array or object in the wrapper")
 
 
-def _restore(value: Any, schema: dict, definitions: dict) -> Any:
+def _restore(value: Any, schema: dict, definitions: dict, field: str) -> Any:
     ref = schema.get("$ref", "")
     if ref == JSON_VALUE_REFERENCE:
-        return _decode_json_value(value)
+        try:
+            return _decode_json_value(value)
+        except (ValueError, RecursionError):
+            raise InvalidEncodedJson(field) from None
     if ref.startswith("#/$defs/"):
-        return _restore(value, definitions[ref.removeprefix("#/$defs/")], definitions)
+        return _restore(value, definitions[ref.removeprefix("#/$defs/")], definitions, field)
     if isinstance(value, dict):
         properties = schema.get("properties", {})
         return {
-            name: _restore(item, properties[name], definitions) if name in properties else item
+            name: _restore(item, properties[name], definitions, f"{field}.{name}")
+            if name in properties
+            else item
             for name, item in value.items()
         }
     if isinstance(value, list) and "items" in schema:
-        return [_restore(item, schema["items"], definitions) for item in value]
+        return [_restore(item, schema["items"], definitions, f"{field}.*") for item in value]
     return value
 
 
@@ -134,7 +139,7 @@ def restore_json_values(content: dict[str, Any], schema: dict[str, Any]) -> dict
     for field, child in schema.get("properties", {}).items():
         if field in content:
             try:
-                result[field] = _restore(content[field], child, definitions)
-            except (ValueError, RecursionError):
+                result[field] = _restore(content[field], child, definitions, field)
+            except RecursionError:
                 raise InvalidEncodedJson(field) from None
     return result

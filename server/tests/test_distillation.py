@@ -5,9 +5,10 @@ import json
 from copy import deepcopy
 
 import pytest
-from support_distillation import FILES, answer, distillation_client, prepare
+from support_distillation import FILES, TEXT, answer, distillation_client, prepare, vault_workspace
 
-from orbit_hub.processing import ProcessingError
+from orbit_hub.ai.registry import Registry
+from orbit_hub.processing import ProcessingClient, ProcessingError
 
 # Re-export the fixture for pytest without hiding its public HTTP setup.
 __all__ = ["distillation_client"]
@@ -129,6 +130,125 @@ async def test_invalid_model_never_applies(distillation_client, fault):
             "completion_tokens": 4096,
             "max_completion_tokens": 4096,
         }
+    assert (await client.post(base(proposal) + "/apply")).status_code == 409
+    assert {p: (root / p).read_bytes().decode() for p in FILES} == FILES
+
+
+@pytest.mark.parametrize("kind", ["api", "anthropic"])
+@pytest.mark.parametrize(
+    "repetitions,required_tokens,expected_limit",
+    [(0, 9000, 12_288), (1000, 17_000, 20_480), (2000, 25_000, 32_768)],
+    ids=["short", "one-hour-text", "two-hour-text"],
+)
+async def test_distillation_has_headroom_and_reports_the_effective_ceiling(
+    environment, tmp_path, monkeypatch, kind, repetitions, required_tokens, expected_limit
+):
+    sent = []
+
+    async def provider(_client, raw):
+        body = json.loads(raw)
+        limit = body["max_tokens"]
+        sent.append(limit)
+        required = required_tokens if len(sent) == 1 else expected_limit + 712
+        fits = required <= limit
+        return json.dumps(
+            {
+                "choices": [
+                    {
+                        "finish_reason": "stop" if fits else "length",
+                        "message": {"content": json.dumps(answer()) if fits else '{"summary":'},
+                    }
+                ],
+                "usage": {"completion_tokens": min(required, limit)},
+            }
+        ).encode(), 200
+
+    monkeypatch.setattr(ProcessingClient, "_post", provider)
+    transcript = TEXT + " The team checked the sample rack today." * repetitions
+    async with vault_workspace(environment, tmp_path, transcript=transcript) as workspace:
+        client, root, meeting, app, _ = workspace
+        model = "claude-haiku-5-5"
+        Registry(app.state.store).write(
+            {
+                "providers": {
+                    "fixture": {
+                        "name": "Fixture",
+                        "kind": kind,
+                        "base_url": "https://llm.example.test/v1",
+                        "models": [{"id": model, "capabilities": ["text"]}],
+                    }
+                },
+                "functions": {"vault": {"provider_id": "fixture", "model": model}},
+            }
+        )
+        proposed = await prepare(client, meeting)
+        assert proposed["status"] == "proposed", proposed["error"]
+        assert len(proposed["changes"]) == 3
+
+        truncated = await prepare(client, meeting)
+        assert sent == [expected_limit, expected_limit]
+        assert truncated["status"] == "failed"
+        assert truncated["changes"] == []
+        assert truncated["error"] == {
+            "code": "incomplete_completion",
+            "completion_tokens": expected_limit,
+            "max_completion_tokens": expected_limit,
+        }
+        assert (await client.post(base(truncated) + "/apply")).status_code == 409
+        assert {p: (root / p).read_bytes().decode() for p in FILES} == FILES
+
+
+@pytest.mark.parametrize(
+    "fault,details",
+    [
+        (
+            "item_count",
+            {
+                "field": "changes.*.lines.*.quote_ids",
+                "rule": "too_long",
+                "actual_length": 21,
+                "max_length": 20,
+            },
+        ),
+        (
+            "text_length",
+            {
+                "field": "quotes.*.text",
+                "rule": "string_too_long",
+                "actual_length": 4097,
+                "max_length": 4096,
+            },
+        ),
+        (
+            "time",
+            {
+                "field": "quotes.*.at_ms",
+                "rule": "greater_than_equal",
+                "actual_value": -5,
+                "minimum": 0,
+            },
+        ),
+        ("extra", {"field": "quotes.*.*", "rule": "extra_forbidden"}),
+    ],
+)
+async def test_invalid_shape_reaches_review_with_its_safe_field_and_limits(
+    distillation_client, fault, details
+):
+    client, root, meeting, responses, _, _, _ = distillation_client
+    content = answer()
+    if fault == "item_count":
+        content["changes"][0]["lines"][0]["quote_ids"] = ["q1"] * 21
+    elif fault == "text_length":
+        content["quotes"][0]["text"] = "é" * 4097
+    elif fault == "time":
+        content["quotes"][0]["at_ms"] = -5
+    else:
+        content["quotes"][0]["synthetic-private-key"] = "synthetic-private-value"
+    responses.append(content)
+    proposal = await prepare(client, meeting)
+    assert proposal["status"] == "failed"
+    assert proposal["changes"] == []
+    assert proposal["error"] == {"code": "invalid_model_shape", **details}
     assert (await client.post(base(proposal) + "/apply")).status_code == 409
     assert {p: (root / p).read_bytes().decode() for p in FILES} == FILES
 
