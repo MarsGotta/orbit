@@ -9,9 +9,9 @@ license.workspace = true
 [dependencies]
 base64.workspace = true
 orbit-core = { path = "../orbit-core" }
-chacha20poly1305 = "0.10.1"
-rand_core = { version = "0.6.4", features = ["getrandom"] }
-rusqlite = { version = "0.40.2", features = ["bundled"] }
+# Its default getrandom feature draws each nonce from the system.
+chacha20poly1305 = "0.11.0"
+rusqlite = { version = "0.44.0", features = ["bundled"] }
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
@@ -19,7 +19,7 @@ tempfile.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
-rusqlite = { version = "0.40.2", features = ["limits"] }
+rusqlite = { version = "0.44.0", features = ["limits"] }
 png = "0.18.1"
 
 [lints]

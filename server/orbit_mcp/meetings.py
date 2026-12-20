@@ -407,10 +407,13 @@ def refusal_sentence(code: str, refusal) -> str:
             parts.append("The recording is already closed.")
         if _is_int(refusal.get("retry_at_ms")):
             parts.append(f"The hub checks it again at {utc_second(refusal['retry_at_ms'])}.")
-    elif code == "after_index_out_of_range":
-        if _is_int(refusal.get("after_index")) and _is_int(refusal.get("total_chars")):
-            parts.append(
-                f"You requested after_index={refusal['after_index']} and the text has "
-                f"{refusal['total_chars']} characters."
-            )
+    elif (
+        code == "after_index_out_of_range"
+        and _is_int(refusal.get("after_index"))
+        and _is_int(refusal.get("total_chars"))
+    ):
+        parts.append(
+            f"You requested after_index={refusal['after_index']} and the text has "
+            f"{refusal['total_chars']} characters."
+        )
     return " ".join(parts)

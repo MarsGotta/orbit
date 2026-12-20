@@ -125,13 +125,13 @@ impl Error {
         let Self::Database(rusqlite::Error::SqliteFailure(code, _)) = self else {
             return None;
         };
-        if code.extended_code == rusqlite::ffi::SQLITE_BUSY_SNAPSHOT {
+        if code.extended_code.get() == rusqlite::ffi::SQLITE_BUSY_SNAPSHOT {
             Some(SqliteContention::BusySnapshot {
-                code: code.extended_code,
+                code: code.extended_code.get(),
             })
         } else if code.code == rusqlite::ErrorCode::DatabaseBusy {
             Some(SqliteContention::Busy {
-                code: code.extended_code,
+                code: code.extended_code.get(),
             })
         } else {
             None

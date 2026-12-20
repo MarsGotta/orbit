@@ -198,7 +198,11 @@ fn show<R: tauri::Runtime>(
     after: &Look,
 ) -> tauri::Result<()> {
     if before.image != after.image {
-        icon.set_icon_with_as_template(Some(after.image.pixels()), after.image.is_template())?;
+        if after.image.is_template() {
+            icon.set_icon_templated(Some(after.image.pixels()))?;
+        } else {
+            icon.set_icon(Some(after.image.pixels()))?;
+        }
     }
     if before.title != after.title {
         // An empty title clears it: tray-icon 0.24 leaves the old one on `None`.
@@ -350,9 +354,12 @@ pub fn install(app: &tauri::AppHandle) -> tauri::Result<()> {
         ..TrayState::default()
     };
     let rest = look(&state, 0).image;
-    let icon = TrayIconBuilder::new()
-        .icon(rest.pixels())
-        .icon_as_template(rest.is_template())
+    let builder = if rest.is_template() {
+        TrayIconBuilder::new().icon_templated(rest.pixels())
+    } else {
+        TrayIconBuilder::new().icon(rest.pixels())
+    };
+    let icon = builder
         .tooltip("Orbit")
         .menu(&menu(app, &entries(&state))?)
         .on_menu_event(handle_menu)

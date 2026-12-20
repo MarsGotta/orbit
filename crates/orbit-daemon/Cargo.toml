@@ -37,9 +37,9 @@ uuid.workspace = true
 sha2.workspace = true
 tokio = { version = "1.48", features = ["full"] }
 futures-util = "0.3"
-toml = "0.9"
+toml = "1"
 directories = "6.0"
-rand = "0.9"
+rand = "0.10"
 rustix = { version = "1.1", features = ["process", "fs"] }
 tempfile.workspace = true
 # Error reports to Sentry, only with the person's consent. No default
@@ -56,9 +56,9 @@ rustls = { version = "0.23.45", default-features = false, features = ["ring", "s
 orbit-control = { path = "../orbit-control", features = ["test-support"] }
 png = "=0.18.1"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls-native-roots", "stream"] }
-rusqlite = { version = "0.40.2", features = ["bundled"] }
+rusqlite = { version = "0.44.0", features = ["bundled"] }
 tokio = { version = "1.48", features = ["test-util"] }
-tokio-tungstenite = { version = "0.28", features = ["rustls-tls-native-roots"] }
+tokio-tungstenite = { version = "0.30", features = ["rustls-tls-native-roots"] }
 
 [lints]
 workspace = true

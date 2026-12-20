@@ -7,6 +7,15 @@ English and Spanish; labels quoted below may use either language.
 
 ## [Unreleased]
 
+### Changed
+
+- Dependencies are up to date. The app moves to Tauri 2.13 with its
+  clipboard 2.5 and dialog 2.9 plugins, and the Mac's local store to
+  rusqlite 0.44 (SQLite 3.55) and chacha20poly1305 0.11; a store written by
+  0.18.0 still opens and reads back. The hub takes the latest compatible
+  packages, among them FastAPI 0.168, Starlette 1.11, uvicorn 0.58, MCP 2.4
+  and cryptography 51.
+
 ## [0.18.0] - 2026-12-05
 
 ### Added

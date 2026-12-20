@@ -1,8 +1,7 @@
 use chacha20poly1305::{
     XChaCha20Poly1305, XNonce,
-    aead::{Aead, KeyInit, Payload},
+    aead::{Aead, Generate, KeyInit, Payload},
 };
-use rand_core::{OsRng, RngCore};
 use sha2::{Digest, Sha256};
 use std::cell::Cell;
 
@@ -30,14 +29,11 @@ impl Cipher {
     }
 
     pub(crate) fn encrypt(&self, context: &[u8], plaintext: &[u8]) -> Result<Vec<u8>> {
-        let mut nonce = [0u8; NONCE_BYTES];
-        OsRng
-            .try_fill_bytes(&mut nonce)
-            .map_err(|_| Error::Random)?;
+        let nonce = XNonce::try_generate().map_err(|_| Error::Random)?;
         let ciphertext = self
             .inner
             .encrypt(
-                XNonce::from_slice(&nonce),
+                &nonce,
                 Payload {
                     msg: plaintext,
                     aad: context,
@@ -55,10 +51,12 @@ impl Cipher {
         if envelope.len() < OVERHEAD || !envelope.starts_with(MAGIC) {
             return Err(Error::Authentication);
         }
+        let nonce = XNonce::try_from(&envelope[MAGIC.len()..MAGIC.len() + NONCE_BYTES])
+            .map_err(|_| Error::Authentication)?;
         let plaintext = self
             .inner
             .decrypt(
-                XNonce::from_slice(&envelope[MAGIC.len()..MAGIC.len() + NONCE_BYTES]),
+                &nonce,
                 Payload {
                     msg: &envelope[MAGIC.len() + NONCE_BYTES..],
                     aad: context,

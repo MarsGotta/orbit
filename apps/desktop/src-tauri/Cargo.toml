@@ -31,11 +31,10 @@ serde.workspace = true
 serde_json.workspace = true
 tauri = { version = "2", features = ["tray-icon"] }
 # Copy from the chat without WebKit's clipboard prompt (Tauri issue #12007).
-# 2.4.0 and later require Tauri 2.12; the lock holds 2.11.5.
-tauri-plugin-clipboard-manager = "=2.3.3"
+tauri-plugin-clipboard-manager = "2.5"
 # «Adjuntar»: macOS's open panel, which answers with paths (the daemon
-# reads the file). 2.8.x requires Tauri 2.12; the lock holds 2.11.5.
-tauri-plugin-dialog = "=2.7.1"
+# reads the file).
+tauri-plugin-dialog = "2.8"
 tauri-plugin-opener = "2"
 tokio = { version = "1.48", features = ["macros", "rt", "rt-multi-thread", "sync", "time"] }
 

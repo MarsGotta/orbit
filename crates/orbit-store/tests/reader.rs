@@ -93,7 +93,7 @@ fn reader_accepts_ancestor_aliases_but_not_store_or_database_symlinks()
     .err()
     .ok_or("SQLite unexpectedly followed the ancestor alias")?;
     assert_eq!(
-        error.sqlite_error().map(|error| error.extended_code),
+        error.sqlite_error().map(|error| error.extended_code.get()),
         Some(rusqlite::ffi::SQLITE_CANTOPEN_SYMLINK)
     );
     let reader = Store::open_reader(&selected, [7; 32])?;

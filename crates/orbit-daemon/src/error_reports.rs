@@ -83,7 +83,10 @@ impl ErrorReports {
         };
         // The transport builds a rustls client with whichever provider the
         // process installed. The daemon already uses ring for the hub; a
-        // provider installed before is kept.
+        // provider installed before is kept. rustls 0.23.48 deprecates ring's
+        // provider for lacking post-quantum key exchange; its replacement,
+        // aws-lc, would be a second crypto library (a C build) in the app.
+        #[allow(deprecated)]
         let _ = rustls::crypto::ring::default_provider().install_default();
         let contexts = sentry::integrations::contexts::ContextIntegration::new()
             .add_rust(false)

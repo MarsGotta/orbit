@@ -187,9 +187,10 @@ class HermesConnection:
                         await self.receive(params)
                 elif isinstance(frame.get("method"), str):
                     await self._requests.receive(frame, self.live_sessions)
-                elif (future := self._pending.pop(str(frame.get("id")), None)) is not None:
-                    if not future.done():
-                        future.set_result(frame)
+                elif (
+                    future := self._pending.pop(str(frame.get("id")), None)
+                ) is not None and not future.done():
+                    future.set_result(frame)
         except Exception:  # noqa: BLE001 - failure becomes a typed disconnect event in finally
             # Exceptions may contain auth query strings; no raw upstream logging.
             report(event="hermes_reader_failed", code="upstream_lost")
