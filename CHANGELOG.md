@@ -7,6 +7,17 @@ English and Spanish; labels quoted below may use either language.
 
 ## [Unreleased]
 
+### Changed
+
+- The interface uses Kimen 0.14.0. Its default look changes a little:
+  reading text is heavier, buttons darken on hover, checked menu rows take
+  the selection tint and the select's trigger dips when pressed. The
+  declarative interface agents can send gains a few optional properties
+  (a compact chart, hidden labels, a textarea limit mode).
+- The interface's tooling is up to date: Vite 8, Vitest 5, ESLint 10 and
+  TypeScript 6, with CodeMirror, React and the other libraries on their
+  latest compatible releases.
+
 ## [0.18.0] - 2026-12-05
 
 ### Added

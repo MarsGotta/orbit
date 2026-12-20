@@ -46,7 +46,7 @@ function read<T>(key: string | null, empty: T, accept: (raw: unknown) => T | nul
   if (key === null) return { value: empty, recovered: false };
   const raw = stored(key);
   if (raw === null) return { value: empty, recovered: false };
-  let parsed: T | null = null;
+  let parsed: T | null;
   try {
     parsed = accept(JSON.parse(raw));
   } catch {

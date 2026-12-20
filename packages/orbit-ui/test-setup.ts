@@ -88,6 +88,29 @@ if (!("getBoundingClientRect" in Range.prototype)) {
   });
 }
 
+// jsdom has no `CSS` namespace, and Kimen's select reads `CSS.supports` without
+// checking for it. The answer matches the one Orbit's select already takes when
+// the engine gives none (`select-anchoring.ts`): anchoring is supported, so the
+// unit suite keeps driving Kimen's popover list. `escape` is what user-event
+// calls on named radios.
+if (!globalThis.CSS?.supports) {
+  Object.defineProperty(globalThis, "CSS", {
+    configurable: true,
+    value: {
+      supports: () => true,
+      escape: (value: string) => value.replace(/[^\w-]/g, (character) => `\\${character}`),
+    },
+  });
+}
+// Kimen's dialog waits for its running animations before it settles. jsdom
+// runs none, which is what an empty list says.
+if (!("getAnimations" in Element.prototype)) {
+  Object.defineProperty(Element.prototype, "getAnimations", {
+    configurable: true,
+    value: () => [],
+  });
+}
+
 // Kimen syncs form-associated controls through these APIs. jsdom tests exercise
 // the live control and its events; form submission and validation need WebKit.
 const internals = ElementInternals.prototype;

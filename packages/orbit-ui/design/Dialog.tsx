@@ -141,10 +141,15 @@ function useDialogSurface(
       const target = initialFocus ? element.querySelector<HTMLElement>(initialFocus) : null;
       if (initialFocus && !target) return false;
       showRequested.current = true;
+      // Kimen's entry focus does not include CodeMirror's editable div, and
+      // Kimen moves the focus itself until it announces the opening.
+      if (target) element.addEventListener("ki-open", opened, { once: true });
       void element.show();
-      // Kimen's entry focus does not include CodeMirror's editable div.
-      target?.focus({ preventScroll: true });
       return true;
+    };
+    const opened = () => {
+      const target = initialFocus ? element.querySelector<HTMLElement>(initialFocus) : null;
+      target?.focus({ preventScroll: true });
     };
     const cancel = (event: Event) => {
       if (event.defaultPrevented || event.target !== shadow.querySelector('[part="dialog"]')) {
@@ -166,6 +171,7 @@ function useDialogSurface(
     }
     return () => {
       shadow.removeEventListener("cancel", cancel, true);
+      element.removeEventListener("ki-open", opened);
       rendered.disconnect();
     };
   }, [subtitle, hasFooter, initialFocus]);

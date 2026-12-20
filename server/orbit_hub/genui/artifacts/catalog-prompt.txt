@@ -4,7 +4,7 @@ Use text and inline data. Skip links, downloads, outside media, dialog commands 
 Pass an optional plain-text fallback for clients that display text.
 
 # Kimen UI-spec emission guide
-Catalog: catalog schema version 1.12.0; elements 0.9.0.
+Catalog: catalog schema version 1.12.0; elements 0.14.0.
 
 ## Format rules
 - Emit exactly ONE JSON document: {"version": 1, "actions": [...], "root": <node>} — no prose, no markdown fences around your final answer.
@@ -16,10 +16,10 @@ Catalog: catalog schema version 1.12.0; elements 0.9.0.
 - Props marked "node id" name another node of the same spec: give that node an "id" and use the same value; any other value is rejected.
 - Every "action" you bind MUST appear in the top-level "actions" list; actions are named intents delivered to the host as data.
 - "action" is one action name, which fires on the event its component's "Events" line names (on click when the component lists no events), or an object mapping events listed under that component to action names, so each event reports its own action: {"ki-approve": "tool.approved", "ki-deny": "tool.denied"} on a confirmation. Only listed events may be keys, and the object names at least one.
-- "collect" lets a node with an "action" carry the values of other fields, so a form needs one action on its button and none on its fields: each key names an entry of the action data, each value is the "id" of a node of the same spec whose component has a "checked", "selected" or "value" prop. Each bound event fires only when every collected field is valid. At most 32 entries, and a key may not be one of the node's own props.
+- "collect" lets a node with an "action" carry the values of other fields, so a form needs one action on its button and none on its fields: each key names an entry of the action data, each value is the "id" of a node of the same spec whose component has a `checked` or `selected` or `value` prop. Each bound event fires only when every collected field is valid. At most 32 entries, and a key may not be one of the node's own props.
 - Slot children are nodes or plain text strings — never HTML, never code, never URLs with schemes other than http(s).
 - Styling is not expressible in a spec; appearance belongs to the host theme.
-- For bound actions, use type "button" on ki-button, omit "href-template" on ki-pagination, and set "removable" to true on input chips.
+- For bound actions, use `type` "button" on ki-button.
 
 ## Components
 ### <caption>
@@ -59,21 +59,18 @@ The native caption of a table (`<caption>`): its title, which names the table fo
   - `"" (default)` — 
 
 ### <ki-button>
-
-- Use when: 
-- Avoid when: 
 - Props:
-  - `disabled` (boolean) (default: false)
-  - `loading` (boolean) (default: false)
-  - `loading-label` (string) (default: "Loading")
+  - `disabled` (boolean)
+  - `loading` (boolean)
+  - `loading-label` (string)
   - `name` (string)
-  - `selected` (boolean) (default: false)
-  - `size` (enum: "lg" | "md" | "sm" | "xl" | "xs") (default: "md")
-  - `toggle` (boolean) (default: false)
-  - `tone` (enum: "danger" | "neutral" | "success") (default: "neutral")
-  - `type` (enum: "button") (default: "button")
+  - `selected` (boolean)
+  - `size` (enum: "lg" | "md" | "sm" | "xl" | "xs")
+  - `toggle` (boolean)
+  - `tone` (enum: "danger" | "neutral" | "success")
+  - `type` (enum: "button")
   - `value` (string)
-  - `variant` (enum: "ghost" | "outline" | "primary" | "quaternary" | "secondary") (default: "secondary")
+  - `variant` (enum: "ghost" | "outline" | "primary" | "quaternary" | "secondary")
 - Slots:
   - `"" (default)` — 
   - `end` — 
@@ -82,12 +79,9 @@ The native caption of a table (`<caption>`): its title, which names the table fo
   - `ki-change` — 
 
 ### <ki-card>
-
-- Use when: 
-- Avoid when: 
 - Props:
-  - `interactive` (boolean) (default: false)
-  - `variant` (enum: "default" | "elevated" | "filled" | "outlined") (default: "default")
+  - `interactive` (boolean)
+  - `variant` (enum: "default" | "elevated" | "filled" | "outlined")
 - Slots:
   - `"" (default)` — 
   - `footer` — 
@@ -97,57 +91,66 @@ The native caption of a table (`<caption>`): its title, which names the table fo
   - `ki-activate` — 
 
 ### <ki-chart>
-
-- Use when: 
-- Avoid when: 
+- Plots:
+  - bar: required data (chart-data), x (chart-category), y (chart-measure); optional color (chart-field), orientation (orientation), stacked (boolean), highlight (string)
+  - line: required data (chart-data), x (chart-position), y (chart-scale-measure); optional color (chart-field)
+  - area: required data (chart-data), x (chart-position), y (chart-measure); optional color (chart-field)
+  - scatter: required data (chart-data), x (chart-scale-measure), y (chart-scale-measure); optional color (chart-field), size (chart-size), label (chart-field)
+  - donut: required data (chart-data), x (chart-category), y (chart-measure); optional center-label (string)
+  - heatmap: required data (chart-data), x (chart-period), y (chart-category), color (chart-measure); optional low-label (string), high-label (string), no-data-label (string), dense-label (string)
+  - bar-list: required data (chart-data), x (chart-category), y (chart-measure); optional highlight (string)
+  - tracker: required data (chart-data), x (chart-period), y (chart-category), color (chart-field), statuses (chart-statuses); optional summary (chart-field), no-data-label (string), dense-label (string)
+  - funnel: required data (chart-data), x (chart-category), y (chart-measure); optional highlight (string)
+  - histogram: required data (chart-data), x (chart-quantity); optional bins (bin-count), bin-width (positive-number), domain (chart-domain), markers (chart-markers)
+  - combo: required data (chart-data), x (chart-category), y (chart-measure), line (chart-line); optional color (chart-field), stacked (boolean)
+  - radar: required data (chart-data), x (chart-category), y (chart-quantity), color (chart-field), axes (chart-axes); optional max (positive-number)
+  - sankey: required nodes (chart-nodes), links (chart-links); optional highlight (string)
+- Plot profiles (JSON Schema):
+  - chart-data: {"anyOf":[{"type":"object","properties":{"rows":{"type":"array","items":{"type":"object","properties":{},"required":[],"additionalProperties":{"anyOf":[{"type":"string"},{"type":"number"},{"type":"boolean"},{"type":"null"}]}}}},"required":["rows"],"additionalProperties":false},{"type":"object","properties":{"source":{"type":"string","pattern":"\\S"}},"required":["source"],"additionalProperties":false}]}
+  - chart-category: {"type":"object","properties":{"field":{"type":"string","pattern":"\\S"},"title":{"type":"string"},"type":{"type":"string","enum":["nominal","ordinal"]}},"required":["field","type"],"additionalProperties":false}
+  - chart-measure: {"type":"object","properties":{"field":{"type":"string","pattern":"\\S"},"title":{"type":"string"},"aggregate":{"type":"string","enum":["sum","mean","count","min","max"]},"type":{"type":"string","enum":["quantitative"]},"format":{"anyOf":[{"type":"object","properties":{"notation":{"type":"string","enum":["standard","compact"]},"minimumFractionDigits":{"type":"integer","minimum":0,"maximum":100},"maximumFractionDigits":{"type":"integer","minimum":0,"maximum":100},"style":{"type":"string","enum":["decimal","percent"]}},"required":[],"additionalProperties":false},{"type":"object","properties":{"notation":{"type":"string","enum":["standard","compact"]},"minimumFractionDigits":{"type":"integer","minimum":0,"maximum":100},"maximumFractionDigits":{"type":"integer","minimum":0,"maximum":100},"style":{"type":"string","enum":["currency"]},"currency":{"type":"string","pattern":"^[A-Za-z]{3}$"}},"required":["currency"],"additionalProperties":false},{"type":"object","properties":{"notation":{"type":"string","enum":["standard","compact"]},"minimumFractionDigits":{"type":"integer","minimum":0,"maximum":100},"maximumFractionDigits":{"type":"integer","minimum":0,"maximum":100},"style":{"type":"string","enum":["unit"]},"unit":{"type":"string","pattern":"^(?:acre|bit|byte|celsius|centimeter|day|degree|fahrenheit|fluid-ounce|foot|gallon|gigabit|gigabyte|gram|hectare|hour|inch|kilobit|kilobyte|kilogram|kilometer|liter|megabit|megabyte|meter|microsecond|mile|mile-scandinavian|milliliter|millimeter|millisecond|minute|month|nanosecond|ounce|percent|petabyte|pound|second|stone|terabit|terabyte|week|yard|year)(?:-per-(?:acre|bit|byte|celsius|centimeter|day|degree|fahrenheit|fluid-ounce|foot|gallon|gigabit|gigabyte|gram|hectare|hour|inch|kilobit|kilobyte|kilogram|kilometer|liter|megabit|megabyte|meter|microsecond|mile|mile-scandinavian|milliliter|millimeter|millisecond|minute|month|nanosecond|ounce|percent|petabyte|pound|second|stone|terabit|terabyte|week|yard|year))?$"}},"required":["style","unit"],"additionalProperties":false}]}},"required":["field","type"],"additionalProperties":false}
+  - chart-field: {"type":"object","properties":{"field":{"type":"string","pattern":"\\S"}},"required":["field"],"additionalProperties":false}
+  - orientation: {"type":"string","enum":["vertical","horizontal"]}
+  - boolean: {"type":"boolean"}
+  - string: {"type":"string"}
+  - chart-position: {"anyOf":[{"type":"object","properties":{"field":{"type":"string","pattern":"\\S"},"title":{"type":"string"},"type":{"type":"string","enum":["nominal","ordinal"]}},"required":["field","type"],"additionalProperties":false},{"type":"object","properties":{"field":{"type":"string","pattern":"\\S"},"title":{"type":"string"},"type":{"type":"string","enum":["quantitative"]},"format":{"anyOf":[{"type":"object","properties":{"notation":{"type":"string","enum":["standard","compact"]},"minimumFractionDigits":{"type":"integer","minimum":0,"maximum":100},"maximumFractionDigits":{"type":"integer","minimum":0,"maximum":100},"style":{"type":"string","enum":["decimal","percent"]}},"required":[],"additionalProperties":false},{"type":"object","properties":{"notation":{"type":"string","enum":["standard","compact"]},"minimumFractionDigits":{"type":"integer","minimum":0,"maximum":100},"maximumFractionDigits":{"type":"integer","minimum":0,"maximum":100},"style":{"type":"string","enum":["currency"]},"currency":{"type":"string","pattern":"^[A-Za-z]{3}$"}},"required":["currency"],"additionalProperties":false},{"type":"object","properties":{"notation":{"type":"string","enum":["standard","compact"]},"minimumFractionDigits":{"type":"integer","minimum":0,"maximum":100},"maximumFractionDigits":{"type":"integer","minimum":0,"maximum":100},"style":{"type":"string","enum":["unit"]},"unit":{"type":"string","pattern":"^(?:acre|bit|byte|celsius|centimeter|day|degree|fahrenheit|fluid-ounce|foot|gallon|gigabit|gigabyte|gram|hectare|hour|inch|kilobit|kilobyte|kilogram|kilometer|liter|megabit|megabyte|meter|microsecond|mile|mile-scandinavian|milliliter|millimeter|millisecond|minute|month|nanosecond|ounce|percent|petabyte|pound|second|stone|terabit|terabyte|week|yard|year)(?:-per-(?:acre|bit|byte|celsius|centimeter|day|degree|fahrenheit|fluid-ounce|foot|gallon|gigabit|gigabyte|gram|hectare|hour|inch|kilobit|kilobyte|kilogram|kilometer|liter|megabit|megabyte|meter|microsecond|mile|mile-scandinavian|milliliter|millimeter|millisecond|minute|month|nanosecond|ounce|percent|petabyte|pound|second|stone|terabit|terabyte|week|yard|year))?$"}},"required":["style","unit"],"additionalProperties":false}]}},"required":["field","type"],"additionalProperties":false},{"type":"object","properties":{"field":{"type":"string","pattern":"\\S"},"title":{"type":"string"},"type":{"type":"string","enum":["temporal"]},"format":{"type":"object","properties":{"dateStyle":{"type":"string","enum":["full","long","medium","short"]},"timeStyle":{"type":"string","enum":["full","long","medium","short"]},"timeZone":{"type":"string","pattern":"\\S"}},"required":[],"additionalProperties":false}},"required":["field","type"],"additionalProperties":false}]}
+  - chart-scale-measure: {"type":"object","properties":{"field":{"type":"string","pattern":"\\S"},"title":{"type":"string"},"aggregate":{"type":"string","enum":["sum","mean","count","min","max"]},"zero":{"type":"boolean"},"type":{"type":"string","enum":["quantitative"]},"format":{"anyOf":[{"type":"object","properties":{"notation":{"type":"string","enum":["standard","compact"]},"minimumFractionDigits":{"type":"integer","minimum":0,"maximum":100},"maximumFractionDigits":{"type":"integer","minimum":0,"maximum":100},"style":{"type":"string","enum":["decimal","percent"]}},"required":[],"additionalProperties":false},{"type":"object","properties":{"notation":{"type":"string","enum":["standard","compact"]},"minimumFractionDigits":{"type":"integer","minimum":0,"maximum":100},"maximumFractionDigits":{"type":"integer","minimum":0,"maximum":100},"style":{"type":"string","enum":["currency"]},"currency":{"type":"string","pattern":"^[A-Za-z]{3}$"}},"required":["currency"],"additionalProperties":false},{"type":"object","properties":{"notation":{"type":"string","enum":["standard","compact"]},"minimumFractionDigits":{"type":"integer","minimum":0,"maximum":100},"maximumFractionDigits":{"type":"integer","minimum":0,"maximum":100},"style":{"type":"string","enum":["unit"]},"unit":{"type":"string","pattern":"^(?:acre|bit|byte|celsius|centimeter|day|degree|fahrenheit|fluid-ounce|foot|gallon|gigabit|gigabyte|gram|hectare|hour|inch|kilobit|kilobyte|kilogram|kilometer|liter|megabit|megabyte|meter|microsecond|mile|mile-scandinavian|milliliter|millimeter|millisecond|minute|month|nanosecond|ounce|percent|petabyte|pound|second|stone|terabit|terabyte|week|yard|year)(?:-per-(?:acre|bit|byte|celsius|centimeter|day|degree|fahrenheit|fluid-ounce|foot|gallon|gigabit|gigabyte|gram|hectare|hour|inch|kilobit|kilobyte|kilogram|kilometer|liter|megabit|megabyte|meter|microsecond|mile|mile-scandinavian|milliliter|millimeter|millisecond|minute|month|nanosecond|ounce|percent|petabyte|pound|second|stone|terabit|terabyte|week|yard|year))?$"}},"required":["style","unit"],"additionalProperties":false}]}},"required":["field","type"],"additionalProperties":false}
+  - chart-size: {"type":"object","properties":{"field":{"type":"string","pattern":"\\S"},"type":{"type":"string","enum":["quantitative"]}},"required":["field"],"additionalProperties":false}
+  - chart-period: {"anyOf":[{"type":"object","properties":{"field":{"type":"string","pattern":"\\S"},"title":{"type":"string"},"type":{"type":"string","enum":["nominal","ordinal"]}},"required":["field","type"],"additionalProperties":false},{"type":"object","properties":{"field":{"type":"string","pattern":"\\S"},"title":{"type":"string"},"type":{"type":"string","enum":["temporal"]},"format":{"type":"object","properties":{"dateStyle":{"type":"string","enum":["full","long","medium","short"]},"timeStyle":{"type":"string","enum":["full","long","medium","short"]},"timeZone":{"type":"string","pattern":"\\S"}},"required":[],"additionalProperties":false}},"required":["field","type"],"additionalProperties":false}]}
+  - chart-statuses: {"type":"object","properties":{},"required":[],"propertyNames":{"type":"string","pattern":"\\S"},"minProperties":1,"additionalProperties":{"type":"object","properties":{"label":{"type":"string","pattern":"\\S"},"tone":{"type":"string","enum":["success","warning","danger","none"]}},"required":["label","tone"],"additionalProperties":false}}
+  - chart-quantity: {"type":"object","properties":{"field":{"type":"string","pattern":"\\S"},"title":{"type":"string"},"type":{"type":"string","enum":["quantitative"]},"format":{"anyOf":[{"type":"object","properties":{"notation":{"type":"string","enum":["standard","compact"]},"minimumFractionDigits":{"type":"integer","minimum":0,"maximum":100},"maximumFractionDigits":{"type":"integer","minimum":0,"maximum":100},"style":{"type":"string","enum":["decimal","percent"]}},"required":[],"additionalProperties":false},{"type":"object","properties":{"notation":{"type":"string","enum":["standard","compact"]},"minimumFractionDigits":{"type":"integer","minimum":0,"maximum":100},"maximumFractionDigits":{"type":"integer","minimum":0,"maximum":100},"style":{"type":"string","enum":["currency"]},"currency":{"type":"string","pattern":"^[A-Za-z]{3}$"}},"required":["currency"],"additionalProperties":false},{"type":"object","properties":{"notation":{"type":"string","enum":["standard","compact"]},"minimumFractionDigits":{"type":"integer","minimum":0,"maximum":100},"maximumFractionDigits":{"type":"integer","minimum":0,"maximum":100},"style":{"type":"string","enum":["unit"]},"unit":{"type":"string","pattern":"^(?:acre|bit|byte|celsius|centimeter|day|degree|fahrenheit|fluid-ounce|foot|gallon|gigabit|gigabyte|gram|hectare|hour|inch|kilobit|kilobyte|kilogram|kilometer|liter|megabit|megabyte|meter|microsecond|mile|mile-scandinavian|milliliter|millimeter|millisecond|minute|month|nanosecond|ounce|percent|petabyte|pound|second|stone|terabit|terabyte|week|yard|year)(?:-per-(?:acre|bit|byte|celsius|centimeter|day|degree|fahrenheit|fluid-ounce|foot|gallon|gigabit|gigabyte|gram|hectare|hour|inch|kilobit|kilobyte|kilogram|kilometer|liter|megabit|megabyte|meter|microsecond|mile|mile-scandinavian|milliliter|millimeter|millisecond|minute|month|nanosecond|ounce|percent|petabyte|pound|second|stone|terabit|terabyte|week|yard|year))?$"}},"required":["style","unit"],"additionalProperties":false}]}},"required":["field","type"],"additionalProperties":false}
+  - bin-count: {"type":"integer","minimum":1,"maximum":100}
+  - positive-number: {"type":"number","exclusiveMinimum":0}
+  - chart-domain: {"type":"array","items":{"type":"number"},"minItems":2,"maxItems":2}
+  - chart-markers: {"type":"array","items":{"type":"object","properties":{"label":{"type":"string","pattern":"\\S"},"value":{"type":"number"}},"required":["label","value"],"additionalProperties":false},"minItems":0,"maxItems":8}
+  - chart-line: {"type":"object","properties":{"field":{"type":"string","pattern":"\\S"},"label":{"type":"string","pattern":"\\S"}},"required":["field","label"],"additionalProperties":false}
+  - chart-axes: {"type":"array","items":{"type":"string","pattern":"\\S"},"minItems":5,"maxItems":8}
+  - chart-nodes: {"type":"array","items":{"type":"object","properties":{"id":{"type":"string","pattern":"\\S"},"label":{"type":"string","pattern":"\\S"},"column":{"type":"integer","minimum":0,"maximum":9007199254740991}},"required":["id","label","column"],"additionalProperties":false},"minItems":2,"maxItems":64}
+  - chart-links: {"type":"array","items":{"type":"object","properties":{"source":{"type":"string","pattern":"\\S"},"target":{"type":"string","pattern":"\\S"},"value":{"type":"number","exclusiveMinimum":0}},"required":["source","target","value"],"additionalProperties":false},"minItems":1,"maxItems":200}
 - Props:
-  - `axes` (chart-axes)
-  - `bin-width` (number)
-  - `bins` (number)
-  - `center-label` (string)
-  - `chart-role-label` (string) (default: "chart")
-  - `color` (chart-color)
-  - `conversion-label` (string) (default: "Continue")
-  - `count-label` (string) (default: "Count")
-  - `data` (chart-data)
-  - `dense-label` (string) (default: "This chart has too many cells to plot. Open View data to read the values.")
+  - `chart-role-label` (string)
+  - `compact` (boolean)
+  - `conversion-label` (string)
+  - `count-label` (string)
   - `description` (string, required)
-  - `domain` (chart-domain)
-  - `drop-off-label` (string) (default: "Drop-off")
-  - `empty-label` (string) (default: "No data to display")
+  - `drop-off-label` (string)
+  - `empty-label` (string)
   - `heading` (string, required)
-  - `heading-level` (number) (default: 3)
-  - `hide-data-label` (string) (default: "Hide data")
-  - `high-label` (string)
-  - `highlight` (string)
-  - `keyboard-label` (string) (default: "Use the arrow keys to inspect values. Press Enter to select a value.")
-  - `label` (chart-field)
-  - `legend-label` (string) (default: "Legend")
-  - `line` (chart-line)
-  - `links` (chart-links)
-  - `low-label` (string)
-  - `markers` (chart-markers)
-  - `max` (number)
-  - `missing-value-label` (string) (default: "—")
-  - `no-data-label` (string) (default: "No data")
-  - `nodes` (chart-nodes)
-  - `orientation` (enum: "horizontal" | "vertical") (default: "vertical")
-  - `other-label` (string) (default: "Other")
-  - `range-label` (string) (default: "Range")
-  - `reference-label` (string) (default: "Reference value")
-  - `share-label` (string) (default: "Share")
-  - `size` (chart-field)
-  - `source-label` (string) (default: "Source")
-  - `stacked` (boolean) (default: false)
-  - `statuses` (chart-statuses)
-  - `summary` (chart-field)
-  - `target-label` (string) (default: "Target")
-  - `total-label` (string) (default: "Total")
-  - `type` (enum: "area" | "bar" | "bar-list" | "combo" | "donut" | "funnel" | "heatmap" | "histogram" | "line" | "radar" | "sankey" | "scatter" | "tracker", required)
-  - `value-label` (string) (default: "Value")
-  - `view-data-label` (string) (default: "View data")
-  - `x` (chart-channel)
-  - `y` (chart-channel)
+  - `heading-level` (number)
+  - `hide-data-label` (string)
+  - `keyboard-label` (string)
+  - `legend-label` (string)
+  - `missing-value-label` (string)
+  - `other-label` (string)
+  - `range-label` (string)
+  - `reference-label` (string)
+  - `share-label` (string)
+  - `source-label` (string)
+  - `target-label` (string)
+  - `total-label` (string)
+  - `type` (enum: "bar" | "line" | "area" | "scatter" | "donut" | "heatmap" | "bar-list" | "tracker" | "funnel" | "histogram" | "combo" | "radar" | "sankey", required)
+  - `value-label` (string)
+  - `view-data-label` (string)
 - Events (an action name fires on `ki-select`; {"<event>": "<action>"} fires each listed event's own action):
   - `ki-select` — 
 
@@ -239,13 +242,10 @@ The native caption of a table (`<caption>`): its title, which names the table fo
   - `ki-change` — 
 
 ### <ki-list-item>
-
-- Use when: 
-- Avoid when: 
 - Props:
-  - `disabled` (boolean) (default: false)
-  - `selected` (boolean) (default: false)
-  - `size` (enum: "lg" | "md" | "sm" | "xl") (default: "md")
+  - `disabled` (boolean)
+  - `selected` (boolean)
+  - `size` (enum: "lg" | "md" | "sm" | "xl")
   - `value` (string)
 - Slots:
   - `"" (default)` — 
@@ -279,6 +279,7 @@ The native caption of a table (`<caption>`): its title, which names the table fo
   - `increase-label` (string) (default: "Increase {label}")
   - `invalid-number-message` (string) (default: "Enter a number.")
   - `label` (string, required)
+  - `label-hidden` (boolean) (default: false)
   - `max` (number)
   - `maximum-message` (string) (default: "Value adjusted to the maximum of {value}.")
   - `min` (number)
@@ -302,6 +303,7 @@ The native caption of a table (`<caption>`): its title, which names the table fo
   - `value` (string)
 - Slots:
   - `"" (default)` — 
+  - `end` — 
   - `start` — 
 
 ### <ki-segment>
@@ -340,6 +342,7 @@ The native caption of a table (`<caption>`): its title, which names the table fo
   - `error-text` (string)
   - `help-text` (string)
   - `label` (string, required)
+  - `label-hidden` (boolean) (default: false)
   - `label-hint` (string)
   - `name` (string)
   - `placeholder` (string) (default: "")
@@ -348,6 +351,7 @@ The native caption of a table (`<caption>`): its title, which names the table fo
   - `value` (string) (default: "")
 - Slots:
   - `"" (default)` — 
+  - `footer` — 
 - Events (an action name fires on `change`; {"<event>": "<action>"} fires each listed event's own action):
   - `change` — 
 
@@ -414,9 +418,11 @@ The native caption of a table (`<caption>`): its title, which names the table fo
   - `error-text` (string)
   - `help-text` (string)
   - `label` (string, required)
+  - `label-hidden` (boolean) (default: false)
   - `label-hint` (string)
   - `maxlength` (number, 0 to 2147483647)
   - `maxlength-error-text` (string) (default: "Shorten the text to fit the character limit.")
+  - `maxlength-mode` (enum: "hard" | "soft") (default: "soft")
   - `minlength` (number, 0 to 2147483647)
   - `name` (string)
   - `placeholder` (string)

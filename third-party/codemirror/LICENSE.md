@@ -4,7 +4,7 @@ its interface. Each is published under the MIT License below, by Marijn Haverbek
 by package): `@codemirror/autocomplete`, `@codemirror/commands`,
 `@codemirror/lang-css`, `@codemirror/lang-html`, `@codemirror/lang-javascript`,
 `@codemirror/lang-markdown`, `@codemirror/language`, `@codemirror/lint`,
-`@codemirror/state`, `@codemirror/view`, `@lezer/common`, `@lezer/css`,
+`@codemirror/state`, `@codemirror/streamparser`, `@codemirror/view`, `@lezer/common`, `@lezer/css`,
 `@lezer/highlight`, `@lezer/html`, `@lezer/javascript`, `@lezer/lr`,
 `@lezer/markdown`, `@marijn/find-cluster-break`, `crelt`, `style-mod` and
 `w3c-keyname`. Their versions are pinned in `packages/orbit-ui/package.json` and in the

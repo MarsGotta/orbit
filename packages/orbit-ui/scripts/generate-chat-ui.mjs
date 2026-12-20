@@ -2,8 +2,9 @@ import console from "node:console";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
 import process from "node:process";
 import { URL } from "node:url";
-import { catalogData, getCatalogEntry, validateUiSpec } from "@kimen/catalog";
-import { catalogPrompt, uiSpecJsonSchema } from "@kimen/emitter";
+import { catalogData, getCatalogEntry, restrictCatalog, validateUiSpec } from "@kimen/catalog";
+import { uiSpecJsonSchema } from "@kimen/emitter/compact";
+import { catalogPrompt } from "@kimen/emitter/prompt";
 
 const allowed = new URL("../../../contracts/genui/allowed.json", import.meta.url);
 const destination = new URL("../../../server/orbit_hub/genui/artifacts/", import.meta.url);
@@ -20,9 +21,10 @@ for (const name of components) {
 }
 const permittedProps = (props) =>
   Object.fromEntries(Object.entries(props).filter(([name]) => !excluded.has(name)));
-const catalog = {
-  ...catalogData,
-  components: Object.fromEntries(
+// Kimen derives host artifacts only from a catalog narrowed by restrictCatalog.
+const catalog = restrictCatalog(
+  catalogData,
+  Object.fromEntries(
     components.map((name) => {
       // The structural catalog omits component prose that describes behaviors
       // outside chat, such as a card linking elsewhere or a button opening a dialog.
@@ -31,7 +33,7 @@ const catalog = {
       return [name, { ...entry, props: permittedProps(entry.props) }];
     }),
   ),
-};
+);
 const options = { components, target: "draft-2020-12" };
 
 function artifact(result) {
@@ -41,7 +43,10 @@ function artifact(result) {
 
 const json = (value) => JSON.stringify(value, null, 2) + "\n";
 const schema = artifact(uiSpecJsonSchema(catalog, options));
-const prompt = artifact(catalogPrompt(catalog, { ...options, verbosity: "compact" }));
+// A restricted catalog states the collection and action rules only for the props it offers.
+const prompt = artifact(
+  catalogPrompt(catalog, { ...options, verbosity: "compact", guidance: "available-props" }),
+);
 
 // Expansion can introduce nodes outside the tree the hub counts. Orbit only
 // offers literal nodes. A new component also needs review of its URL properties.

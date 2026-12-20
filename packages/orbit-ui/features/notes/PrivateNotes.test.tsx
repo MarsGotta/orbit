@@ -1,17 +1,18 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import type { AppCommand } from "../../bridge/generated";
 import type { OpenNoteSnapshot } from "../../bridge/generated/OpenNoteSnapshot";
 import { flushBeforeQuit } from "../../state/quit-flush";
 import { blur, editorNamed, focusAt, typeText } from "../editor/test-editor";
 import { PrivateNotes } from "./PrivateNotes";
+import type { Send } from "./send";
 import { writtenNote } from "./test-notes";
 
 // Alina's private notes, typed in the note's editor: what is saved is what
 // she typed, a second after she stops, at once when she leaves the text or
 // the note, and nothing she typed is lost when a save is refused.
 
-function saves(send: ReturnType<typeof vi.fn>): string[] {
+function saves(send: Mock<Send>): string[] {
   return send.mock.calls
     .map(([command]) => command as AppCommand)
     .filter((command) => command.command === "note_private_save")
@@ -22,7 +23,7 @@ function note(privateNotes = ""): OpenNoteSnapshot {
   return { ...writtenNote(), private_notes: privateNotes };
 }
 
-function renderNotes(send: ReturnType<typeof vi.fn>, stored = "", error: string | null = null) {
+function renderNotes(send: Mock<Send>, stored = "", error: string | null = null) {
   const view = render(<PrivateNotes error={error} note={note(stored)} send={send} />);
   return { ...view, editor: editorNamed("Notas privadas") };
 }

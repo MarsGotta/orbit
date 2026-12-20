@@ -1,6 +1,6 @@
 import { cleanup, render, screen } from "@testing-library/react";
-import { commands, userEvent } from "@vitest/browser/context";
-import type {} from "@vitest/browser/providers/playwright";
+import { commands, userEvent } from "vitest/browser";
+import type {} from "@vitest/browser-playwright";
 import { afterEach, expect, it, vi } from "vitest";
 import type { ChatMessage } from "orbit-ui/bridge/generated/ChatMessage";
 import { chooseTheme } from "orbit-ui/design/theme";
@@ -10,7 +10,7 @@ import "orbit-ui/design/tokens.css";
 import "orbit-ui/design/kimen-theme.css";
 import { waitForInventoryPaint } from "./generated-surface-test-helpers";
 
-declare module "@vitest/browser/context" {
+declare module "vitest/browser" {
   interface BrowserCommands {
     reduceMotion: (enabled: boolean) => Promise<void>;
   }
@@ -133,13 +133,13 @@ it("paints both stepper glyphs in a generated number input", async () => {
   );
   const view = render(<MessageList messages={[answer]} send={vi.fn()} />);
   const number = () => view.container.querySelector("ki-number-input")?.shadowRoot;
-  await expect.poll(() => number()?.querySelectorAll("button ki-icon").length).toBe(2);
+  // Since Kimen 0.10 the stepper glyphs are inline SVG, not ki-icon.
+  await expect.poll(() => number()?.querySelectorAll("button svg").length).toBe(2);
   for (const [part, strokes] of [
     ["decrease", 1],
     ["increase", 2],
   ] as const) {
-    const svg = () =>
-      number()?.querySelector(`[part="${part}"] ki-icon`)?.shadowRoot?.querySelector("svg");
+    const svg = () => number()?.querySelector(`[part="${part}"] svg`);
     await expect.poll(() => svg()?.querySelectorAll("path").length ?? 0).toBe(strokes);
     expect(svg()?.getBoundingClientRect().width ?? 0).toBeGreaterThan(0);
   }
@@ -197,7 +197,8 @@ it("keeps the open select anchored or closes it when the chat scrolls", async ()
   await expect
     .poll(() => [trigger()?.ariaExpanded, listbox.matches(":popover-open"), select()?.value])
     .toEqual(["false", false, "four"]);
-  expect(trigger()?.textContent).toContain("Bay four");
+  // Kimen settles the value before it renders the trigger's text.
+  await expect.poll(() => trigger()?.textContent).toContain("Bay four");
 });
 
 function selectPosition(button: Element, listbox: Element) {

@@ -6,14 +6,24 @@ import { shadowScreen } from "../test-shadow-screen";
 // Stencil uses the handler property to recognize the browser event name.
 Object.defineProperty(window, "onpointerdown", { configurable: true, value: null });
 
-const openPopovers = new WeakSet<HTMLElement>();
-const matches = HTMLElement.prototype.matches;
+const openPopovers = new WeakSet<Element>();
+const matches = Element.prototype.matches;
 
-HTMLElement.prototype.matches = function (selector: string) {
-  if (selector === ":popover-open") return openPopovers.has(this);
-  if (selector === ":modal") return this instanceof HTMLDialogElement && this.open;
-  return matches.call(this, selector);
-};
+function matchesState(element: Element, selector: string) {
+  if (selector === ":popover-open") return openPopovers.has(element);
+  if (selector === ":modal") return element instanceof HTMLDialogElement && element.open;
+  return matches.call(element, selector);
+}
+
+// On every element, SVG included: jsdom's engine takes about a third of a
+// second to refuse `:modal`, and Kimen's dialog asks each node it walks,
+// also inside a list (`:modal, [data-ki-edge]`).
+Element.prototype.matches = function (this: Element, selector: string) {
+  if (!/:modal|:popover-open/.test(selector) || !selector.includes(",")) {
+    return matchesState(this, selector);
+  }
+  return selector.split(",").some((part) => matchesState(this, part.trim()));
+} as Element["matches"];
 
 HTMLElement.prototype.showPopover = function () {
   openPopovers.add(this);
@@ -23,6 +33,12 @@ HTMLElement.prototype.hidePopover = function () {
 };
 HTMLElement.prototype.checkVisibility = function () {
   return !this.closest("[hidden]");
+};
+// Kimen's dialog moves its entry focus only to a control with a layout box.
+// jsdom lays nothing out: a visible element stands for one empty box.
+HTMLElement.prototype.getClientRects = function () {
+  const boxes = this.checkVisibility() ? [new DOMRect()] : [];
+  return Object.assign(boxes, { item: (index: number) => boxes[index] ?? null });
 };
 HTMLDialogElement.prototype.showModal = function () {
   this.open = true;
