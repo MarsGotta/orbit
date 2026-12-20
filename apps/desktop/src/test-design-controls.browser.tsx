@@ -1,5 +1,5 @@
 import { act, cleanup, render } from "@testing-library/react";
-import { page, userEvent } from "@vitest/browser/context";
+import { page, userEvent } from "vitest/browser";
 import { Button } from "orbit-ui/design/Button";
 import { Checkbox } from "orbit-ui/design/Checkbox";
 import { IconButton } from "orbit-ui/design/IconButton";

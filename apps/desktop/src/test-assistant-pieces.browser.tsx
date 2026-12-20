@@ -1,5 +1,5 @@
 import { cleanup, render } from "@testing-library/react";
-import { page, userEvent } from "@vitest/browser/context";
+import { page, userEvent } from "vitest/browser";
 import { afterEach, expect, it, vi } from "vitest";
 import { installClipboard } from "orbit-ui/bridge/clipboard";
 import { configureCopy } from "orbit-ui/i18n";
@@ -112,7 +112,7 @@ ${source}
     const { container, rerender } = render(
       <MessageList messages={[{ ...reply, streaming: true }]} send={() => undefined} />,
     );
-    const code = page.getByRole("region", { name: "TypeScript" });
+    const code = page.getByRole("group", { name: "TypeScript" });
     await expect.element(code).toHaveTextContent(source);
     expect(code.element().querySelector(".syntax-keyword")).toBeNull();
     rerender(<MessageList messages={[reply]} send={() => undefined} />);

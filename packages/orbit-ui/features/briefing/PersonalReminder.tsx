@@ -61,7 +61,7 @@ function readReminder(place: Place): string {
 }
 
 function readCopy(place: Place): Copy {
-  let edited = 0;
+  let edited: number;
   try {
     edited = Number(window.localStorage.getItem(editedKeyOf(place)) ?? 0) || 0;
   } catch {

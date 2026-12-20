@@ -1,5 +1,5 @@
 import { cleanup, render } from "@testing-library/react";
-import { page, userEvent } from "@vitest/browser/context";
+import { page, userEvent } from "vitest/browser";
 import { Field } from "orbit-ui/design/Field";
 import { TextInput } from "orbit-ui/design/TextInput";
 import { chooseTheme } from "orbit-ui/design/theme";

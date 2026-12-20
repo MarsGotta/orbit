@@ -1,4 +1,6 @@
 import { fireEvent, waitFor, within } from "@testing-library/react";
+// Kimen's select reads its open state back from `:popover-open`, which jsdom lacks.
+import "./test-overlay-dom";
 
 export function selectValue(trigger: HTMLElement): string {
   return ((trigger.getRootNode() as ShadowRoot).host as HTMLElement & { value: string }).value;

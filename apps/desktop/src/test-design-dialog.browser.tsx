@@ -1,5 +1,5 @@
 import { cleanup, render } from "@testing-library/react";
-import { page, userEvent } from "@vitest/browser/context";
+import { page, userEvent } from "vitest/browser";
 import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 import { useState } from "react";
 import { Button } from "orbit-ui/design/Button";

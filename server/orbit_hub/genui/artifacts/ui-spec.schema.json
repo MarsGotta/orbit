@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://kimen.dev/schemas/ui-spec/1.12.0/draft-2020-12/2da77d9c",
+  "$id": "https://kimen.dev/schemas/ui-spec/1.12.0/draft-2020-12/acb05a68",
   "additionalProperties": false,
-  "description": "UI-spec format for the Kimen catalog (catalog schema version 1.12.0; elements 0.9.0). Advisory shape: the validation boundary and the guarded renderer remain authoritative.",
+  "description": "UI-spec format for the Kimen catalog (catalog schema version 1.12.0; elements 0.14.0). Advisory shape: the validation boundary and the guarded renderer remain authoritative.",
   "properties": {
     "actions": {
       "items": {
@@ -557,6 +557,9 @@
                 "chart-role-label": {
                   "type": "string"
                 },
+                "compact": {
+                  "type": "boolean"
+                },
                 "conversion-label": {
                   "type": "string"
                 },
@@ -879,6 +882,9 @@
                 },
                 "chart-role-label": {
                   "type": "string"
+                },
+                "compact": {
+                  "type": "boolean"
                 },
                 "conversion-label": {
                   "type": "string"
@@ -1380,6 +1386,9 @@
                 "chart-role-label": {
                   "type": "string"
                 },
+                "compact": {
+                  "type": "boolean"
+                },
                 "conversion-label": {
                   "type": "string"
                 },
@@ -1877,6 +1886,9 @@
                 "chart-role-label": {
                   "type": "string"
                 },
+                "compact": {
+                  "type": "boolean"
+                },
                 "conversion-label": {
                   "type": "string"
                 },
@@ -2296,6 +2308,12 @@
                     "field": {
                       "type": "string",
                       "pattern": "\\S"
+                    },
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "quantitative"
+                      ]
                     }
                   },
                   "required": [
@@ -2335,6 +2353,9 @@
                 },
                 "chart-role-label": {
                   "type": "string"
+                },
+                "compact": {
+                  "type": "boolean"
                 },
                 "conversion-label": {
                   "type": "string"
@@ -2635,6 +2656,9 @@
                 },
                 "chart-role-label": {
                   "type": "string"
+                },
+                "compact": {
+                  "type": "boolean"
                 },
                 "conversion-label": {
                   "type": "string"
@@ -3026,6 +3050,9 @@
                 "chart-role-label": {
                   "type": "string"
                 },
+                "compact": {
+                  "type": "boolean"
+                },
                 "conversion-label": {
                   "type": "string"
                 },
@@ -3325,6 +3352,9 @@
                 },
                 "chart-role-label": {
                   "type": "string"
+                },
+                "compact": {
+                  "type": "boolean"
                 },
                 "conversion-label": {
                   "type": "string"
@@ -3629,6 +3659,9 @@
                 "chart-role-label": {
                   "type": "string"
                 },
+                "compact": {
+                  "type": "boolean"
+                },
                 "conversion-label": {
                   "type": "string"
                 },
@@ -3928,6 +3961,9 @@
                 },
                 "chart-role-label": {
                   "type": "string"
+                },
+                "compact": {
+                  "type": "boolean"
                 },
                 "conversion-label": {
                   "type": "string"
@@ -4229,6 +4265,9 @@
                 },
                 "chart-role-label": {
                   "type": "string"
+                },
+                "compact": {
+                  "type": "boolean"
                 },
                 "conversion-label": {
                   "type": "string"
@@ -4562,6 +4601,9 @@
                 "chart-role-label": {
                   "type": "string"
                 },
+                "compact": {
+                  "type": "boolean"
+                },
                 "conversion-label": {
                   "type": "string"
                 },
@@ -4876,6 +4918,9 @@
                 },
                 "chart-role-label": {
                   "type": "string"
+                },
+                "compact": {
+                  "type": "boolean"
                 },
                 "conversion-label": {
                   "type": "string"
@@ -5702,6 +5747,9 @@
               "type": "string",
               "pattern": "\\S"
             },
+            "label-hidden": {
+              "type": "boolean"
+            },
             "max": {
               "type": "number"
             },
@@ -5813,6 +5861,12 @@
           "additionalProperties": false,
           "properties": {
             "": {
+              "items": {
+                "$ref": "#/$defs/child"
+              },
+              "type": "array"
+            },
+            "end": {
               "items": {
                 "$ref": "#/$defs/child"
               },
@@ -6011,6 +6065,9 @@
               "type": "string",
               "pattern": "\\S"
             },
+            "label-hidden": {
+              "type": "boolean"
+            },
             "label-hint": {
               "type": "string"
             },
@@ -6073,6 +6130,12 @@
           "additionalProperties": false,
           "properties": {
             "": {
+              "items": {
+                "$ref": "#/$defs/child"
+              },
+              "type": "array"
+            },
+            "footer": {
               "items": {
                 "$ref": "#/$defs/child"
               },
@@ -6390,6 +6453,9 @@
               "type": "string",
               "pattern": "\\S"
             },
+            "label-hidden": {
+              "type": "boolean"
+            },
             "label-hint": {
               "type": "string"
             },
@@ -6399,6 +6465,13 @@
               "maximum": 2147483647
             },
             "maxlength-error-text": {
+              "type": "string"
+            },
+            "maxlength-mode": {
+              "enum": [
+                "hard",
+                "soft"
+              ],
               "type": "string"
             },
             "minlength": {

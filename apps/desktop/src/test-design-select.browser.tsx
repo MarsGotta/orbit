@@ -1,5 +1,5 @@
 import { cleanup, render } from "@testing-library/react";
-import { page, userEvent } from "@vitest/browser/context";
+import { page, userEvent } from "vitest/browser";
 import { Popover } from "orbit-ui/design/Popover";
 import { Select } from "orbit-ui/design/Select";
 import { chooseTheme } from "orbit-ui/design/theme";
@@ -61,17 +61,7 @@ it.each(["light", "dark"] as const)(
     const list = page.getByRole("listbox", { name: "Model" });
     await expect.element(list).toBeVisible();
     const listbox = list.element();
-    await expect
-      .poll(() => {
-        // Finish the entrance scale so exact equality measures the CSS anchor.
-        for (const animation of listbox.getAnimations()) {
-          if (animation instanceof CSSTransition && animation.transitionProperty === "transform") {
-            animation.finish();
-          }
-        }
-        return listbox.getBoundingClientRect().left;
-      })
-      .toBe(field.element().getBoundingClientRect().left);
+    await expect.poll(() => anchorOffset(listbox, field.element())).toBe(0);
     await expect
       .element(page.getByRole("option", { name: "Hub model", selected: true }))
       .toBeVisible();
@@ -157,3 +147,17 @@ it("keeps a native named select on WebKit without CSS anchor positioning", async
     support.mockRestore();
   }
 });
+
+/** The list's inline offset from its trigger, both at rest. */
+function anchorOffset(listbox: Element, trigger: Element): number {
+  // Finish the list's entrance scale and, since Kimen 0.14, the trigger's
+  // pressed dip, so exact equality measures the CSS anchor.
+  for (const element of [listbox, trigger]) {
+    for (const animation of element.getAnimations()) {
+      if (animation instanceof CSSTransition && animation.transitionProperty === "transform") {
+        animation.finish();
+      }
+    }
+  }
+  return listbox.getBoundingClientRect().left - trigger.getBoundingClientRect().left;
+}

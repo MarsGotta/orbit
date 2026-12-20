@@ -22,6 +22,9 @@ export default defineConfig({
     env: { TZ: TEST_TIMEZONE },
     environment: "jsdom",
     restoreMocks: true,
+    // Vitest 4 restores only `vi.spyOn` spies; this also clears the calls of
+    // the `vi.fn()` mocks a file creates once, as `restoreMocks` did in 3.
+    mockReset: true,
     setupFiles: [`${PACKAGE}/test-setup.ts`],
     // Derived from how long a test takes under load, not Vitest's
     // default 5 s, which was below the measured p99. See `packages/orbit-ui/test-budgets.ts`.

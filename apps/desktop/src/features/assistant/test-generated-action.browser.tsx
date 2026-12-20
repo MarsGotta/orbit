@@ -1,5 +1,5 @@
 import { cleanup, render } from "@testing-library/react";
-import { userEvent } from "@vitest/browser/context";
+import { userEvent } from "vitest/browser";
 import { afterEach, expect, it, vi } from "vitest";
 import type { ChatMessage } from "orbit-ui/bridge/generated/ChatMessage";
 import { MessageList } from "orbit-ui/features/assistant/MessageList";

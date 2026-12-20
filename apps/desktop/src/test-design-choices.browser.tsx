@@ -1,5 +1,5 @@
 import { cleanup, render } from "@testing-library/react";
-import { page, userEvent } from "@vitest/browser/context";
+import { page, userEvent } from "vitest/browser";
 import { Segmented } from "orbit-ui/design/Segmented";
 import { Tabs } from "orbit-ui/design/Tabs";
 import { chooseTheme } from "orbit-ui/design/theme";

@@ -1,5 +1,5 @@
 import { cleanup, render } from "@testing-library/react";
-import { page, userEvent } from "@vitest/browser/context";
+import { page, userEvent } from "vitest/browser";
 import { afterEach, expect, it } from "vitest";
 import type { AgentWork } from "orbit-ui/bridge/generated/AgentWork";
 import { AgentWorkView } from "orbit-ui/features/assistant/AgentWork";
