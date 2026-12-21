@@ -24,6 +24,14 @@ English and Spanish; labels quoted below may use either language.
   TypeScript 6, with CodeMirror, React and the other libraries on their
   latest compatible releases.
 
+### Fixed
+
+- The real test's check 25 no longer stops when an app's audio process ends
+  while the remote speaker checks the route: macOS 27.2 answers such a read
+  with `'who?'` instead of `'!obj'`, and can answer before the process leaves
+  CoreAudio's list. A failed read is skipped only when its object leaves that
+  list within 50 ms; one still listed fails as before.
+
 ## [0.18.0] - 2026-12-05
 
 ### Added

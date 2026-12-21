@@ -8,12 +8,6 @@ struct RouteFailure: Error, CustomStringConvertible {
     init(_ text: String) { description = text }
 }
 
-/// An object listed a moment ago that no longer exists (a `say` that ended):
-/// it reads and routes nothing. Any other unreadable property still fails.
-struct Vanished: Error, CustomStringConvertible {
-    var description: String { "an audio object went away while it was read" }
-}
-
 func address(_ selector: AudioObjectPropertySelector,
              _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> AudioObjectPropertyAddress {
     AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMain)
@@ -30,12 +24,10 @@ func numbers(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector,
     var key = address(selector, scope)
     var size: UInt32 = 0
     let status = AudioObjectGetPropertyDataSize(object, &key, 0, nil, &size)
-    if status == kAudioHardwareBadObjectError { throw Vanished() }
     guard status == noErr else { throw RouteFailure("CoreAudio size read failed: \(status) for '\(name(selector))'") }
     guard size > 0 else { return [] }
     var values = [UInt32](repeating: 0, count: Int(size) / MemoryLayout<UInt32>.size)
     let read = AudioObjectGetPropertyData(object, &key, 0, nil, &size, &values)
-    if read == kAudioHardwareBadObjectError { throw Vanished() }
     guard read == noErr else { throw RouteFailure("CoreAudio read failed: \(read) for '\(name(selector))'") }
     return Array(values.prefix(Int(size) / MemoryLayout<UInt32>.size))
 }
@@ -51,14 +43,35 @@ func string(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) th
     var value: CFString = "" as CFString
     var size = UInt32(MemoryLayout<CFString>.size)
     let status = AudioObjectGetPropertyData(object, &key, 0, nil, &size, &value)
-    if status == kAudioHardwareBadObjectError { throw Vanished() }
     guard status == noErr else { throw RouteFailure("CoreAudio string read failed: \(status) for '\(name(selector))'") }
     return value as String
 }
 
-/// `read`'s value, or nil when its object has gone since it was listed.
-func present<T>(_ read: () throws -> T) throws -> T? {
-    do { return try read() } catch is Vanished { return nil }
+/// How long an object whose read failed may stay in its list before the
+/// failure stands. CoreAudio can fail a read of an ended process before it
+/// drops that object from the list: on 21-12 (macOS 27.2), 212 such failures
+/// (209 '!obj', 3 'who?') all left the list, the slowest after 0.2 ms, and
+/// none became readable again. 50 ms leaves a wide margin and is half the
+/// player's 100 ms between route checks. It does not retry or time the read
+/// itself, and an object still listed when it runs out fails closed.
+let delistingBoundNanoseconds: UInt64 = 50_000_000
+
+/// `read`'s value, or nil when `object` went away since it was listed (a
+/// `say` that ended): it reads and routes nothing. A gone object fails with
+/// whatever status macOS picks ('!obj', or 'who?' for a process's 'ppid' on
+/// macOS 27.2), so its `list`, reread every millisecond, decides, not the
+/// status. Still listed after `delistingBoundNanoseconds`, it fails closed
+/// with its status and selector.
+func present<T>(_ object: AudioObjectID, in list: AudioObjectPropertySelector,
+                _ read: () throws -> T) throws -> T? {
+    do { return try read() } catch {
+        let deadline = DispatchTime.now().uptimeNanoseconds + delistingBoundNanoseconds
+        while try numbers(AudioObjectID(kAudioObjectSystemObject), list).contains(object) {
+            guard DispatchTime.now().uptimeNanoseconds < deadline else { throw error }
+            usleep(1_000)
+        }
+        return nil
+    }
 }
 
 func readerName(_ object: AudioObjectID, _ pid: UInt32) -> String {
@@ -73,12 +86,13 @@ func readerName(_ object: AudioObjectID, _ pid: UInt32) -> String {
 
 func silentRoute(_ allowed: Set<UInt32>) throws -> [String: Any] {
     let system = AudioObjectID(kAudioObjectSystemObject)
-    let devices = try numbers(system, kAudioHardwarePropertyDevices)
+    let deviceList = kAudioHardwarePropertyDevices, processList = kAudioHardwarePropertyProcessObjectList
+    let devices = try numbers(system, deviceList)
     let sinks = ["BlackHole 2ch": "BlackHole2ch_UID", "BlackHole 16ch": "BlackHole16ch_UID"]
     var rows = [[String: Any]]()
     var sinkNames = [UInt32: String]()
     for device in devices {
-        guard let name = try present({ try string(device, kAudioObjectPropertyName) }),
+        guard let name = try present(device, in: deviceList, { try string(device, kAudioObjectPropertyName) }),
               let uid = sinks[name] else { continue }
         guard try string(device, kAudioDevicePropertyDeviceUID) == uid else {
             throw RouteFailure("\(name) has an unexpected device UID")
@@ -106,20 +120,26 @@ func silentRoute(_ allowed: Set<UInt32>) throws -> [String: Any] {
     // Reject even inactive aggregate/multi-output membership: it can become an
     // audible monitoring branch. Never rename or dismantle the owner's devices.
     for device in devices {
-        guard try present({ try number(device, kAudioDevicePropertyTransportType) }) == kAudioDeviceTransportTypeAggregate,
-              let children = try present({ try numbers(device, kAudioAggregateDevicePropertyActiveSubDeviceList) })
+        guard try present(device, in: deviceList, {
+                  try number(device, kAudioDevicePropertyTransportType)
+              }) == kAudioDeviceTransportTypeAggregate,
+              let children = try present(device, in: deviceList, {
+                  try numbers(device, kAudioAggregateDevicePropertyActiveSubDeviceList)
+              })
         else { continue }
         if children.contains(where: { sinkNames[$0] != nil }) {
             throw RouteFailure("aggregate/multi-output device contains a fixture sink")
         }
     }
-    for object in try numbers(system, kAudioHardwarePropertyProcessObjectList) {
-        guard let pid = try present({ try number(object, kAudioProcessPropertyPID) }) else { continue }
-        if !allowed.contains(pid), try present({ try number(object, kAudioProcessPropertyIsRunningInput) }) ?? 0 != 0 {
+    for object in try numbers(system, processList) {
+        guard let pid = try present(object, in: processList, { try number(object, kAudioProcessPropertyPID) })
+        else { continue }
+        if !allowed.contains(pid),
+           try present(object, in: processList, { try number(object, kAudioProcessPropertyIsRunningInput) }) ?? 0 != 0 {
             // A reader of another device (Siri on the built-in microphone, say)
             // cannot hear the fixture sinks; one reading them could forward
-            // them. An unreadable device list fails closed.
-            let reading = try present({
+            // them. A listed reader's unreadable device list fails closed.
+            let reading = try present(object, in: processList, {
                 try numbers(object, kAudioProcessPropertyDevices, kAudioObjectPropertyScopeInput)
             }) ?? []
             let fixtures = Set(reading.compactMap { sinkNames[$0] }).sorted()
