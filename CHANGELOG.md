@@ -31,6 +31,16 @@ English and Spanish; labels quoted below may use either language.
   with `'who?'` instead of `'!obj'`, and can answer before the process leaves
   CoreAudio's list. A failed read is skipped only when its object leaves that
   list within 50 ms; one still listed fails as before.
+- A call, a meeting or a voice note no longer loses its microphone when
+  macOS stops the audio engine without a change of device (the hardware's
+  rate or channels changed, as a call's voice processing did 0.3 s into its
+  start): nobody started the engine again, so a call was cut as
+  `voice_processing_state_lost` and a meeting's or a note's microphone stayed
+  stopped. The same stream now starts again in its mode, with a hole named
+  `audio_engine_restarted`, and a voice note goes on across it instead of
+  being cancelled as a change of device. A second stop within 5 s ends it as
+  `audio_engine_stopped_again`, and the watchdog's other cuts say whether
+  voice processing was off, bypassed or lost its playback reference.
 
 ## [0.18.0] - 2026-12-05
 

@@ -25,6 +25,33 @@ describe("a cut recording", () => {
   });
 });
 
+describe("a capture cut by the audio helper", () => {
+  it("names which of the Mac's audio conditions failed", () => {
+    const entry = notices.capture_cut;
+    expect(entry.text?.({ cause: "voice_processing_bypassed", call: true })).toBe(
+      "La llamada se cortó porque macOS dejó de aplicar el procesado de voz.",
+    );
+    expect(entry.text?.({ cause: "audio_engine_stopped_again", voice_note: true })).toBe(
+      "La nota de voz se cortó porque macOS volvió a parar el audio justo después de que Orbit lo reanudara.",
+    );
+    for (const cause of ["voice_processing_disabled", "voice_processing_reference_disconnected"])
+      expect(entry.text?.({ cause, call: true })).toMatch(
+        /^La llamada se cortó porque (macOS|el procesado)/,
+      );
+  });
+
+  it("names it too when the recording went on by itself", () => {
+    expect(
+      notices.recording_resumed_after_cut.text({
+        cause: "voice_processing_disabled",
+        elapsed_ms: 400,
+      }),
+    ).toBe(
+      "La grabación se cortó (macOS apagó el procesado de voz) y ha seguido sola; falta menos de 1 s de audio.",
+    );
+  });
+});
+
 describe("an upload the hub refuses", () => {
   it("until this Mac is paired again says so with its status and code", () => {
     const entry = notices.upload_refused_retrying;

@@ -313,3 +313,156 @@ async fn a_repeating_seal_refusal_is_one_counted_diagnostic_and_never_cuts() -> 
     assert!(!log.contains("stop_contained"), "{log}");
     Ok(())
 }
+
+/// The helper started the same microphone stream again after macOS stopped
+/// its engine on the same devices (`audio_engine_restarted`): no device
+/// changed, so nothing is cancelled and nothing is said about a route.
+fn engine_restarted(stream: &str) -> Value {
+    json!({"event":"gap", "source":"mic_local", "stream_id":stream,
+        "reason":"audio_engine_restarted", "frames":0, "duration_ns":443_000_000_u64})
+}
+
+fn voice_pcm(runtime: &Runtime) -> Option<usize> {
+    runtime
+        .capture
+        .buffer
+        .voice
+        .as_ref()
+        .map(|voice| voice.pcm.len())
+}
+
+#[tokio::test]
+async fn an_engine_restart_in_a_meeting_is_a_named_gap_and_keeps_the_voice_note() -> Result<()> {
+    let directory = tempfile::tempdir()?;
+    let (mut runtime, mut receiver) = fixture(directory.path())?;
+    runtime.diagnostics = Some(crate::diagnostics::DiagnosticLog::in_root(directory.path()));
+    let (microphone, _remote) = two_track_meeting(&mut runtime, &mut receiver).await?;
+    runtime
+        .handle_native_event(frame("mic_local", &microphone, 0, 1_000))
+        .await;
+    runtime.apply(Event::VoiceStart).await?;
+    runtime
+        .handle_native_event(frame("mic_local", &microphone, 1, 2_000))
+        .await;
+    let before = voice_pcm(&runtime);
+    runtime
+        .handle_native_event(engine_restarted(&microphone))
+        .await;
+    // The restarted producer counts its sequence from 0 again.
+    runtime
+        .handle_native_event(frame("mic_local", &microphone, 0, 443_002_000))
+        .await;
+    assert!(
+        runtime.state.durable.voice.voice_active,
+        "the voice note over the meeting goes on across the hole"
+    );
+    assert_eq!(
+        voice_pcm(&runtime),
+        before.map(|bytes| bytes + 1_600),
+        "the frame after the hole joins the note"
+    );
+    assert!(!said::has(
+        &runtime.state,
+        NoticeCode::VoiceNoteCancelledByAudioRoute
+    ));
+    assert!(!said::has(&runtime.state, NoticeCode::AudioRouteRecovered));
+    assert!(said::mentions(&runtime.state, "audio_engine_restarted"));
+    assert_eq!(phase(&runtime), Some(CapturePhase::Recording));
+    let recording = runtime
+        .state
+        .durable
+        .capture
+        .recording
+        .as_ref()
+        .context("recording")?;
+    assert_eq!(recording.gaps, 1, "the hole is declared once");
+    assert!(!said::has(&runtime.state, NoticeCode::CaptureCut));
+    let log = std::fs::read_to_string(directory.path().join("logs/daemon.log"))?;
+    assert!(log.contains("audio_engine_restarted"), "{log}");
+    assert!(!log.contains("audio_route_gap"), "{log}");
+    assert!(!log.contains("audio_frames_dropped"), "{log}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_engine_restart_in_a_voice_note_alone_keeps_the_note_and_drops_nothing() -> Result<()> {
+    let directory = tempfile::tempdir()?;
+    let (mut runtime, mut receiver) = fixture(directory.path())?;
+    runtime.diagnostics = Some(crate::diagnostics::DiagnosticLog::in_root(directory.path()));
+    runtime
+        .command(orbit_core::protocol::Command::VoiceStart)
+        .await?;
+    let stream = loop {
+        let command = receiver.recv().await.context("audio_start absent")?;
+        if command["command"] == "audio_start" {
+            runtime
+                .native_event(json!({"event":"response","id":command["id"],"ok":true,
+                    "result":{"stream_id":command["stream_id"]}}))
+                .await?;
+            break command["stream_id"]
+                .as_str()
+                .context("stream absent")?
+                .to_owned();
+        }
+    };
+    runtime
+        .handle_native_event(frame("mic_local", &stream, 0, 1_000))
+        .await;
+    runtime.handle_native_event(engine_restarted(&stream)).await;
+    runtime
+        .handle_native_event(frame("mic_local", &stream, 0, 443_001_000))
+        .await;
+    assert!(runtime.state.durable.voice.voice_active, "the note goes on");
+    assert_eq!(
+        voice_pcm(&runtime),
+        Some(3_200),
+        "both frames are in the note"
+    );
+    assert!(!said::has(
+        &runtime.state,
+        NoticeCode::VoiceNoteCancelledByAudioRoute
+    ));
+    let log = std::fs::read_to_string(directory.path().join("logs/daemon.log"))?;
+    assert!(log.contains("audio_engine_restarted"), "{log}");
+    assert!(!log.contains("audio_frames_dropped"), "{log}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_engine_restart_in_a_call_keeps_the_call_and_drops_nothing() -> Result<()> {
+    let directory = tempfile::tempdir()?;
+    let (mut runtime, mut receiver) = fixture(directory.path())?;
+    runtime.diagnostics = Some(crate::diagnostics::DiagnosticLog::in_root(directory.path()));
+    let stream = crate::daemon::audio::tests::call::start_call(&mut runtime, &mut receiver).await?;
+    let processed = |sequence: u64, monotonic_ns: u64| {
+        let mut value = frame("mic_local", &stream, sequence, monotonic_ns);
+        for (key, field) in [
+            ("processing", json!("voice_processing")),
+            ("processing_enabled", json!(true)),
+            ("processing_bypassed", json!(false)),
+            ("agc_enabled", json!(false)),
+            ("playback_reference", json!("shared_engine")),
+            ("pipeline_id", json!("synthetic-pipeline")),
+            ("playback_active", json!(false)),
+        ] {
+            value[key] = field;
+        }
+        value
+    };
+    runtime.handle_native_event(processed(0, 1_000)).await;
+    runtime.handle_native_event(engine_restarted(&stream)).await;
+    // The same pipeline: the helper kept it across the restart.
+    runtime.handle_native_event(processed(0, 443_001_000)).await;
+    assert!(
+        runtime.state.durable.voice.call.is_some(),
+        "the call goes on"
+    );
+    assert!(!said::has(&runtime.state, NoticeCode::CaptureCut));
+    let log = std::fs::read_to_string(directory.path().join("logs/daemon.log"))?;
+    assert!(log.contains("audio_engine_restarted"), "{log}");
+    assert!(
+        !log.contains("audio_frames_dropped"),
+        "neither the gap nor the frame after it is dropped: {log}"
+    );
+    Ok(())
+}

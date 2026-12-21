@@ -17,6 +17,11 @@ const cutCauses: Record<string, string> = {
   session_inactive: "el Mac se bloqueó o cambió de usuario",
   audio_device_changed: "cambió el dispositivo de audio",
   voice_processing_state_lost: "macOS dejó de procesar la voz del micrófono",
+  audio_engine_stopped_again:
+    "macOS volvió a parar el audio justo después de que Orbit lo reanudara",
+  voice_processing_disabled: "macOS apagó el procesado de voz",
+  voice_processing_bypassed: "macOS dejó de aplicar el procesado de voz",
+  voice_processing_reference_disconnected: "el procesado de voz dejó de oír lo que reproduce Orbit",
   system_audio_stream_stopped: "macOS paró el audio de la otra app",
 };
 

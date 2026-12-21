@@ -1,4 +1,5 @@
 //! The capture's frames and the holes the helper declares in them.
+use super::super::track_gaps::AUDIO_ENGINE_RESTARTED;
 use super::super::*;
 use orbit_core::notice::{Notice, NoticeCode, NoticeKey};
 use orbit_core::wire::native::NativeAudioFrameRef;
@@ -74,47 +75,44 @@ impl Runtime {
                                     | CapturePhase::Interrupted
                             )
                         });
-                    if recording_attributable {
+                    let gap = if recording_attributable {
                         self.apply(Event::Degraded(kind)).await?;
-                        let gap = NativeGapSource::deserialize(event)?;
-                        // Whoever dropped the audio (a new route, the helper's
-                        // ring, either side of the bridge under backpressure)
-                        // declared it: the tail before the hole is sealed and
-                        // the producer's next sequence is accepted, so the
-                        // hole never becomes contiguous PCM and never cuts the
-                        // meeting. The next frame re-anchors its stream and clock.
-                        let rate = self.capture.buffer.track_rate(gap.source);
-                        let segments = self.capture.buffer.restart_source(gap.source)?;
-                        self.seal(segments)?;
-                        if gap.reason != Some("audio_device_changed") {
-                            self.note_declared_gap(&gap, rate);
+                        NativeGapSource::deserialize(event)?
+                    } else {
+                        // The microphone of a voice note or a call, which
+                        // feed no meeting, restarted on the same devices:
+                        // its hole is declared like a meeting's, never
+                        // dropped as a discontinuity nobody declared.
+                        match NativeGapSource::deserialize(event).ok().filter(|gap| {
+                            gap.source == "mic_local" && gap.reason == Some(AUDIO_ENGINE_RESTARTED)
+                        }) {
+                            Some(gap) => gap,
+                            None if self.state.privacy_stopped() => return Ok(()),
+                            None => bail!(
+                                "The audio source reported a discontinuity without an active recording"
+                            ),
                         }
-                        if gap.source == "mic_local" && gap.reason == Some("audio_device_changed") {
-                            let mut notice = Notice::new(NoticeCode::AudioRouteRecovered);
-                            if let Some(duration_ns) = gap.duration_ns {
-                                self.log(
-                                    "audio_route_gap",
-                                    &[("duration_ns", &duration_ns.to_string())],
-                                );
-                                notice = notice.with(NoticeKey::ElapsedMs, duration_ns / 1_000_000);
-                            } else {
-                                self.log("audio_route_gap", &[("duration_unknown", "true")]);
-                            }
-                            if !self.state.privacy_stopped()
-                                && !self.audio.audio_is_draining()
-                                && self.state.durable.capture.recording.as_ref().is_some_and(
-                                    |recording| recording.phase == CapturePhase::Recording,
-                                )
-                            {
-                                self.say(notice);
-                            }
-                        }
-                        self.track_gap(gap.source, gap.reason).await?;
+                    };
+                    // Whoever dropped the audio (a new route, an engine
+                    // restart, the helper's ring, either side of the bridge
+                    // under backpressure) declared it: the tail before the
+                    // hole is sealed and the producer's next sequence is
+                    // accepted (a voice turn's too), so the hole never
+                    // becomes contiguous PCM and never cuts the meeting.
+                    // The next frame re-anchors its stream and clock.
+                    let rate = self.capture.buffer.track_rate(gap.source);
+                    let segments = self.capture.buffer.restart_source(gap.source)?;
+                    self.seal(segments)?;
+                    if gap.reason != Some("audio_device_changed") {
+                        self.note_declared_gap(&gap, rate);
+                    }
+                    self.track_gap(gap.source, gap.reason, gap.duration_ns)
+                        .await?;
+                    if recording_attributable {
                         self.note_bound_track_gap(gap.source)?;
-                    } else if !self.state.privacy_stopped() {
-                        bail!(
-                            "The audio source reported a discontinuity without an active recording"
-                        );
+                    } else {
+                        // A call counts it among its gaps.
+                        self.note_bound_audio_gap(gap.source)?;
                     }
                 }
                 Outcome::Refused { .. } | Outcome::IntegrityFailure { .. } => {

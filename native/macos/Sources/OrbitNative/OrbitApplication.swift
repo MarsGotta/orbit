@@ -85,6 +85,8 @@ final class OrbitApplication: NSObject, NSApplicationDelegate {
         end: { ProcessInfo.processInfo.endActivity($0) })
     var audioRouteEpoch: UInt64 = 0
     var audioRouteRecoveringStreamID: String?
+    /// The last restart of a stream whose engine macOS stopped, for its bound.
+    var audioEngineRestart: AudioEngineRestart?
     var audioRouteRecoveryInFlight: Bool { audioRouteRecoveringStreamID != nil }
     var privacyCleanupInFlight = 0
     let privacyDrainBarrier = AudioDrainBarrier()
@@ -129,7 +131,7 @@ final class OrbitApplication: NSObject, NSApplicationDelegate {
             self?.daemonDisconnected(reason: reason)
         }
         audioSession.configurationChanged = { [weak self] previous, current in
-            self?.audioRouteChanged(previous: previous, current: current)
+            self?.audioRouteChanged(previous: previous, current: current, foundBy: "notification")
         }
         playback.becameIdle = { [weak self] in
             self?.audioSession.stopIfIdle()
@@ -154,9 +156,7 @@ final class OrbitApplication: NSObject, NSApplicationDelegate {
                 self.channel.reject(rejection.command, code: rejection.code,
                     message: "The previous native operation exceeded its deadline; try again.")
             }
-            if !self.latch.stopped && self.microphone.slot.isActive && !self.audioSession.referenceIsHealthy() {
-                self.stop(reason: "voice_processing_state_lost")
-            }
+            self.checkCaptureHealth()
         }
         RunLoop.main.add(watchdog, forMode: .common)
         self.watchdog = watchdog

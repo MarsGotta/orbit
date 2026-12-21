@@ -170,7 +170,8 @@ pub enum StopCause {
     HelperLatch,
     /// The helper stopped its capture on its own: `capture_stopped`, or a
     /// `privacy_stop` event with any other code (session_inactive,
-    /// audio_device_changed, voice_processing_state_lost…).
+    /// audio_device_changed, audio_engine_stopped_again,
+    /// voice_processing_bypassed…).
     HelperCaptureStop,
     /// The helper answered a capture order with an integrity failure
     /// (`audio_drain_incomplete` with audio at risk,
@@ -322,7 +323,7 @@ mod tests {
 
     /// Every code the helper can send, kept in sync by review of
     /// `OrbitApplication*.swift`.
-    const HELPER_CODES: [&str; 10] = [
+    const HELPER_CODES: [&str; 13] = [
         "local_hotkey",
         "shutdown",
         "daemon_requested",
@@ -331,7 +332,10 @@ mod tests {
         "helper_disconnected",
         "audio_device_changed",
         "session_inactive",
-        "voice_processing_state_lost",
+        "audio_engine_stopped_again",
+        "voice_processing_disabled",
+        "voice_processing_bypassed",
+        "voice_processing_reference_disconnected",
         "system_audio_stream_stopped",
     ];
 
