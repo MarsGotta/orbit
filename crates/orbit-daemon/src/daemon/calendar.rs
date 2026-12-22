@@ -487,6 +487,8 @@ fn failure_code(code: &str) -> &'static str {
         "calendar_reply_invalid" => "calendar_reply_invalid",
         "calendar_command_invalid" => "calendar_command_invalid",
         "capture_stopped" => "capture_stopped",
+        "daemon_disconnected" => "daemon_disconnected",
+        "helper_quitting" => "helper_quitting",
         _ => "calendar_read_failed",
     }
 }

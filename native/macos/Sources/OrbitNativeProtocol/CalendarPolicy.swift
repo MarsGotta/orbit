@@ -40,8 +40,10 @@ public struct CalendarPolicy {
 
     public init(nativeInstanceID: String) { self.nativeInstanceID = nativeInstanceID }
 
+    /// `stop` is what stops the helper's privacy-gated work now
+    /// (`HostStop.current`), refused under its own code.
     public mutating func begin(_ operation: CalendarOperation, id: String, now: UInt64,
-                               generation: UInt64, stopped: Bool, authorization: CalendarAuthorization) throws -> CalendarReadPermit {
+                               generation: UInt64, stop: HostStop?, authorization: CalendarAuthorization) throws -> CalendarReadPermit {
         guard pending == nil else { throw CalendarFailure.busy }
         // A permission request waits for a person, not for EventKit, so it is
         // given its own deadline instead of the read one.
@@ -49,7 +51,7 @@ public struct CalendarPolicy {
         guard CalendarLimits.uuid(id), CalendarLimits.uuid(nativeInstanceID),
               now <= UInt64.max - lifetime else { throw CalendarFailure.invalidRequest }
         if operation != .requestAccess {
-            guard !stopped else { throw CalendarFailure.privacyStopped }
+            if let stop { throw CalendarFailure(stop) }
             guard authorization == .fullAccess else { throw CalendarFailure.permissionRequired }
         }
         if case .read(let query) = operation, !query.isValid { throw CalendarFailure.invalidRequest }
@@ -60,11 +62,11 @@ public struct CalendarPolicy {
     }
 
     public func validate(_ permit: CalendarReadPermit, now: UInt64, generation: UInt64,
-                         stopped: Bool, authorization: CalendarAuthorization) throws {
+                         stop: HostStop?, authorization: CalendarAuthorization) throws {
         guard pending == permit, delivery, permit.generation == generation else { throw CalendarFailure.invalidated }
         guard now >= permit.started, now < permit.deadline else { throw CalendarFailure.expired }
         if permit.operation != .requestAccess {
-            guard !stopped else { throw CalendarFailure.privacyStopped }
+            if let stop { throw CalendarFailure(stop) }
             guard authorization == .fullAccess else { throw CalendarFailure.permissionRequired }
         }
     }

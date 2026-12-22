@@ -38,7 +38,7 @@ package final class ApplicationIdentityCatalog {
     }
 
     @MainActor package func inventory(bundleIDs: [String], privacyGeneration: UInt64,
-                              authorization: () -> (generation: UInt64, stopped: Bool)) async throws -> [String: Any] {
+                              authorization: () -> (generation: UInt64, stop: HostStop?)) async throws -> [String: Any] {
         guard !inFlight else { throw NativeFailure("application_identity_busy") }
         guard !bundleIDs.isEmpty, bundleIDs.count <= ApplicationIdentityPolicy.maximumBundleIDs,
               Set(bundleIDs).count == bundleIDs.count,
@@ -93,7 +93,7 @@ package final class ApplicationIdentityCatalog {
     }
 
     @MainActor private func observe(_ pid: Int32, generation: UInt64,
-                                     authorization: () -> (generation: UInt64, stopped: Bool)) async throws -> ApplicationIdentityBinding {
+                                     authorization: () -> (generation: UInt64, stop: HostStop?)) async throws -> ApplicationIdentityBinding {
         try authorize(generation, authorization)
         let started = try clock()
         prune(now: started)
@@ -148,9 +148,10 @@ package final class ApplicationIdentityCatalog {
         }
     }
 
-    private func authorize(_ generation: UInt64, _ authorization: () -> (generation: UInt64, stopped: Bool)) throws {
+    private func authorize(_ generation: UInt64, _ authorization: () -> (generation: UInt64, stop: HostStop?)) throws {
         let current = authorization()
-        guard !current.stopped, current.generation == generation else { throw NativeFailure("operation_cancelled_by_stop") }
+        if let stop = current.stop { throw stop }
+        guard current.generation == generation else { throw NativeFailure("operation_cancelled_by_stop") }
     }
 
     private func clock() throws -> UInt64 {

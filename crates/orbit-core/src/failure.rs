@@ -246,9 +246,9 @@ const TABLE: &[(&str, CodeClass)] = &[
     // NativeChannel.swift: the main thread held a full backlog and this one
     // order never ran. Refused, never a cut: what already runs is untouched.
     ("native_main_thread_busy", CodeClass::Refused),
-    // The helper refuses with this while its latch is set and also while a
-    // capture stop is still cleaning up. Only its `state` says which, so a
-    // refusal is shown and never taken for the user's stop.
+    // The helper refuses with this only while its latch is set; a stop still
+    // cleaning up says `capture_stopped`. Only its `state` is latch evidence,
+    // so a refusal is shown and never taken for the user's stop.
     ("privacy_stopped", CodeClass::Refused),
     (
         "native_operation_failed",

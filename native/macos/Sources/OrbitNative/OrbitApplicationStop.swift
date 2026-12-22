@@ -60,7 +60,7 @@ extension OrbitApplication {
         microphone.disableImmediately()
         cancelPlayback()
         audioSession.stop()
-        windowScreenshots.invalidate()
+        windowScreenshots.invalidate(latches ? .privacyStopped : .captureStopped)
         applicationIdentities.invalidate()
         // The user's brake silences the microphone observer too; any other stop
         // (sleep, a changed device) leaves it watching for the next call.

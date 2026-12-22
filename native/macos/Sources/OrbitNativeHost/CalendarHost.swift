@@ -8,15 +8,13 @@ import OrbitNativeCalendar
 package struct CalendarHostFacts: Sendable {
     package let connected: Bool
     package let generation: UInt64
-    /// Anything that stops calendar work: the user's latch, a stop still
-    /// cleaning up, a quit, a daemon that is not connected.
-    package let stopped: Bool
-    /// The user's own latch, the only stop a rearm lifts.
-    package let latched: Bool
+    /// What stops calendar work now, by its own cause (`HostStop.current`):
+    /// the user's latch, a quit, a daemon not heard, a capture stop still
+    /// cleaning up. Only the latch needs a rearm.
+    package let stop: HostStop?
 
-    package init(connected: Bool, generation: UInt64, stopped: Bool, latched: Bool) {
-        self.connected = connected; self.generation = generation
-        self.stopped = stopped; self.latched = latched
+    package init(connected: Bool, generation: UInt64, stop: HostStop?) {
+        self.connected = connected; self.generation = generation; self.stop = stop
     }
 }
 
@@ -71,7 +69,7 @@ package struct CalendarHostFacts: Sendable {
         let unixClock: @Sendable () -> Int64? = { CalendarBridge.unixMilliseconds() }
         let host: @Sendable () async -> CalendarHostState = {
             let current: CalendarHostFacts = await facts()
-            return (generation: current.generation, stopped: current.stopped)
+            return (generation: current.generation, stop: current.stop)
         }
         let invalidated: @Sendable (CalendarFailure) -> Void = { reason in
             let event: NativeEvent = .makeCalendarInvalidated(code: reason.rawValue)
@@ -138,13 +136,11 @@ package struct CalendarHostFacts: Sendable {
 
     private func admit(_ command: NativeWireCommand) -> CalendarCommandFlow? {
         let current = facts()
-        guard current.connected, !current.stopped else {
-            // The same code covers the user's latch and a stop still cleaning up;
-            // the message says which, and only the user's latch needs a rearm.
-            let message = current.latched
-                ? "Everything is stopped: rearm Orbit to use calendars."
-                : "Orbit is finishing capture cleanup or is disconnected; try again in a few seconds."
-            channel.reject(command, code: "privacy_stopped", message: message)
+        guard current.connected, current.stop == nil else {
+            // Each stop under its own code: only the user's latch is
+            // `privacy_stopped`, and only it needs a rearm.
+            let stop = current.stop ?? .daemonDisconnected
+            channel.reject(command, code: stop.rawValue, message: Self.message(stop))
             return nil
         }
         guard !commandInFlight, !controller.lastStatus().physical_read_pending else {
@@ -179,6 +175,15 @@ package struct CalendarHostFacts: Sendable {
         if permission { changed() }
     }
 
+    private static func message(_ stop: HostStop) -> String {
+        switch stop {
+        case .privacyStopped: "Everything is stopped: rearm Orbit to use calendars."
+        case .helperQuitting: "Orbit is quitting on this Mac."
+        case .daemonDisconnected: "This helper does not hear Orbit's service; try again once it reconnects."
+        case .captureStopped: "Orbit is finishing a capture stop or restart; try again in a few seconds."
+        }
+    }
+
     package nonisolated static func fields(_ value: CalendarStatus) -> [String: Any] {
         (try? CalendarBridge.fields(value)) ?? ["authorization": "unknown",
             "physical_read_pending": true, "failure": "calendar_read_failed"]
@@ -205,7 +210,7 @@ private struct CalendarCommandFlow: Sendable {
     func read() async {
         do {
             let before = await facts()
-            guard before.connected, before.generation == generation, !before.stopped else {
+            guard before.connected, before.generation == generation, before.stop == nil else {
                 throw CalendarFailure.invalidated
             }
             let result = try await controller.perform(CalendarBridge.operation(command), admitted: ticket)
@@ -222,8 +227,8 @@ private struct CalendarCommandFlow: Sendable {
 
     /// One calendar write, answered with what EventKit did. A refusal travels
     /// with its numbers in `error.detail`. Before the controller takes the
-    /// slot nothing was written, so a stop says `privacy_stopped`; once it
-    /// may have been, a withheld answer says the outcome is unknown.
+    /// slot nothing was written, so a stop says its own code (`HostStop`);
+    /// once it may have been, a withheld answer says the outcome is unknown.
     func write() async {
         let operation: CalendarOperation
         do { operation = try CalendarBridge.operation(command) }
@@ -233,8 +238,11 @@ private struct CalendarCommandFlow: Sendable {
             return
         }
         let before = await facts()
-        guard before.connected, before.generation == generation, !before.stopped else {
-            channel.reject(command, code: "privacy_stopped",
+        guard before.connected, before.generation == generation, before.stop == nil else {
+            // The epoch moves only when capture stops: with nothing stopping
+            // it now, a stop came and went since admission.
+            let stop = before.stop ?? (before.connected ? .captureStopped : .daemonDisconnected)
+            channel.reject(command, code: stop.rawValue,
                 message: "Orbit stopped before writing; nothing was changed.")
             return
         }

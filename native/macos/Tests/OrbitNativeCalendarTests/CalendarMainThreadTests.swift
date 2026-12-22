@@ -121,7 +121,7 @@ final class CalendarMainThreadTests: XCTestCase {
         let permission = SlowPermission(threads: threads)
         let controller = CalendarController(nativeInstanceID: host, backend: SlowBackend(threads: threads),
             clock: { now() }, unixClock: { 1_000 }, authorization: { permission.authorization() },
-            host: { (1, false) }, observesChanges: false)
+            host: { (1, nil) }, observesChanges: false)
         let finished = Box(false)
         let window = self.window
         let read = Task.detached { () -> Result<CalendarResult, Error> in
@@ -156,7 +156,7 @@ final class CalendarMainThreadTests: XCTestCase {
         let backend = SlowBackend(threads: threads, holdsUntilReleased: true, entered: { entered.fulfill() })
         let controller = CalendarController(nativeInstanceID: host, backend: backend,
             clock: { now() }, unixClock: { 1_000 }, authorization: { .fullAccess },
-            host: { (1, false) },
+            host: { (1, nil) },
             invalidated: { reason in
                 XCTAssertEqual(reason, .invalidated)
                 toldOnMain.set(pthread_main_np() != 0)

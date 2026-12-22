@@ -7,7 +7,7 @@ import OrbitNativeProtocol
 private struct Facts: Sendable {
     var now: UInt64 = 100
     var generation: UInt64 = 1
-    var stopped = false
+    var stop: HostStop?
     var permission = CalendarAuthorization.fullAccess
 }
 
@@ -116,7 +116,7 @@ private actor FakeCalendarBackend: CalendarBackend {
     private func controller(_ backend: FakeCalendarBackend, facts: FactBox) -> CalendarController {
         CalendarController(nativeInstanceID: host, backend: backend,
             clock: { facts.read().now }, unixClock: { 1000 }, authorization: { facts.read().permission },
-            host: { let state = facts.read(); return (state.generation, state.stopped) }, observesChanges: false)
+            host: { let state = facts.read(); return (state.generation, state.stop) }, observesChanges: false)
     }
     private func settle(_ controller: CalendarController) async throws {
         let deadline = ContinuousClock.now.advanced(by: .seconds(1))
@@ -157,7 +157,7 @@ private actor FakeCalendarBackend: CalendarBackend {
 
     func testExplicitAccessWhileStoppedDoesNotReadCalendars() async throws {
         let backend = FakeCalendarBackend(); let facts = FactBox()
-        facts.update { $0.permission = .notDetermined; $0.stopped = true }
+        facts.update { $0.permission = .notDetermined; $0.stop = .privacyStopped }
         let value = controller(backend, facts: facts)
         _ = try await value.perform(.requestAccess)
         let prompts = await backend.permissionRequests; let reads = await backend.reads
@@ -165,6 +165,22 @@ private actor FakeCalendarBackend: CalendarBackend {
         facts.update { $0.permission = .fullAccess }
         do { _ = try await value.perform(.read(window)); XCTFail("permission is not rearm") }
         catch { XCTAssertEqual(error as? CalendarFailure, .privacyStopped) }
+    }
+
+    /// A read while the helper is stopped is refused under that stop's own
+    /// code, EventKit is not asked, and the status says the same cause.
+    func testAReadWhileStoppedNamesTheStop() async throws {
+        for stop in HostStop.allCases {
+            let backend = FakeCalendarBackend(); let facts = FactBox()
+            facts.update { $0.stop = stop }
+            let value = controller(backend, facts: facts)
+            do { _ = try await value.perform(.read(window)); XCTFail("\(stop) must refuse the read") }
+            catch { XCTAssertEqual((error as? CalendarFailure)?.rawValue, stop.rawValue) }
+            let status = await value.status()
+            XCTAssertEqual(status.failure?.rawValue, stop.rawValue)
+            let reads = await backend.reads; let windows = await backend.windows
+            XCTAssertEqual(reads, 0); XCTAssertEqual(windows, 0)
+        }
     }
 
     /// With the permission granted, a read needs nothing else — no
@@ -398,10 +414,10 @@ private actor FakeCalendarBackend: CalendarBackend {
         let result = try await value.perform(.read(window))
         let delivered = await value.permitsDelivery(result)
         XCTAssertTrue(delivered)
-        facts.update { $0.stopped = true }
+        facts.update { $0.stop = .privacyStopped }
         let stopped = await value.permitsDelivery(result)
         XCTAssertFalse(stopped)
-        facts.update { $0.stopped = false }
+        facts.update { $0.stop = nil }
         let fresh = try await value.perform(.sources(afterIndex: 0))
         facts.update { $0.generation += 1 }
         let changed = await value.permitsDelivery(fresh)

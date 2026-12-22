@@ -59,14 +59,15 @@ package final class WindowScreenshots {
         recordWindowReadCheck(passed, name, diagnostics: diagnostics, fields: fields)
     }
 
-    package func invalidate() {
+    /// A stop revokes delivery; the read in flight is refused with that stop.
+    package func invalidate(_ stop: HostStop) {
         WindowReadRevocation.invalidate(&policy, worker: textRevocation)
         targets.removeAll()
-        finishReply(.failure(WindowSelectionFailure.privacyStopped))
+        finishReply(.failure(stop))
     }
 
     @MainActor package func inventory(privacyGeneration: UInt64,
-                             authorization: () -> (generation: UInt64, stopped: Bool)) async throws -> [String: Any] {
+                             authorization: () -> (generation: UInt64, stop: HostStop?)) async throws -> [String: Any] {
         guard !inventoryInFlight else { throw NativeFailure("screen_inventory_busy") }
         inventoryInFlight = true
         defer { inventoryInFlight = false }
@@ -172,15 +173,15 @@ package final class WindowScreenshots {
 
     @MainActor package func capture(_ binding: WindowBinding?,
                            kind: WindowCaptureKind = .screenshot,
-                           authorization: @escaping () -> (generation: UInt64, stopped: Bool)) async throws -> [String: Any] {
+                           authorization: @escaping () -> (generation: UInt64, stop: HostStop?)) async throws -> [String: Any] {
         let auth = authorization()
         let permit: WindowCapturePermit
         do {
             permit = try policy.consume(binding, now: clock(), privacyGeneration: auth.generation,
-                                        privacyStopped: auth.stopped, kind: kind)
+                                        stop: auth.stop, kind: kind)
         } catch {
             diagnostics.recordOffMain("window_read_refused", ["check": "selection_permit",
-                "code": (error as? WindowSelectionFailure)?.rawValue ?? "capture_clock_unavailable"])
+                "code": Self.code(error) ?? "capture_clock_unavailable"])
             throw error
         }
         guard let target = targets.removeValue(forKey: permit.binding.selection_token) else {
@@ -212,7 +213,7 @@ package final class WindowScreenshots {
     }
 
     @MainActor private func prepare(_ permit: WindowCapturePermit, target: Target,
-                                    authorization: @escaping () -> (generation: UInt64, stopped: Bool)) async {
+                                    authorization: @escaping () -> (generation: UInt64, stop: HostStop?)) async {
         do {
             try validate(permit, descriptorHash: target.descriptor.hash, authorization: authorization)
             if permit.kind == .selectedText {
@@ -245,7 +246,7 @@ package final class WindowScreenshots {
     }
 
     @MainActor private func completed(_ permit: WindowCapturePermit, target: Target, image: CGImage?,
-                                      error: Error?, authorization: () -> (generation: UInt64, stopped: Bool)) async {
+                                      error: Error?, authorization: () -> (generation: UInt64, stop: HostStop?)) async {
         guard physicalCapture == permit else { return }
         defer { releaseSlot(permit) }
         // Revoked/expired requests release their slot here, but never process or deliver pixels.
@@ -263,7 +264,7 @@ package final class WindowScreenshots {
             let completed = try clock()
             let auth = authorization()
             try policy.validate(permit, now: completed, privacyGeneration: auth.generation,
-                                privacyStopped: auth.stopped, descriptorHash: after)
+                                stop: auth.stop, descriptorHash: after)
             finishReply(.success(["binding": permit.binding.fields, "clock_domain": "mach_absolute_time",
                 "capture_started_monotonic_ns": permit.startedNanoseconds,
                 "capture_completed_monotonic_ns": completed, "mime_type": "image/png",
@@ -277,8 +278,7 @@ package final class WindowScreenshots {
         reply = nil
         if case .failure(let error) = result, continuation != nil {
             diagnostics.recordOffMain("window_read_refused", [
-                "code": (error as? SelectedTextFailure)?.rawValue
-                    ?? (error as? WindowSelectionFailure)?.rawValue
+                "code": (error as? SelectedTextFailure)?.rawValue ?? Self.code(error)
                     ?? (error as? NativeFailure)?.code ?? "source_capture_failed",
                 "window_id": String(physicalCapture?.binding.window_id ?? 0),
                 "pid": String(physicalCapture?.binding.application_pid ?? 0)
@@ -340,7 +340,7 @@ package final class WindowScreenshots {
     }
 
     @MainActor private func prepareText(_ permit: WindowCapturePermit, target: Target,
-                                       authorization: @escaping () -> (generation: UInt64, stopped: Bool)) async throws {
+                                       authorization: @escaping () -> (generation: UInt64, stop: HostStop?)) async throws {
         guard check(AXIsProcessTrusted(), "text_accessibility_permission"), let revocation = textRevocation else {
             throw SelectedTextFailure.permissionRequired
         }
@@ -359,7 +359,7 @@ package final class WindowScreenshots {
         let completed = try clock()
         let auth = authorization()
         try policy.validate(permit, now: completed, privacyGeneration: auth.generation,
-                            privacyStopped: auth.stopped, descriptorHash: target.descriptor.hash)
+                            stop: auth.stop, descriptorHash: target.descriptor.hash)
         finishReply(.success(["binding": permit.binding.fields, "clock_domain": "mach_absolute_time",
             "capture_started_monotonic_ns": permit.startedNanoseconds,
             "capture_completed_monotonic_ns": completed, "mime_type": "text/plain; charset=utf-8",
@@ -424,23 +424,30 @@ package final class WindowScreenshots {
     }
 
     private func validate(_ permit: WindowCapturePermit, descriptorHash: String?,
-                          authorization: () -> (generation: UInt64, stopped: Bool)) throws {
+                          authorization: () -> (generation: UInt64, stop: HostStop?)) throws {
         let auth = authorization()
         _ = check(descriptorHash == permit.binding.descriptor_hash, "permit_descriptor",
                   ["window_id": String(permit.binding.window_id), "pid": String(permit.binding.application_pid)])
         do {
             try policy.validate(permit, now: clock(), privacyGeneration: auth.generation,
-                                privacyStopped: auth.stopped, descriptorHash: descriptorHash)
+                                stop: auth.stop, descriptorHash: descriptorHash)
         } catch {
             diagnostics.recordOffMain("window_read_refused", ["check": "capture_permit",
-                "code": (error as? WindowSelectionFailure)?.rawValue ?? "capture_clock_unavailable"])
+                "code": Self.code(error) ?? "capture_clock_unavailable"])
             throw error
         }
     }
 
-    private func authorize(generation: UInt64, authorization: () -> (generation: UInt64, stopped: Bool)) throws {
+    private func authorize(generation: UInt64, authorization: () -> (generation: UInt64, stop: HostStop?)) throws {
         let auth = authorization()
-        guard !auth.stopped, auth.generation == generation else { throw WindowSelectionFailure.privacyStopped }
+        if let stop = auth.stop { throw stop }
+        // The epoch moves only when capture stops (`WindowSelectionPolicy.validate`).
+        guard auth.generation == generation else { throw HostStop.captureStopped }
+    }
+
+    /// The code of a refusal the policy or a stop raised.
+    private static func code(_ error: Error) -> String? {
+        (error as? WindowSelectionFailure)?.rawValue ?? (error as? HostStop)?.rawValue
     }
 
     private func clock() throws -> UInt64 {

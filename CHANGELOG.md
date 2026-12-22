@@ -7,6 +7,15 @@ English and Spanish; labels quoted below may use either language.
 
 ## [Unreleased]
 
+### Fixed
+
+- The calendar, window screenshots and selected text no longer say that
+  you stopped Orbit when it did not: while a microphone engine macOS stopped
+  restarts (as in a call) or a stop that is not yours cleans up, the Mac now
+  refuses with `capture_stopped`, which passes and can be asked again;
+  `helper_quitting` and `daemon_disconnected` name the other two causes.
+  Only your own stop says `privacy_stopped`.
+
 ## [0.18.1] - 2026-12-22
 
 ### Changed
