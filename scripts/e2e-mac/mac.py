@@ -168,9 +168,12 @@ COMMANDS = {
     "call_stop": {"command": "call_stop"},
 }
 # The daemon.log events the test brings back (call.rs): the call's
-# microphone as it opened and what it heard. Only numbers; daemon.log's
-# other lines may name paths on the Mac and stay there.
+# microphone as it opened and what it heard, and between the two the holes
+# the helper declared (`audio_gap`, native_events/frames.rs), such as an
+# engine macOS restarted. Only numbers and causes; daemon.log's other lines
+# may name paths on the Mac and stay there.
 CALL_EVENTS = ("call_audio_opened", "call_audio_heard")
+CALL_HOLE = "audio_gap"
 
 # ── Orbit Pruebas's socket ──────────────────────────────────────────────────
 
@@ -672,6 +675,7 @@ class Mac(DraftsAndPanel, CuaDriver, NativeChecks, RemoteAudio, VaultCalls):
         # The data directory is cleared before every run (prepare), so
         # these lines are this run's.
         call = []
+        in_call = False
         for name in ("daemon.log.1", "daemon.log"):
             path = self.paths.logs / name
             if not path.exists():
@@ -681,8 +685,11 @@ class Mac(DraftsAndPanel, CuaDriver, NativeChecks, RemoteAudio, VaultCalls):
                     row = json.loads(line)
                 except ValueError:
                     continue
-                if isinstance(row, dict) and row.get("event") in CALL_EVENTS:
+                event = row.get("event") if isinstance(row, dict) else None
+                if event in CALL_EVENTS or (in_call and event == CALL_HOLE):
                     call.append(json.dumps(row, ensure_ascii=False) + "\n")
+                if event in CALL_EVENTS:
+                    in_call = event == "call_audio_opened"
         return {"logs": texts, "call_audio": "".join(call)}
 
 

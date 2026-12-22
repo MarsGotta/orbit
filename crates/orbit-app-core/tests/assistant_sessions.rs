@@ -32,6 +32,7 @@ fn assistant_value(active: &str) -> orbit_core::topics::assistant::Value {
         short_voice_note: None,
         work: None,
         microphone_muted: false,
+        call_heard_audio: false,
         warnings: Vec::new(),
     }
 }

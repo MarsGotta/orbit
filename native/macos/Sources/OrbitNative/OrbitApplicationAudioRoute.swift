@@ -9,6 +9,11 @@ import OrbitNativeState
 import OrbitNativeCalendar
 import OrbitNativeHost
 
+/// The purpose said of a microphone whose start declared none: a call sends
+/// none (`NativeMicrophonePurpose` names a meeting and a voice note). It is
+/// not unknown; the protocol simply carries no purpose for it.
+private let undeclaredPurpose = "none"
+
 // The audio devices changed, or macOS stopped the engine on the same ones:
 // nothing happens, playback ends, capture stops, or the microphone's stream
 // starts again (on the new device for a meeting, as it was after a stop).
@@ -85,7 +90,7 @@ extension OrbitApplication {
             "current_output": current.output.map { String($0) } ?? "unknown",
             "engine_running": engineRunning ? "true" : "false", "found_by": foundBy,
             "action": action, "reason": reason,
-            "purpose": microphonePurpose?.rawValue ?? "unknown"
+            "purpose": microphonePurpose?.rawValue ?? undeclaredPurpose
         ])
     }
 
@@ -173,7 +178,7 @@ extension OrbitApplication {
                     stopInChain: restart.engineStopInChain, finishedAt: ProcessInfo.processInfo.systemUptime)
                 self.diagnostics.recordOffMain("audio_engine_restarted", [
                     "processing": restart.processing.rawValue,
-                    "purpose": self.microphonePurpose?.rawValue ?? "unknown",
+                    "purpose": self.microphonePurpose?.rawValue ?? undeclaredPurpose,
                     "playback": restart.playback ? "true" : "false",
                     "input": restart.devices.input.map { String($0) } ?? "unknown",
                     "output": restart.devices.output.map { String($0) } ?? "unknown",

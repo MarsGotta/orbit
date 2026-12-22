@@ -61,6 +61,10 @@ impl ProjectTopic for Projector {
             microphone_muted: source
                 .runtime
                 .is_some_and(|runtime| runtime.call_microphone_muted()),
+            call_heard_audio: source
+                .runtime
+                .and_then(|runtime| runtime.audio.call.as_ref())
+                .is_some_and(|call| call.closing_at_ms.is_none() && call.frames_heard > 0),
             warnings: source
                 .runtime
                 .map(|runtime| runtime.assistant.warnings.clone())

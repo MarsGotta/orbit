@@ -105,6 +105,10 @@ def bounds() -> dict[str, tuple[float, str]]:
     ready_s = _rust_constant("apps/desktop/src-tauri/src/daemon_thread.rs", "DAEMON_READY_WAIT")
     exit_s = _rust_constant("apps/desktop/src-tauri/src/daemon_thread.rs", "DAEMON_EXIT_WAIT")
     voice_s = _rust_constant("crates/orbit-hub-client/src/hub.rs", "VOICE_HUB_HTTP_TIMEOUT")
+    call_silence_s = _rust_constant(
+        "crates/orbit-daemon/src/daemon/call.rs", "CALL_AUDIO_SILENCE_LIMIT"
+    )
+    tick_s = _rust_constant("crates/orbit-daemon/src/daemon/capture_lane/task.rs", "CAPTURE_TICK")
     turn_s = 180  # Orbit does not bound a Hermes turn: the test's patience
     live_wait_s = _rust_constant("crates/orbit-core/src/silence.rs", "RECORDING_SILENCE_MS") / 2000
     # The script lasts about two minutes, and the panel is held over a minute
@@ -204,6 +208,17 @@ def bounds() -> dict[str, tuple[float, str]]:
             (
                 "provisional: opening the microphone with voice processing, not measured; "
                 "Orbit does not bound that opening"
+            ),
+        ),
+        "call-heard": (
+            call_silence_s + tick_s + 2,
+            (
+                f"the daemon stops a call no frame reaches for {call_silence_s} s after "
+                f"«listening» (CALL_AUDIO_SILENCE_LIMIT), judged every {tick_s} s "
+                "(CAPTURE_TICK), and the wait ends on that stop; 2 s more for the topic to "
+                "reach the test. The bound covers only a daemon that neither hears nor stops. "
+                "Measured on 2026-12-22: the first frames within 0.5 s, and 2.3 s when macOS "
+                "stopped the engine as the call started and the helper restarted it"
             ),
         ),
         "session": (
@@ -894,6 +909,14 @@ class RealTest:
             self.mac.command("call_start")
             try:
                 self.ev["call"] = self.wait_mac("call-listening")
+                # «listening» is the microphone opened; the test hangs up
+                # once the daemon heard a frame of it, never on a clock.
+                # Check 12 says what it saw when none came.
+                try:
+                    self.wait_mac("call-heard")
+                    self.ev["call"]["heard_after_s"] = self.ev["waits"][-1]["seconds"]
+                except StepFailed as cause:
+                    self.ev["call"]["unheard"] = str(cause)
             finally:
                 # Also when it never listened: no call stays open.
                 self.mac.command("call_stop")
