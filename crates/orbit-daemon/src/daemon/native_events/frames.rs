@@ -100,6 +100,11 @@ impl Runtime {
                     // accepted (a voice turn's too), so the hole never
                     // becomes contiguous PCM and never cuts the meeting.
                     // The next frame re-anchors its stream and clock.
+                    // The restarted microphone is back: a call's hold for
+                    // its restart ends, and its 3 s count from here.
+                    if gap.source == "mic_local" && gap.reason == Some(AUDIO_ENGINE_RESTARTED) {
+                        self.audio.note_call_engine_restarted();
+                    }
                     let rate = self.capture.buffer.track_rate(gap.source);
                     let segments = self.capture.buffer.restart_source(gap.source)?;
                     self.seal(segments)?;

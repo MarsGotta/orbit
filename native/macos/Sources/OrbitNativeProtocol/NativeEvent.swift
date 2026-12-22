@@ -12,6 +12,7 @@ public enum NativeEvent: Encodable {
     case localRearm(NativeEventEnvelope<NativeRearmEventFields>)
     case calendarInvalidated(NativeEventEnvelope<NativeCalendarInvalidatedFields>)
     case gap(NativeEventEnvelope<NativeGapEventFields>)
+    case audioEngineRestarting(NativeEventEnvelope<NativeEngineRestartingEventFields>)
     case audio(NativeEventEnvelope<NativeAudioEventFields>)
     case playbackProgress(NativeEventEnvelope<NativePlaybackProgressFields>)
     case microphoneActivity(NativeEventEnvelope<NativeMicrophoneActivityFields>)
@@ -30,6 +31,7 @@ public enum NativeEvent: Encodable {
         case .localRearm(let value): try value.encode(to: encoder)
         case .calendarInvalidated(let value): try value.encode(to: encoder)
         case .gap(let value): try value.encode(to: encoder)
+        case .audioEngineRestarting(let value): try value.encode(to: encoder)
         case .audio(let value): try value.encode(to: encoder)
         case .playbackProgress(let value): try value.encode(to: encoder)
         case .microphoneActivity(let value): try value.encode(to: encoder)
@@ -50,6 +52,7 @@ public enum NativeEvent: Encodable {
         case .localRearm: "local_rearm"
         case .calendarInvalidated: "calendar_invalidated"
         case .gap: "gap"
+        case .audioEngineRestarting: "audio_engine_restarting"
         case .audio: "audio"
         case .playbackProgress: "playback_progress"
         case .microphoneActivity: "microphone_activity"
@@ -60,7 +63,7 @@ public enum NativeEvent: Encodable {
     }
     public static let names: Set<String> = [
         "ready", "state", "response", "error", "hotkey", "privacy_stop",
-        "capture_stopped", "local_rearm", "calendar_invalidated", "gap",
+        "capture_stopped", "local_rearm", "calendar_invalidated", "gap", "audio_engine_restarting",
         "audio", "playback_progress", "microphone_activity", "assistant_question",
         "voice_trigger", "notice"
     ]
@@ -211,5 +214,13 @@ public enum NativeEvent: Encodable {
         .gap(.init(event: "gap", fields: .init(source: source, stream_id: streamID,
             reason: reason, frames: frames, pre_stop_possible: preStopPossible,
             duration_unknown: durationUnknown, duration_ns: durationNS)))
+    }
+
+    /// Said when the helper decides to start a stream's stopped engine again,
+    /// before the stop and the start that may hold the main thread for seconds.
+    public static func makeAudioEngineRestarting(source: String, streamID: String,
+                                                 stopInChain: Int) -> NativeEvent {
+        .audioEngineRestarting(.init(event: "audio_engine_restarting", fields: .init(source: source,
+            stream_id: streamID, stop_in_chain: UInt32(clamping: stopInChain))))
     }
 }

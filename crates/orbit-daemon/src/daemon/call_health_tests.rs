@@ -159,3 +159,148 @@ async fn deimos_speaking_a_minute_after_the_users_last_turn_keeps_the_call() -> 
     assert!(!call_alive(&runtime));
     Ok(())
 }
+
+/// The helper's word that macOS stopped the call's engine on the same
+/// devices and it is starting it again (`stop_in_chain` from 1).
+fn engine_restarting(stream: &str, stop_in_chain: u32) -> Value {
+    json!({"event":"audio_engine_restarting", "source":"mic_local", "stream_id":stream,
+        "stop_in_chain":stop_in_chain})
+}
+
+/// The restarted stream's first word: the hole the restart left.
+fn engine_restarted(stream: &str) -> Value {
+    json!({"event":"gap", "source":"mic_local", "stream_id":stream,
+        "reason":"audio_engine_restarted", "frames":0, "duration_ns":3_290_000_000_u64})
+}
+
+/// 2026-12-22, macOS 27.2: macOS stopped a call's engine as it started and
+/// the helper took 3.29 s to start it again; the daemon read the missing
+/// frames as a silent microphone and stopped the call `no_audio` at
+/// 3635 ms, with 0 frames. A restart under way is not silence: the call
+/// stays open and hears the frames after it.
+#[tokio::test]
+async fn a_call_whose_engine_restarts_for_3_3_s_stays_open_and_hears_after() -> Result<()> {
+    let directory = tempfile::tempdir()?;
+    let (mut runtime, mut helper) = fixture(directory.path())?;
+    let stream = start_call(&mut runtime, &mut helper).await?;
+    runtime.native_event(engine_restarting(&stream, 1)).await?;
+    last_audio_at(&mut runtime, Instant::now() - Duration::from_millis(3_635))?;
+    runtime
+        .audio
+        .note_loop_tick(0, Duration::from_millis(1_000));
+    runtime.check_call_health().await?;
+    assert!(
+        call_alive(&runtime),
+        "a restart under way was read as a silent microphone"
+    );
+    runtime.native_event(engine_restarted(&stream)).await?;
+    runtime.native_event(call_frame(&stream, 0, false)).await?;
+    runtime.native_event(call_frame(&stream, 1, false)).await?;
+    runtime.check_call_health().await?;
+    assert!(call_alive(&runtime));
+    assert_eq!(
+        runtime
+            .audio
+            .call
+            .as_ref()
+            .context("call runtime absent")?
+            .frames_heard,
+        2
+    );
+    Ok(())
+}
+
+/// The restart's `gap` ends the hold: the normal three seconds count again
+/// from the moment it arrives, not from the last frame before the restart.
+#[tokio::test]
+async fn the_restarts_gap_starts_the_three_second_clock_again() -> Result<()> {
+    let directory = tempfile::tempdir()?;
+    let (mut runtime, mut helper) = fixture(directory.path())?;
+    logging(&mut runtime, directory.path());
+    let stream = start_call(&mut runtime, &mut helper).await?;
+    runtime.native_event(call_frame(&stream, 0, false)).await?;
+    runtime.native_event(engine_restarting(&stream, 1)).await?;
+    last_audio_at(&mut runtime, Instant::now() - Duration::from_millis(3_600))?;
+    runtime.native_event(engine_restarted(&stream)).await?;
+    runtime.audio.note_loop_tick(0, Duration::from_millis(10));
+    runtime.check_call_health().await?;
+    assert!(
+        call_alive(&runtime),
+        "the gap did not start the clock again"
+    );
+    // No frame follows the gap for four seconds: that is a silent microphone.
+    last_audio_at(&mut runtime, Instant::now() - Duration::from_secs(4))?;
+    runtime.check_call_health().await?;
+    assert!(!call_alive(&runtime), "the hold outlived its restart");
+    let line = last_logged(directory.path(), "call_stopped_idle")?;
+    assert_eq!(line["cause"], "no_audio", "{line}");
+    assert_eq!(line["limit_ms"], "3000", "{line}");
+    Ok(())
+}
+
+/// A restart that never brings audio back does not hold the call forever:
+/// at its own limit (10 s without a frame) the call stops with a cause of
+/// its own, never `no_audio`, and the log carries its numbers.
+#[tokio::test]
+async fn a_restart_that_never_finishes_stops_the_call_at_its_own_limit() -> Result<()> {
+    let directory = tempfile::tempdir()?;
+    let (mut runtime, mut helper) = fixture(directory.path())?;
+    logging(&mut runtime, directory.path());
+    let stream = start_call(&mut runtime, &mut helper).await?;
+    runtime.native_event(call_frame(&stream, 0, false)).await?;
+    runtime.native_event(engine_restarting(&stream, 2)).await?;
+    runtime
+        .audio
+        .note_loop_tick(0, Duration::from_millis(1_000));
+    last_audio_at(&mut runtime, Instant::now() - Duration::from_secs(9))?;
+    runtime.check_call_health().await?;
+    assert!(
+        call_alive(&runtime),
+        "the call was cut inside the restart's limit"
+    );
+    last_audio_at(&mut runtime, Instant::now() - Duration::from_secs(11))?;
+    runtime.check_call_health().await?;
+    assert!(
+        !call_alive(&runtime),
+        "a restart that never ended held the call"
+    );
+    assert_eq!(
+        runtime.state.notice_code(),
+        Some(NoticeCode::CallStoppedAutomatically)
+    );
+    assert!(crate::daemon::turn::said::mentions(
+        &runtime.state,
+        "audio_engine_restart_unfinished"
+    ));
+    let line = last_logged(directory.path(), "call_stopped_idle")?;
+    assert_eq!(line["cause"], "audio_engine_restart_unfinished", "{line}");
+    assert_eq!(line["limit_ms"], "10000", "{line}");
+    assert_eq!(line["stop_in_chain"], "2", "{line}");
+    let age: u64 = line["last_frame_age_ms"]
+        .as_str()
+        .context("age absent")?
+        .parse()?;
+    assert!((11_000..60_000).contains(&age), "{line}");
+    Ok(())
+}
+
+/// A restart of a stream that is not the call's holds nothing: the call
+/// with no frame for four seconds still stops `no_audio` at three.
+#[tokio::test]
+async fn another_streams_restart_does_not_hold_the_call() -> Result<()> {
+    let directory = tempfile::tempdir()?;
+    let (mut runtime, mut helper) = fixture(directory.path())?;
+    logging(&mut runtime, directory.path());
+    let stream = start_call(&mut runtime, &mut helper).await?;
+    runtime.native_event(call_frame(&stream, 0, false)).await?;
+    runtime
+        .native_event(engine_restarting("stream-of-another-capture", 1))
+        .await?;
+    last_audio_at(&mut runtime, Instant::now() - Duration::from_secs(4))?;
+    runtime.audio.note_loop_tick(0, Duration::from_millis(10));
+    runtime.check_call_health().await?;
+    assert!(!call_alive(&runtime));
+    let line = last_logged(directory.path(), "call_stopped_idle")?;
+    assert_eq!(line["cause"], "no_audio", "{line}");
+    Ok(())
+}

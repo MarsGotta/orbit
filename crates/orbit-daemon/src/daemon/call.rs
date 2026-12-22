@@ -45,6 +45,26 @@ const MICROPHONE_SOURCE: &str = "mic_local";
 /// held reads them before this is judged.
 pub(super) const CALL_AUDIO_SILENCE_LIMIT: Duration = Duration::from_secs(3);
 
+/// How long a call goes without any microphone frame while the helper says it
+/// is starting the call's stopped engine again (`audio_engine_restarting`),
+/// before the daemon stops it as `audio_engine_restart_unfinished`. It counts
+/// from the last frame, as `CALL_AUDIO_SILENCE_LIMIT` does; the restart's
+/// `gap` or a frame ends the hold, and the 3 s count again from then.
+///
+/// What it protects: a restart that never brings the audio back (it hangs,
+/// or the helper drops it without a word) must not leave the call open
+/// hearing nothing. Why 10 s: voice-processing restarts were measured at
+/// 2.3 s, 2.5 s and 3.29 s (2026-12-21 and 22, macOS 27.2), with the helper's
+/// main thread held up to 3.3 s; macOS may stop the engine again before the
+/// first frame, so two restarts back to back, each found within the
+/// watchdog's second, take about 2 × (3.3 s + 1 s) = 8.6 s. Ten seconds
+/// covers that and is three times the longest restart seen. What it is not:
+/// a bound on how many restarts there are (the helper cuts the fourth stop
+/// of a chain, `audio_engine_stopped_again`), on the call's length or the
+/// user's silence, nor on a stop the helper has not found yet: until it
+/// says so, the 3 s rule judges.
+pub(super) const CALL_ENGINE_RESTART_LIMIT: Duration = Duration::from_secs(10);
+
 /// Keeps unanswered call-start identities after hangup so a late success can
 /// still be stopped after the diagnostic command index evicts it. 64 matches
 /// one native command channel's capacity, and the 64/65 synthetic test checks
@@ -59,6 +79,10 @@ pub(super) struct CallRuntime {
     preroll: VecDeque<(Value, i64, u64)>,
     preroll_ns: u64,
     pub(in crate::daemon) last_audio: Instant,
+    /// The helper is starting this call's stopped engine again: the stop's
+    /// number in its chain, until the restart's `gap` or a frame. Missing
+    /// frames meanwhile are judged by `CALL_ENGINE_RESTART_LIMIT`.
+    pub(in crate::daemon) restarting: Option<u32>,
     pub(in crate::daemon) closing_at_ms: Option<i64>,
     gaps: u64,
     /// What the call heard, said when it stops (2026-10-17: a call that
@@ -112,6 +136,7 @@ impl CallRuntime {
             preroll: VecDeque::new(),
             preroll_ns: 0,
             last_audio: Instant::now(),
+            restarting: None,
             closing_at_ms: None,
             gaps: 0,
             frames_heard: 0,
@@ -139,6 +164,15 @@ impl crate::daemon::audio::AudioHandle {
             .filter(|call| call.authorization.id == recording_id)
         {
             call.gaps = call.gaps.saturating_add(1);
+        }
+    }
+
+    /// The restarted stream's `gap` arrived: the hold ends and the normal
+    /// three seconds count from now.
+    pub(super) fn note_call_engine_restarted(&mut self) {
+        if let Some(call) = self.call.as_mut() {
+            call.restarting = None;
+            call.last_audio = Instant::now();
         }
     }
 
@@ -198,6 +232,7 @@ impl crate::daemon::audio::AudioHandle {
         let duration_ns = observation.duration_ns;
         let call = self.call.as_mut().context("Missing call")?;
         call.last_audio = Instant::now();
+        call.restarting = None;
         call.playback_active = playback_active;
         call.frames_heard = call.frames_heard.saturating_add(1);
         call.loudest_rms = call.loudest_rms.max(orbit_core::voice::rms(pcm));

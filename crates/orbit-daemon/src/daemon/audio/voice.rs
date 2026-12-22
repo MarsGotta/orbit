@@ -66,7 +66,8 @@ impl VoiceCancellationCause {
                 | StopReason::Discontinuity
                 | StopReason::Expired
                 | StopReason::Idle
-                | StopReason::NoAudio,
+                | StopReason::NoAudio
+                | StopReason::EngineRestartUnfinished,
             ) => "voice_transcription_call_stopped_automatically",
             Self::CallTurnReplaced => "voice_transcription_call_turn_replaced",
             Self::CallTurnJoined => "voice_transcription_joined_next_turn",

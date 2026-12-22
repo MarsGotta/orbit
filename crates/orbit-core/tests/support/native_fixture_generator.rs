@@ -185,6 +185,10 @@ pub fn generate() -> Result<(), Box<dyn Error>> {
                 "duration_unknown":false,"duration_ns":2_000_000_000_u64}),
         ),
         (
+            "audio_engine_restarting",
+            json!({"source":"mic_local","stream_id":"stream-1","stop_in_chain":2}),
+        ),
+        (
             "audio",
             json!({"source":"mic_local","stream_id":"stream-1","sequence":0,
             "sample_rate":32000,"channels":1,"frames":1,"monotonic_ns":100,

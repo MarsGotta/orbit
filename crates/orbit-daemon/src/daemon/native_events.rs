@@ -49,6 +49,19 @@ impl Runtime {
                 }
                 "audio" => self.on_native_audio(&mut event).await,
                 "gap" => self.on_native_gap(&event).await,
+                "audio_engine_restarting" => {
+                    self.audio.note_engine_restarting(&event).map(|noted| {
+                        if let Some((stop, held)) = noted {
+                            self.log(
+                                "audio_engine_restarting",
+                                &[
+                                    ("stop_in_chain", &stop.to_string()),
+                                    ("call_held", if held { "true" } else { "false" }),
+                                ],
+                            );
+                        }
+                    })
+                }
                 "error" => self.on_native_error(&event).await,
                 "microphone_activity" => self.on_microphone_activity(&event).await,
                 "assistant_question" => self.on_assistant_question(&event).await,
