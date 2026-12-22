@@ -15,6 +15,11 @@ const CUT_CAUSES: Record<string, string> = {
   capture_finalize_timed_out: "el Mac no confirmó el final de la grabación",
   audio_device_changed_voice_note: "cambió el dispositivo de audio durante una nota de voz",
   voice_processing_state_lost: "el Mac perdió el procesado de voz",
+  audio_engine_stopped_again:
+    "macOS volvió a parar el audio justo después de que Orbit lo reanudara",
+  voice_processing_disabled: "macOS apagó el procesado de voz",
+  voice_processing_bypassed: "macOS dejó de aplicar el procesado de voz",
+  voice_processing_reference_disconnected: "el procesado de voz dejó de oír lo que reproduce Orbit",
   session_inactive: "el Mac se durmió o cambió de usuario",
   privacy_stop: "la parada de privacidad",
   restart: "Orbit se reinició",

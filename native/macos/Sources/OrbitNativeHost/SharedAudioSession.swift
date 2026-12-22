@@ -64,7 +64,7 @@ package final class SharedAudioSession {
     package private(set) var mode = AudioProcessingMode.unprocessed
     package private(set) var configured = false
     private(set) var captureActive = false
-    private(set) var pipelineID = UUID().uuidString
+    package private(set) var pipelineID = UUID().uuidString
     private var graphConnected = false
     private var expectedRoute: RouteFingerprint?
     private var observedRoute: AudioRouteDevices?
@@ -82,17 +82,35 @@ package final class SharedAudioSession {
             forName: .AVAudioEngineConfigurationChange, object: created.engine, queue: .main
         ) { [weak self] _ in
             guard let self, self.graph != nil else { return }
-            let current = self.fingerprint().devices
-            let previous = self.observedRoute
-            // Remember before invoking the effect: a notification caused by the
-            // recovery itself must not count as a second device change.
-            self.observedRoute = current
-            self.configurationChanged?(previous, current)
+            let route = self.takeRouteObservation()
+            self.configurationChanged?(route.previous, route.current)
         }
         return created
     }
 
-    package func prepareCapture(mode requested: AudioProcessingMode) throws {
+    /// The default devices now and the ones last seen, read as a configuration
+    /// change reads them; the watchdog reads them too when it finds the engine
+    /// stopped before the notification. Remembered before the effect runs: a
+    /// notification caused by the recovery itself must not count as a second
+    /// device change. Never creates a graph.
+    package func takeRouteObservation() -> (previous: AudioRouteDevices?, current: AudioRouteDevices) {
+        let current = defaultDevices()
+        let previous = observedRoute
+        observedRoute = current
+        return (previous, current)
+    }
+
+    /// The default devices, read from CoreAudio alone: no graph is created.
+    package func defaultDevices() -> AudioRouteDevices {
+        AudioRouteDevices(input: try? device(kAudioHardwarePropertyDefaultInputDevice),
+                          output: try? device(kAudioHardwarePropertyDefaultOutputDevice))
+    }
+
+    /// `continuing`: the pipeline of a stream whose engine macOS stopped, started
+    /// again in the same mode on the same devices. Its provenance did not change,
+    /// and a call's frames must keep the pipeline its start attested; every
+    /// other configuration is a new pipeline.
+    package func prepareCapture(mode requested: AudioProcessingMode, continuing: String? = nil) throws {
         guard try device(kAudioHardwarePropertyDefaultInputDevice) != nil else {
             throw NativeFailure("microphone_input_missing")
         }
@@ -102,7 +120,7 @@ package final class SharedAudioSession {
             expectedRoute = nil
             configured = false
             graphConnected = false
-            pipelineID = UUID().uuidString
+            pipelineID = continuing ?? UUID().uuidString
             do {
                 try input.setVoiceProcessingEnabled(requested == .voiceProcessing)
                 if requested == .voiceProcessing {
@@ -132,7 +150,7 @@ package final class SharedAudioSession {
             }
         } else {
             try connectPlaybackGraph()
-            pipelineID = UUID().uuidString
+            pipelineID = continuing ?? UUID().uuidString
         }
         if requested == .voiceProcessing && !observation.usableForContinuousVoice {
             throw NativeFailure("voice_processing_reference_unavailable")
@@ -251,8 +269,14 @@ package final class SharedAudioSession {
     package var voiceProcessingAvailable: Bool { graph?.engine.isRunning == true && observation.usableForContinuousVoice }
     package var playbackReferenceAvailable: Bool { graph?.engine.isRunning == true && observation.sharedPlaybackReference }
 
-    package func referenceIsHealthy() -> Bool {
-        !configured || mode != .voiceProcessing || (graph?.engine.isRunning == true && observation.usableForContinuousVoice)
+    /// The engine is rendering. macOS stops it by itself when the hardware's
+    /// rate or channels change, and nothing starts it again but Orbit.
+    package var engineRunning: Bool { graph?.engine.isRunning == true }
+
+    /// The readback of a graph configured for voice processing, which the
+    /// watchdog judges (`CaptureHealthPolicy`); nil for an unprocessed one.
+    package var voiceProcessingObservation: AudioProcessingObservation? {
+        configured && mode == .voiceProcessing ? observation : nil
     }
 
     private func connectPlaybackGraph() throws {

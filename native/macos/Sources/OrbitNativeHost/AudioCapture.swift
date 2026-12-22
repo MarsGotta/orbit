@@ -156,7 +156,7 @@ final class AudioFrameRelay {
             if let routeResume {
                 let duration = routeResume.durationNS(until: block.monotonic_ns)
                 guard channel.send(.makeGap(source: source, streamID: streamID,
-                    reason: "audio_device_changed", frames: 0, durationUnknown: duration == nil,
+                    reason: routeResume.cause.rawValue, frames: 0, durationUnknown: duration == nil,
                     durationNS: duration)) else { deliveryFailed = true; return }
                 self.routeResume = nil
             }
@@ -242,9 +242,10 @@ package final class MicrophoneCapture {
         return relay.streamID
     }
 
+    /// `continuingPipeline`: see `SharedAudioSession.prepareCapture`.
     package func start(streamID: String, processing: AudioProcessingMode,
                        outputRate: UInt32? = nil, routeResume: AudioRouteResume? = nil,
-                       muted: Bool = false) throws -> [String: Any] {
+                       muted: Bool = false, continuingPipeline: String? = nil) throws -> [String: Any] {
         if muted { mutedStreamID = streamID }
         let startsMuted = mutedStreamID == streamID
         guard stopTask == nil, slot.transition(to: .starting) else {
@@ -258,7 +259,7 @@ package final class MicrophoneCapture {
         guard AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else {
             throw NativeFailure("microphone_permission_required")
         }
-        try session.prepareCapture(mode: processing)
+        try session.prepareCapture(mode: processing, continuing: continuingPipeline)
         let input = session.engine.inputNode
         let format = input.outputFormat(forBus: 0)
         guard format.channelCount > 0, format.channelCount <= 32,
@@ -335,10 +336,12 @@ package final class MicrophoneCapture {
         mutedStreamID = muted ? streamID : nil
     }
 
-    @MainActor package func stopForRouteChange() async -> (drained: Bool, resume: AudioRouteResume) {
+    /// Drains the stream before a restart: whether it drained, and where its
+    /// last frame ended, which the restarted stream's `gap` measures from.
+    @MainActor package func stopForRouteChange() async -> (drained: Bool, previousEndNS: UInt64?) {
         let previous = relay
         let drained = await stop()
-        return (drained, AudioRouteResume(previousEndNS: previous?.lastFrameEndNS))
+        return (drained, previous?.lastFrameEndNS)
     }
 
     /// Feeds the live microphone stream `streamID` to `sink` (or

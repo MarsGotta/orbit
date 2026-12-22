@@ -646,10 +646,20 @@ reference is unresolved. PTT over a raw meeting retains its stream, not call mod
 
 In processed voice, a real device change stops the session explicitly
 (`audio_device_changed_voice_processing`), never restarting it under another
-provenance. A one-second watchdog checks the reference, bypass and running
-engine. A notification with the same devices has no effect, even if the format
-or the engine state changed. This measures neither ERLE nor sample-level echo
-cancellation.
+provenance. A notification with the same devices and a running engine has no
+effect, even if the format changed. When macOS stops the engine itself with the
+same devices (its hardware rate or channels changed), the microphone's stream
+starts again under the same `stream_id`, in the same mode and, for that restart
+only, the same `pipeline_id`, after a `gap` with `reason:"audio_engine_restarted"`.
+Stops of the same stream each within 5 s of the end of the restart before them
+form a chain; three are restarted and the fourth stops capture with
+`audio_engine_stopped_again`. A whole 5 s with no stop ends the chain, and
+another stream starts its own. A one-second watchdog finds a stopped engine even
+without the notification and recovers it the same way; with voice processing it
+also checks processing, bypass and the reference, each with its own cause
+(`voice_processing_disabled`, `voice_processing_bypassed`,
+`voice_processing_reference_disconnected`). This measures neither ERLE nor
+sample-level echo cancellation.
 
 ## Events
 
@@ -664,7 +674,10 @@ network or serialization. A worker emits NDJSON. `gap` carries `stream_id`,
 after draining the old producer. Stream ID/meeting persist; only producer
 sequence resets. The daemon seals the old tail to avoid joining across the gap.
 Optional `duration_ns` measures old-last-frame-end to new-first-frame-start in
-capture time; otherwise `duration_unknown:true`. `frames:0` does not mean zero
+capture time; otherwise `duration_unknown:true`. A `gap` with
+`reason:"audio_engine_restarted"` has the same shape for a restart on the same
+devices: the daemon seals the tail and names the hole, and a voice note on the
+stream goes on across it, since no device changed. `frames:0` does not mean zero
 duration. New-device PCM converts outside callbacks to retain the stream rate.
 Restart errors report `code`, optional `os_domain` (domain name) and
 `os_status` (numeric status), never OS error text, then `capture_stopped` with cause. Pending playback cancels

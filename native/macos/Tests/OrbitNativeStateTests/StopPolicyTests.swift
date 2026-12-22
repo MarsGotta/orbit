@@ -8,7 +8,8 @@ import XCTest
 final class StopPolicyTests: XCTestCase {
     /// Every reason the helper stops with, as `OrbitApplication.swift` sends them.
     private let automatic = [
-        "session_inactive", "audio_device_changed", "voice_processing_state_lost",
+        "session_inactive", "audio_device_changed", "audio_engine_stopped_again",
+        "voice_processing_disabled", "voice_processing_bypassed", "voice_processing_reference_disconnected",
         "system_audio_stream_stopped", "daemon_heartbeat_expired", "helper_disconnected",
         "invalid_protocol_or_disconnected", "daemon_output_disconnected", "shutdown",
         "daemon_cut", "a_reason_from_a_newer_daemon",

@@ -595,6 +595,42 @@ async fn explicit_call_stop_preserves_silence_and_cancelled_utterance_in_origina
     Ok(())
 }
 
+/// What the assistant topic says of the call's first frame.
+fn call_heard_audio(runtime: &Runtime) -> Result<Value> {
+    let data = serde_json::to_value(crate::daemon::topic(
+        runtime,
+        orbit_core::topics::TopicId::Assistant,
+    ))?;
+    Ok(data["knowledge"]["value"]["call_heard_audio"].clone())
+}
+
+/// «Listening» is the microphone opened with voice processing (CallReady);
+/// the first frame heard is another fact, and the assistant topic says it.
+/// On a Mac (2026-12-22) macOS stopped the engine as the call started and the
+/// helper took 2.3 s to start it again: the call listened and heard nothing
+/// in between.
+#[tokio::test]
+async fn the_assistant_topic_says_once_the_call_has_heard_a_frame() -> Result<()> {
+    let directory = tempfile::tempdir()?;
+    let (mut runtime, mut receiver) = fixture(directory.path())?;
+    let stream = start_call(&mut runtime, &mut receiver).await?;
+    assert_eq!(
+        call_heard_audio(&runtime)?,
+        Value::Null,
+        "listening, and no frame heard yet"
+    );
+    runtime.native_event(call_frame(&stream, 0, false)).await?;
+    assert_eq!(call_heard_audio(&runtime)?, json!(true));
+    // Hung up, the call still drains its audio; no open call hears.
+    runtime.apply(Event::CallStop).await?;
+    assert!(
+        runtime.audio.call.is_some(),
+        "the closing call still drains"
+    );
+    assert_eq!(call_heard_audio(&runtime)?, Value::Null);
+    Ok(())
+}
+
 #[tokio::test]
 async fn barge_in_invalidates_stt_operation_without_stopping_original_capture() -> Result<()> {
     let directory = tempfile::tempdir()?;

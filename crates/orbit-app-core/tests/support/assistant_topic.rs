@@ -34,6 +34,7 @@ pub fn assistant_value() -> Value {
         short_voice_note: None,
         work: None,
         microphone_muted: false,
+        call_heard_audio: false,
         warnings: Vec::new(),
     }
 }

@@ -91,4 +91,32 @@ final class MicrophonePCMConverterTests: XCTestCase {
         XCTAssertEqual(frame["sample_rate"] as? UInt32, 8_000)
         XCTAssertEqual(frame["frames"] as? UInt32, 80)
     }
+
+    func testAnEngineRestartIsAnnouncedAsAnEngineRestartNotADeviceChange() async throws {
+        let input = Pipe()
+        let output = Pipe()
+        defer { withExtendedLifetime((input, output)) {} }
+        let channel = NativeChannel(input: input.fileHandleForReading, output: output.fileHandleForWriting)
+        let relay = try AudioFrameRelay(streamID: "same-stream", source: "mic_local", channel: channel,
+            processing: nil, outputRate: 8_000,
+            routeResume: AudioRouteResume(previousEndNS: 1_100_000_000, cause: .engineRestarted))
+        let resumed = [Float](repeating: 0, count: 800)
+        resumed.withUnsafeBufferPointer {
+            XCTAssertTrue(orbit_ring_push_interleaved_timed(relay.ring, $0.baseAddress,
+                1, 800, 8_000, 1_543_000_000, 1_543_000_000))
+        }
+        let drained = await relay.stop()
+        XCTAssertTrue(drained)
+        let flushed = await channel.flush()
+        XCTAssertTrue(flushed)
+        try output.fileHandleForWriting.close()
+        let lines = output.fileHandleForReading.readDataToEndOfFile().split(separator: 10)
+        let events = try lines.map {
+            try XCTUnwrap(JSONSerialization.jsonObject(with: Data($0)) as? [String: Any])
+        }
+        XCTAssertEqual(events.compactMap { $0["event"] as? String }, ["gap", "audio"])
+        let gap = try XCTUnwrap(events.first)
+        XCTAssertEqual(gap["reason"] as? String, "audio_engine_restarted")
+        XCTAssertEqual(gap["duration_ns"] as? UInt64, 443_000_000)
+    }
 }
