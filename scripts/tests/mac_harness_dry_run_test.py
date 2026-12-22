@@ -16,6 +16,7 @@ not import it.
 """
 
 import json
+import re
 import sqlite3
 import sys
 import tomllib
@@ -103,6 +104,7 @@ def test_the_good_example_passes_every_check(good):
         "chat",
         "voice-note",
         "call-listening",
+        "call-heard",
         "muted",
         "unmuted",
         "hub-chunks",
@@ -121,6 +123,69 @@ def test_the_good_example_passes_every_check(good):
     call = (directory / "daemon-call.log").read_text(encoding="utf-8")
     events = [json.loads(line)["event"] for line in call.splitlines()]
     assert events == ["call_audio_opened", "call_audio_heard"]
+    # The call hung up once the daemon heard a frame, and says when.
+    detail = next(r["detail"] for r in results if r["number"] == 12)
+    assert re.search(r"heard its first frame \d+\.\d s after «listening»", detail), detail
+    assert "restarted" not in detail, detail
+
+
+def _check(results, number):
+    return next(r for r in results if r["number"] == number)
+
+
+def test_a_call_whose_engine_macos_restarts_waits_for_its_first_frame(good, tmp_path):
+    # Real run of 2026-12-22: macOS stopped the call's engine as it started,
+    # the helper took 2.3 s to start it again, and the test had hung up
+    # 535 ms after «listening», with 0 frames heard. The example's call
+    # listens, hears nothing over two frames of the assistant topic, then
+    # hears; daemon.log has the engine's hole between opening and hanging up.
+    results, directory = dry_run.run("call-restarted", tmp_path)
+
+    assert statuses(results) == statuses(good[0]), json.dumps(results, ensure_ascii=False, indent=1)
+    detail = _check(results, 12)["detail"]
+    assert "macOS restarted the engine during the call (holes of 2300 ms)" in detail, detail
+    assert "and 1173 frames in all" in detail, detail
+    data = json.loads((directory / "report.json").read_text(encoding="utf-8"))
+    names = [w["wait"] for w in data["waits"]]
+    assert names.index("call-heard") == names.index("call-listening") + 1
+    call = (directory / "daemon-call.log").read_text(encoding="utf-8")
+    events = [json.loads(line)["event"] for line in call.splitlines()]
+    assert events == ["call_audio_opened", "audio_gap", "call_audio_heard"]
+
+
+def test_a_call_that_hears_no_frame_fails_check_12_with_its_wait_and_what_it_saw(tmp_path):
+    results, _ = dry_run.run("call-unheard", tmp_path)
+
+    seen = statuses(results)
+    assert seen[12] == "fail", json.dumps(results, ensure_ascii=False, indent=1)
+    assert {n: s for n, s in seen.items() if n != 12} == {n: "pass" for n in ALL if n != 12}
+    detail = _check(results, 12)["detail"]
+    assert "no frame reached the daemon after «listening»" in detail, detail
+    assert "«call-heard» did not arrive within 6 s" in detail, detail
+    assert "the call is at «listening» and has heard no frame" in detail, detail
+
+
+def test_the_call_s_hole_comes_back_only_from_within_the_call(tmp_path):
+    # daemon.log's other lines stay on the Mac; a meeting's hole is not the call's.
+    paths = mac_side.Paths(tmp_path)
+    paths.logs.mkdir(parents=True)
+    gap = {"event": "audio_gap", "fields": {"source": "mic_local", "duration_ms": "1"}}
+    rows = [
+        {**gap, "fields": {**gap["fields"], "reason": "audio_device_changed"}},
+        {"event": "call_audio_opened", "fields": {"sample_rate": "48000"}},
+        {"event": "computer_control_failed", "fields": {"detail": "/Users/x/private.txt"}},
+        {**gap, "fields": {**gap["fields"], "reason": "audio_engine_restarted"}},
+        {"event": "call_audio_heard", "fields": {"frames": "3"}},
+        {**gap, "fields": {**gap["fields"], "reason": "audio_frames_dropped"}},
+    ]
+    text = "".join(json.dumps(row) + "\n" for row in rows)
+    (paths.logs / "daemon.log").write_text(text, encoding="utf-8")
+
+    collected = mac_side.Mac(paths, mac_side.System(), None).logs()["call_audio"]
+
+    kept = [json.loads(line) for line in collected.splitlines()]
+    assert [row["event"] for row in kept] == ["call_audio_opened", "audio_gap", "call_audio_heard"]
+    assert kept[1]["fields"]["reason"] == "audio_engine_restarted"
 
 
 def _skips(directory: Path) -> tuple[dict, str, int]:
@@ -1845,6 +1910,39 @@ def test_answer_wait_ends_when_the_daemon_says_no_question_opened(trigger):
     state = {"recording": known({"voice_trigger": trigger})}
     with pytest.raises(mac_side.MacFailure):
         mac_waits.answer(state, None)
+
+
+def _assistant_with_call(call, heard=False):
+    value = {"call": known(call)}
+    if heard:
+        value["call_heard_audio"] = True
+    return {"assistant": known(value)}
+
+
+def test_the_call_heard_wait_ends_on_the_daemon_s_first_frame():
+    listening = {"id": "c1", "phase": "listening"}
+    state = _assistant_with_call(listening)
+    assert mac_waits.call_heard(state, None) is None
+    assert state["seen"] == "the call is at «listening» and has heard no frame"
+    assert mac_waits.call_heard(_assistant_with_call(listening, heard=True), None) == {
+        "phase": "listening"
+    }
+    # A call gone ended before it heard: no frame will come.
+    with pytest.raises(mac_side.MacFailure, match="ended before the daemon heard a frame"):
+        mac_waits.call_heard(_assistant_with_call(None), None)
+
+
+def test_the_first_frame_bound_lets_the_daemon_judge_a_silent_call_first():
+    import real_test
+
+    silence_s = real_test._rust_constant(
+        "crates/orbit-daemon/src/daemon/call.rs", "CALL_AUDIO_SILENCE_LIMIT"
+    )
+    bound, why = real_test.bounds()["call-heard"]
+    # The daemon stops a call with no frame for that long (no_audio): the wait
+    # ends on that stop, never on its own bound first.
+    assert bound > silence_s
+    assert "CALL_AUDIO_SILENCE_LIMIT" in why and "2.3 s" in why
 
 
 def test_no_voice_question_has_a_short_opening_bound():

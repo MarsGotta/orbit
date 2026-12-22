@@ -41,6 +41,13 @@ English and Spanish; labels quoted below may use either language.
   being cancelled as a change of device. A second stop within 5 s ends it as
   `audio_engine_stopped_again`, and the watchdog's other cuts say whether
   voice processing was off, bypassed or lost its playback reference.
+- The real test's check 12 no longer hangs up a call the moment it listens:
+  it waits until the daemon has heard a frame (`call_heard_audio`, new in
+  the assistant topic), so an engine macOS restarts as the call starts
+  (2.3 s measured) no longer reads as a call that heard 0 frames, and it
+  says when the engine restarted. The helper's diagnostics name a
+  microphone without a declared purpose, a call's, `none` instead of
+  `unknown`.
 
 ## [0.18.0] - 2026-12-05
 

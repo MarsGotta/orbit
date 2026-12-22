@@ -257,6 +257,25 @@ def call_listening(state: dict, _arg):
     return None
 
 
+def call_heard(state: dict, _arg):
+    """The call once the daemon heard its first microphone frame
+    (`call_heard_audio`). «listening» only says the microphone opened: macOS
+    may stop the engine as it starts, and the helper took 2.3 s to start it
+    again (2026-12-22). A call gone ended before it heard."""
+    value = _value(state.get("assistant")) or {}
+    known = value.get("call") or {}
+    if known.get("state") != "present":
+        state["seen"] = f"the call is «{known.get('state')}»"
+        return None
+    call = known.get("value")
+    if call is None:
+        raise MacFailure("the call ended before the daemon heard a frame of it")
+    if value.get("call_heard_audio"):
+        return {"phase": call.get("phase")}
+    state["seen"] = f"the call is at «{call.get('phase')}» and has heard no frame"
+    return None
+
+
 # What each wait subscribes to, its predicate, and, for a fact only a read
 # says, the read it repeats (on a change of the `notes` head and at least
 # every READ_INTERVAL_S).
@@ -274,6 +293,7 @@ WAITS = {
     "session": (("assistant",), session, None),
     "voice-note": (("assistant",), voice_note, None),
     "call-listening": (("assistant",), call_listening, None),
+    "call-heard": (("assistant",), call_heard, None),
     "silence-question": (("recording", "notices"), silence_question, None),
     "silence-saved": (("recording", "notes"), saved, notes_list),
     **CONTROL_WAITS,

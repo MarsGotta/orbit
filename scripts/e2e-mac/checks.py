@@ -466,7 +466,7 @@ def _call_audio(ev: dict) -> list[dict]:
 
 
 def c12_call(ev: dict) -> tuple[bool, str]:
-    _fact(ev, "call")
+    call = _fact(ev, "call")
     if "logs" not in ev or "call_audio" not in ev:
         raise Unchecked("the Mac's logs were not collected")
     # The call's own failure; check 10 looks at every other one.
@@ -479,24 +479,33 @@ def c12_call(ev: dict) -> tuple[bool, str]:
             for f in starts[:3]
         )
     rows = _call_audio(ev)
-    opened = [r.get("fields") or {} for r in rows if r.get("event") == "call_audio_opened"]
-    heard = [r.get("fields") or {} for r in rows if r.get("event") == "call_audio_heard"]
+    opened, heard, holes = (
+        [r.get("fields") or {} for r in rows if r.get("event") == event]
+        for event in ("call_audio_opened", "call_audio_heard", "audio_gap")
+    )
+    # The holes of an engine macOS stopped and the helper started again.
+    restarts = ", ".join(
+        str(h.get("duration_ms")) for h in holes if h.get("reason") == "audio_engine_restarted"
+    )
+    restarted = f"; macOS restarted the engine during the call (holes of {restarts} ms)"
+    restarted = restarted if restarts else ""
     if not opened:
         return False, "daemon.log has no call_audio_opened: the microphone did not open"
+    if call.get("unheard"):
+        return False, f"no frame reached the daemon after «listening»: {call['unheard']}{restarted}"
     if not heard:
-        return (
-            False,
-            "daemon.log has no call_audio_heard: the call did not say what it heard",
-        )
+        return False, "daemon.log has no call_audio_heard: the call did not say what it heard"
     last_heard = heard[-1]
     frames = str(last_heard.get("frames"))
     if not frames.isdigit() or int(frames) == 0:
-        return False, f"the call got to listen and heard {frames} frames"
+        return False, f"the call got to listen and heard {frames} frames{restarted}"
     last_opened = opened[-1]
+    after = _fact(call, "heard_after_s")
     return True, (
         f"listens with the microphone open ({last_opened.get('input_channels')} channels at "
-        f"{last_opened.get('sample_rate')} Hz) and heard {frames} frames (loudest RMS "
-        f"{last_heard.get('loudest_rms')}, threshold {last_heard.get('speech_rms_threshold')})"
+        f"{last_opened.get('sample_rate')} Hz), heard its first frame {after:.1f} s after "
+        f"«listening» and {frames} frames in all (loudest RMS {last_heard.get('loudest_rms')}, "
+        f"threshold {last_heard.get('speech_rms_threshold')}){restarted}"
     )
 
 

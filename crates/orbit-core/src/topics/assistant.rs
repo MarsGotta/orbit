@@ -128,6 +128,12 @@ pub struct Value {
     /// it: the assistant does not hear the user, who still hears it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub microphone_muted: bool,
+    /// The open call has heard at least one microphone frame. `listening`
+    /// only says the microphone opened: macOS may stop the engine as it
+    /// starts and the helper start it again, seconds without a frame. False
+    /// before the first frame and outside a call.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub call_heard_audio: bool,
     /// The hub's warnings about the open conversation, in the hub's words,
     /// oldest first: shown as they came, never translated.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
