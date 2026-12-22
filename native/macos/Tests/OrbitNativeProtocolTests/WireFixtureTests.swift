@@ -78,6 +78,7 @@ final class WireFixtureTests: XCTestCase {
             "calendar_invalidated": .makeCalendarInvalidated(code: "calendar_invalidated"),
             "gap": .makeGap(source: "mic_local", streamID: "stream-1", reason: "audio_device_changed",
                 frames: 0, durationUnknown: false, durationNS: 2_000_000_000),
+            "audio_engine_stopped": .makeAudioEngineStopped(source: "mic_local", streamID: "stream-1"),
             "audio_engine_restarting": .makeAudioEngineRestarting(source: "mic_local", streamID: "stream-1",
                 stopInChain: 2),
             "audio": .makeAudio(source: "mic_local", streamID: "stream-1", sequence: 0,

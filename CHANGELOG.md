@@ -7,6 +7,14 @@ English and Spanish; labels quoted below may use either language.
 
 ## [Unreleased]
 
+### Fixed
+
+- A call whose engine macOS stops while the helper's main thread is held no
+  longer risks a `no_audio` cut before the helper notices: the helper now
+  says `audio_engine_stopped` the moment the engine posts its stop, on the
+  engine's own queue, and the call waits as it does for a restart, up to the
+  same 10 s from its last frame.
+
 ## [0.18.1] - 2026-12-22
 
 ### Changed

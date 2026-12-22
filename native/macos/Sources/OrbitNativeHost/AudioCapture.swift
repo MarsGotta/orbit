@@ -241,6 +241,12 @@ package final class MicrophoneCapture {
     package init(session: SharedAudioSession, channel: NativeChannel) {
         self.session = session
         self.channel = channel
+        // A live stream's engine stop is said off main the moment it is
+        // posted: until the main thread finds it, the daemon would read the
+        // missing frames as a silent microphone.
+        session.sayEngineStops { [channel] id in
+            channel.send(.makeAudioEngineStopped(source: "mic_local", streamID: id))
+        }
     }
 
     /// A retained relay may be draining; it is not authority for a new receipt.
@@ -316,7 +322,7 @@ package final class MicrophoneCapture {
         self.sampleRate = wireRate
         // Muting never fails: only an unmute reads the clock.
         _ = relay.setMuted(startsMuted)
-        session.captureDidStart()
+        session.captureDidStart(streamID: streamID)
         relay.start()
         guard slot.transition(to: .active) else {
             input.removeTap(onBus: 0)

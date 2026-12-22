@@ -114,6 +114,14 @@ public struct NativeGapEventFields: Encodable {
     public let duration_unknown: Bool?
     public let duration_ns: UInt64?
 }
+/// The engine of this live stream stopped itself, said as it posted the stop:
+/// no frame comes until the helper restarts it (`audio_engine_restarting`,
+/// then the restart's `gap`) or stops capture. The stop's number in its chain
+/// is not known yet, so it is not said.
+public struct NativeEngineStoppedEventFields: Encodable {
+    public let source: String
+    public let stream_id: String
+}
 /// macOS stopped the engine of this stream on the same devices and the helper
 /// is starting it again: no frame comes until the restart's `gap`, and that
 /// absence is not a silent microphone. `stop_in_chain` is the stop's number
