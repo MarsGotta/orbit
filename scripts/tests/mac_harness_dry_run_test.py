@@ -161,7 +161,10 @@ def test_a_call_that_hears_no_frame_fails_check_12_with_its_wait_and_what_it_saw
     assert {n: s for n, s in seen.items() if n != 12} == {n: "pass" for n in ALL if n != 12}
     detail = _check(results, 12)["detail"]
     assert "no frame reached the daemon after «listening»" in detail, detail
-    assert "«call-heard» did not arrive within 6 s" in detail, detail
+    import real_test
+
+    bound = real_test.bounds()["call-heard"][0]
+    assert f"«call-heard» did not arrive within {bound:g} s" in detail, detail
     assert "the call is at «listening» and has heard no frame" in detail, detail
 
 
@@ -1938,11 +1941,16 @@ def test_the_first_frame_bound_lets_the_daemon_judge_a_silent_call_first():
     silence_s = real_test._rust_constant(
         "crates/orbit-daemon/src/daemon/call.rs", "CALL_AUDIO_SILENCE_LIMIT"
     )
+    restart_s = real_test._rust_constant(
+        "crates/orbit-daemon/src/daemon/call.rs", "CALL_ENGINE_RESTART_LIMIT"
+    )
     bound, why = real_test.bounds()["call-heard"]
-    # The daemon stops a call with no frame for that long (no_audio): the wait
-    # ends on that stop, never on its own bound first.
-    assert bound > silence_s
-    assert "CALL_AUDIO_SILENCE_LIMIT" in why and "2.3 s" in why
+    # The daemon stops a call with no frame for that long (no_audio), or for
+    # its restart hold while the helper restarts the engine: the wait ends on
+    # that stop, never on its own bound first.
+    assert bound > silence_s and bound > restart_s
+    assert "CALL_AUDIO_SILENCE_LIMIT" in why and "CALL_ENGINE_RESTART_LIMIT" in why
+    assert "3.3 s" in why
 
 
 def test_no_voice_question_has_a_short_opening_bound():

@@ -114,6 +114,9 @@ pub enum StopReason {
     /// No audio arriving from the Mac at all: the daemon's own check, not
     /// the user's silence (their silence is still audio).
     NoAudio,
+    /// The helper said it was starting the call's stopped engine again and
+    /// no frame came back within the daemon's limit for a restart.
+    EngineRestartUnfinished,
 }
 
 #[derive(Debug, Clone, Copy)]

@@ -50,6 +50,12 @@ English and Spanish; labels quoted below may use either language.
   says when the engine restarted. The helper's diagnostics name a
   microphone without a declared purpose, a call's, `none` instead of
   `unknown`.
+- A call whose engine macOS stops as it starts is no longer cut as
+  `no_audio` while the helper restarts it (3.29 s measured, over the 3 s
+  rule): the helper now says `audio_engine_restarting`, the call waits for
+  the restart's audio and stops only after 10 s without a frame, as
+  `audio_engine_restart_unfinished`. The helper's `no_capture_frames` no
+  longer counts a slow start or a stream it is stopping or restarting.
 
 ## [0.18.0] - 2026-12-05
 

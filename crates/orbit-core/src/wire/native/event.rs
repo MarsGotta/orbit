@@ -91,6 +91,18 @@ pub enum NativeEvent {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         duration_ns: Option<u64>,
     },
+    /// macOS stopped a stream's engine on the same devices and the helper
+    /// is starting it again: no frame of that stream comes until the
+    /// restart's `gap` (`audio_engine_restarted`), and that absence is not a
+    /// silent microphone. `stop_in_chain` is the stop's number in its
+    /// stream's chain, from 1.
+    #[serde(rename = "audio_engine_restarting")]
+    AudioEngineRestarting {
+        v: u8,
+        source: String,
+        stream_id: String,
+        stop_in_chain: u32,
+    },
     #[serde(rename = "audio")]
     Audio {
         v: u8,
@@ -244,6 +256,7 @@ impl NativeEvent {
             "local_rearm",
             "calendar_invalidated",
             "gap",
+            "audio_engine_restarting",
             "audio",
             "playback_progress",
             "microphone_activity",

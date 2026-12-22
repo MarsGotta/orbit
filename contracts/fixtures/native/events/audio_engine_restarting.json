@@ -1,0 +1,7 @@
+{
+  "event": "audio_engine_restarting",
+  "v": 1,
+  "source": "mic_local",
+  "stream_id": "stream-1",
+  "stop_in_chain": 2
+}

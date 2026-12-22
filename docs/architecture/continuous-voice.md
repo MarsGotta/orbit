@@ -55,6 +55,10 @@ words or assistant work, then hangs up after 15 unanswered seconds. Words and
   after queued helper events are drained (`note_loop_tick`, `check_call_health`).
   Queued frames received during a stalled loop are not missing audio. Three
   seconds matches the helper's `no_capture_frames` window.
+- **`audio_engine_restart_unfinished`:** while the helper says it is restarting
+  the call's stopped engine (`audio_engine_restarting`), missing frames are not
+  `no_audio`; the call waits up to `CALL_ENGINE_RESTART_LIMIT` (10 s) from its
+  last frame. The restart's `gap` or a frame ends the hold.
 - The diagnostic `call_stopped_idle` carries cause, last-frame age, user silence,
   limit, queued-event count, assistant playback, last loop tick duration and
   heard-frame count.

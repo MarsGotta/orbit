@@ -108,6 +108,9 @@ def bounds() -> dict[str, tuple[float, str]]:
     call_silence_s = _rust_constant(
         "crates/orbit-daemon/src/daemon/call.rs", "CALL_AUDIO_SILENCE_LIMIT"
     )
+    call_restart_s = _rust_constant(
+        "crates/orbit-daemon/src/daemon/call.rs", "CALL_ENGINE_RESTART_LIMIT"
+    )
     tick_s = _rust_constant("crates/orbit-daemon/src/daemon/capture_lane/task.rs", "CAPTURE_TICK")
     turn_s = 180  # Orbit does not bound a Hermes turn: the test's patience
     live_wait_s = _rust_constant("crates/orbit-core/src/silence.rs", "RECORDING_SILENCE_MS") / 2000
@@ -211,14 +214,16 @@ def bounds() -> dict[str, tuple[float, str]]:
             ),
         ),
         "call-heard": (
-            call_silence_s + tick_s + 2,
+            max(call_silence_s, call_restart_s) + tick_s + 2,
             (
                 f"the daemon stops a call no frame reaches for {call_silence_s} s after "
-                f"«listening» (CALL_AUDIO_SILENCE_LIMIT), judged every {tick_s} s "
-                "(CAPTURE_TICK), and the wait ends on that stop; 2 s more for the topic to "
-                "reach the test. The bound covers only a daemon that neither hears nor stops. "
-                "Measured on 2026-12-22: the first frames within 0.5 s, and 2.3 s when macOS "
-                "stopped the engine as the call started and the helper restarted it"
+                f"«listening» (CALL_AUDIO_SILENCE_LIMIT), or for {call_restart_s} s while the "
+                "helper says it is restarting the engine (CALL_ENGINE_RESTART_LIMIT), judged "
+                f"every {tick_s} s (CAPTURE_TICK), and the wait ends on that stop; 2 s more for "
+                "the topic to reach the test. The bound covers only a daemon that neither hears "
+                "nor stops. Measured on 2026-12-22: the first frames within 0.5 s, and 2.3 s and "
+                "3.3 s when macOS stopped the engine as the call started and the helper "
+                "restarted it"
             ),
         ),
         "session": (

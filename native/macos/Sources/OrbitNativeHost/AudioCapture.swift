@@ -29,8 +29,9 @@ final class AudioFrameRelay {
     private var mute = MicrophoneMuteGate()
     private let queue = DispatchQueue(label: "orbit.native.audio.drain")
     private var timer: DispatchSourceTimer?
-    private var lastFramesAt = ProcessInfo.processInfo.systemUptime
-    private var warnedAboutMissingFrames = false
+    /// `no_capture_frames`, counted from the first drain: none before
+    /// `start()`. Read and written only on `queue`.
+    private var frameWatch: CaptureFrameWatch?
     private var deliveryFailed = false
     private var warnedAboutTiming = false
     private var conversionFailed = false
@@ -78,6 +79,10 @@ final class AudioFrameRelay {
     }
 
     func start() {
+        // Queued before the timer resumes, so the first drain already counts
+        // from here, not from before a start that held the main thread.
+        let startedAt = ProcessInfo.processInfo.systemUptime
+        queue.async { [self] in frameWatch = CaptureFrameWatch(startedAt: startedAt) }
         let timer = DispatchSource.makeTimerSource(queue: queue)
         // Two milliseconds lets capture drains coalesce. The 32-block ring
         // holds 320 ms even at 10 ms per block; this is not audio loss
@@ -86,6 +91,12 @@ final class AudioFrameRelay {
         timer.setEventHandler { [weak self] in self?.drain() }
         self.timer = timer
         timer.resume()
+    }
+
+    /// The tap is gone (a stop or a restart): no frame is due any more, so
+    /// a slow stop or restart is never said as `no_capture_frames`.
+    func endFrameWatch() {
+        queue.async { [self] in frameWatch?.end() }
     }
 
     func stop() async -> Bool {
@@ -138,8 +149,7 @@ final class AudioFrameRelay {
         }
         var block = OrbitAudioBlock()
         while orbit_ring_pop(ring, &block) {
-            lastFramesAt = ProcessInfo.processInfo.systemUptime
-            warnedAboutMissingFrames = false
+            frameWatch?.frameArrived(at: ProcessInfo.processInfo.systemUptime)
             let frames = Int(block.frames)
             let original = withUnsafeBytes(of: &block.samples) { Data($0.prefix(frames * 2)) }
             let data: Data
@@ -174,8 +184,7 @@ final class AudioFrameRelay {
                 UInt64(block.frames) * 1_000_000_000 / UInt64(block.sample_rate))
             lastFrameEndNS = end.overflow ? nil : end.partialValue
         }
-        if !warnedAboutMissingFrames && ProcessInfo.processInfo.systemUptime - lastFramesAt > 3 {
-            warnedAboutMissingFrames = true
+        if frameWatch?.shouldWarn(at: ProcessInfo.processInfo.systemUptime) == true {
             if !channel.send(.makeGap(source: source, streamID: streamID,
                 reason: "no_capture_frames", frames: 0, durationUnknown: true)) { deliveryFailed = true }
         }
@@ -359,6 +368,7 @@ package final class MicrophoneCapture {
     package func disableImmediately() {
         if slot == .starting || slot == .active { _ = slot.transition(to: .draining) }
         if let relay {
+            relay.endFrameWatch()
             if let cutoff = CaptureClock.nanoseconds(CMClockGetTime(CMClockGetHostTimeClock())) {
                 orbit_ring_set_capture_cutoff_ns(relay.ring, cutoff)
             } else {

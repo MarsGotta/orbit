@@ -114,6 +114,13 @@ extension OrbitApplication {
             engineStopped: engineStopped, processing: audioSession.mode,
             pipelineID: audioSession.pipelineID, devices: devices, playback: playback.playing,
             engineStopInChain: engineStopInChain)
+        // Said before the drain, the stop and the start, which held the main
+        // thread up to 3.3 s on 2026-12-22: until the restart's `gap`, the
+        // daemon reads no frame as a restart, not as a silent microphone.
+        if engineStopped {
+            channel.send(.makeAudioEngineRestarting(source: "mic_local", streamID: streamID,
+                                                    stopInChain: engineStopInChain))
+        }
         // Reuse the existing cleanup admission: a privacy stop during the
         // drain still runs in full and invalidates this epoch before restart.
         audioRouteRecoveringStreamID = streamID

@@ -651,6 +651,10 @@ effect, even if the format changed. When macOS stops the engine itself with the
 same devices (its hardware rate or channels changed), the microphone's stream
 starts again under the same `stream_id`, in the same mode and, for that restart
 only, the same `pipeline_id`, after a `gap` with `reason:"audio_engine_restarted"`.
+When it decides that restart, before draining, stopping and starting (which
+held the main thread up to 3.3 s), the helper sends `audio_engine_restarting`
+with the stream's `source`, `stream_id` and `stop_in_chain`, the stop's number
+in its chain from 1.
 Stops of the same stream each within 5 s of the end of the restart before them
 form a chain; three are restarted and the fourth stops capture with
 `audio_engine_stopped_again`. A whole 5 s with no stop ends the chain, and
@@ -678,7 +682,18 @@ capture time; otherwise `duration_unknown:true`. A `gap` with
 `reason:"audio_engine_restarted"` has the same shape for a restart on the same
 devices: the daemon seals the tail and names the hole, and a voice note on the
 stream goes on across it, since no device changed. `frames:0` does not mean zero
-duration. New-device PCM converts outside callbacks to retain the stream rate.
+duration.
+
+`audio_engine_restarting` ([fixture](fixtures/native/events/audio_engine_restarting.json))
+says a restart on the same devices is under way: no frame of that stream comes
+until its `gap` with `reason:"audio_engine_restarted"`, or a `capture_stopped`
+or error if it fails or its chain is cut. It is no hole and no stop. A call
+does not read that absence as a silent microphone (`no_audio`, 3 s): the
+restart's gap or a frame ends the hold, and the call stops as
+`audio_engine_restart_unfinished` after 10 s with no frame while a restart is
+under way (`CALL_ENGINE_RESTART_LIMIT`). The helper's own `no_capture_frames`
+counts from a relay's first drain and stops counting once the stream is
+disabled for a stop or a restart. New-device PCM converts outside callbacks to retain the stream rate.
 Restart errors report `code`, optional `os_domain` (domain name) and
 `os_status` (numeric status), never OS error text, then `capture_stopped` with cause. Pending playback cancels
 with `playback_cancelled_audio_device_changed`. VoiceProcessing calls still stop
