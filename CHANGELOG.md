@@ -7,6 +7,8 @@ English and Spanish; labels quoted below may use either language.
 
 ## [Unreleased]
 
+## [0.18.1] - 2026-12-22
+
 ### Changed
 
 - Dependencies are up to date. The app moves to Tauri 2.13 with its
@@ -56,6 +58,12 @@ English and Spanish; labels quoted below may use either language.
   the restart's audio and stops only after 10 s without a frame, as
   `audio_engine_restart_unfinished`. The helper's `no_capture_frames` no
   longer counts a slow start or a stream it is stopping or restarting.
+
+### Compatibility
+
+- Upgrade the hub first, then the Mac. Neither the hub's database nor the
+  Mac's store changes format. The helper's new `audio_engine_restarting`
+  event stays inside the app.
 
 ## [0.18.0] - 2026-12-05
 
