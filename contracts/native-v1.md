@@ -666,7 +666,11 @@ only, the same `pipeline_id`, after a `gap` with `reason:"audio_engine_restarted
 When it decides that restart, before draining, stopping and starting (which
 held the main thread up to 3.3 s), the helper sends `audio_engine_restarting`
 with the stream's `source`, `stream_id` and `stop_in_chain`, the stop's number
-in its chain from 1.
+in its chain from 1. Earlier still, as the engine posts its stop on its own
+queue, the helper sends `audio_engine_stopped` with the live microphone
+stream's `source` and `stream_id`, once per stop, whatever the main thread
+that decides is doing. It carries no `stop_in_chain`: that number is known
+only on the main thread.
 Stops of the same stream each within 5 s of the end of the restart before them
 form a chain; three are restarted and the fourth stops capture with
 `audio_engine_stopped_again`. A whole 5 s with no stop ends the chain, and
@@ -695,6 +699,14 @@ capture time; otherwise `duration_unknown:true`. A `gap` with
 devices: the daemon seals the tail and names the hole, and a voice note on the
 stream goes on across it, since no device changed. `frames:0` does not mean zero
 duration.
+
+`audio_engine_stopped` ([fixture](fixtures/native/events/audio_engine_stopped.json))
+says the engine of a live stream stopped itself, before the helper has decided
+whether to restart it or to stop capture: an `audio_engine_restarting` or a
+`capture_stopped` follows, as it does without it. A call holds its `no_audio`
+rule from it exactly as from `audio_engine_restarting`: the same hold, counted
+from the same last frame to the same 10 s, so the restart's own notice that
+follows neither opens a second hold nor extends it.
 
 `audio_engine_restarting` ([fixture](fixtures/native/events/audio_engine_restarting.json))
 says a restart on the same devices is under way: no frame of that stream comes

@@ -1,13 +1,18 @@
 //! The call's health: a call with no audio, or past its authorization, stops,
-//! and the log says why with the numbers that tell the causes apart. A
-//! restart of its engine that the helper announced is not a silent microphone.
+//! and the log says why with the numbers that tell the causes apart. A stop
+//! or a restart of its engine that the helper said is not a silent microphone.
 use super::*;
 
-/// What `audio_engine_restarting` says.
+/// Which stream `audio_engine_stopped` and `audio_engine_restarting` are of.
 #[derive(Deserialize)]
-struct EngineRestarting<'a> {
+struct EngineStream<'a> {
     source: &'a str,
     stream_id: &'a str,
+}
+
+/// What `audio_engine_restarting` adds: the stop's number in its chain.
+#[derive(Deserialize)]
+struct EngineRestarting {
     stop_in_chain: u32,
 }
 
@@ -26,9 +31,9 @@ pub(super) fn stop_cause(reason: StopReason) -> &'static str {
 }
 
 /// The limit a call's missing frames are judged by, and the cause it stops
-/// with past it: a restart under way has its own.
-fn audio_limit(restarting: Option<u32>) -> (StopReason, Duration) {
-    match restarting {
+/// with past it: an engine said stopped or restarting has its own.
+fn audio_limit(hold: Option<EngineHold>) -> (StopReason, Duration) {
+    match hold {
         Some(_) => (
             StopReason::EngineRestartUnfinished,
             CALL_ENGINE_RESTART_LIMIT,
@@ -38,18 +43,26 @@ fn audio_limit(restarting: Option<u32>) -> (StopReason, Duration) {
 }
 
 impl crate::daemon::audio::AudioHandle {
-    /// `audio_engine_restarting`: the helper is starting a stream's stopped
-    /// engine again. A live call on this daemon's microphone stream holds its
-    /// `no_audio` rule until the restart's audio comes back. The stop's
-    /// number in its chain and whether a call was held; nothing for a
-    /// stream that is not this daemon's microphone.
-    pub(in crate::daemon) fn note_engine_restarting(
+    /// `audio_engine_stopped` (`restarting` false): a stream's engine
+    /// stopped, said off the helper's main thread before it decides; or
+    /// `audio_engine_restarting`: the helper is starting it again. A live
+    /// call on this daemon's microphone stream holds its `no_audio` rule
+    /// until the audio comes back; both notices of one stop are one hold
+    /// (`EngineHold::over`). The hold and whether a call was held; nothing
+    /// for a stream that is not this daemon's microphone.
+    pub(in crate::daemon) fn note_engine_hold(
         &mut self,
         event: &Value,
-    ) -> Result<Option<(u32, bool)>> {
-        let restart = EngineRestarting::deserialize(event)?;
-        if restart.source != MICROPHONE_SOURCE
-            || self.mic_stream.as_deref() != Some(restart.stream_id)
+        restarting: bool,
+    ) -> Result<Option<(EngineHold, bool)>> {
+        let stream = EngineStream::deserialize(event)?;
+        let notice = if restarting {
+            EngineHold::Restarting(EngineRestarting::deserialize(event)?.stop_in_chain)
+        } else {
+            EngineHold::Stopped
+        };
+        if stream.source != MICROPHONE_SOURCE
+            || self.mic_stream.as_deref() != Some(stream.stream_id)
         {
             return Ok(None);
         }
@@ -57,11 +70,13 @@ impl crate::daemon::audio::AudioHandle {
             .call
             .as_mut()
             .filter(|call| call.closing_at_ms.is_none());
-        let held = call.is_some();
-        if let Some(call) = call {
-            call.restarting = Some(restart.stop_in_chain);
-        }
-        Ok(Some((restart.stop_in_chain, held)))
+        Ok(Some(match call {
+            Some(call) => (
+                *call.engine_hold.insert(notice.over(call.engine_hold)),
+                true,
+            ),
+            None => (notice, false),
+        }))
     }
 }
 
@@ -77,7 +92,7 @@ impl Runtime {
         };
         // A frame still in the loop's queue was sent; absence is judged only
         // once nothing is waiting.
-        let (reason, limit) = audio_limit(call.restarting);
+        let (reason, limit) = audio_limit(call.engine_hold);
         if call.last_audio.elapsed() <= limit || call.queued_native_events != 0 {
             return Ok(());
         }
@@ -105,8 +120,8 @@ impl Runtime {
             | StopReason::Idle => orbit_core::silence::CALL_SILENCE_MS.to_string(),
         };
         let stop_in_chain = call
-            .restarting
-            .map_or_else(|| "none".to_owned(), |stop| stop.to_string());
+            .engine_hold
+            .map_or_else(|| "none".to_owned(), EngineHold::stop_in_chain);
         self.log(
             "call_stopped_idle",
             &[

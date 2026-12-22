@@ -45,11 +45,13 @@ const MICROPHONE_SOURCE: &str = "mic_local";
 /// held reads them before this is judged.
 pub(super) const CALL_AUDIO_SILENCE_LIMIT: Duration = Duration::from_secs(3);
 
-/// How long a call goes without any microphone frame while the helper says it
-/// is starting the call's stopped engine again (`audio_engine_restarting`),
-/// before the daemon stops it as `audio_engine_restart_unfinished`. It counts
-/// from the last frame, as `CALL_AUDIO_SILENCE_LIMIT` does; the restart's
-/// `gap` or a frame ends the hold, and the 3 s count again from then.
+/// How long a call goes without any microphone frame while the helper says
+/// the call's engine stopped (`audio_engine_stopped`) or that it is starting
+/// it again (`audio_engine_restarting`), before the daemon stops it as
+/// `audio_engine_restart_unfinished`. It counts from the last frame, as
+/// `CALL_AUDIO_SILENCE_LIMIT` does, so the second notice of one stop neither
+/// opens another hold nor extends it; the restart's `gap` or a frame ends the
+/// hold, and the 3 s count again from then.
 ///
 /// What it protects: a restart that never brings the audio back (it hangs,
 /// or the helper drops it without a word) must not leave the call open
@@ -61,8 +63,9 @@ pub(super) const CALL_AUDIO_SILENCE_LIMIT: Duration = Duration::from_secs(3);
 /// covers that and is three times the longest restart seen. What it is not:
 /// a bound on how many restarts there are (the helper cuts the fourth stop
 /// of a chain, `audio_engine_stopped_again`), on the call's length or the
-/// user's silence, nor on a stop the helper has not found yet: until it
-/// says so, the 3 s rule judges.
+/// user's silence, nor on a stop the helper has not said: it says one as the
+/// engine posts it, off its main thread; one the engine never posts is found
+/// only by the main thread's watchdog, and until then the 3 s rule judges.
 pub(super) const CALL_ENGINE_RESTART_LIMIT: Duration = Duration::from_secs(10);
 
 /// Keeps unanswered call-start identities after hangup so a late success can
@@ -79,10 +82,10 @@ pub(super) struct CallRuntime {
     preroll: VecDeque<(Value, i64, u64)>,
     preroll_ns: u64,
     pub(in crate::daemon) last_audio: Instant,
-    /// The helper is starting this call's stopped engine again: the stop's
-    /// number in its chain, until the restart's `gap` or a frame. Missing
-    /// frames meanwhile are judged by `CALL_ENGINE_RESTART_LIMIT`.
-    pub(in crate::daemon) restarting: Option<u32>,
+    /// What the helper said of this call's stopped engine, until the
+    /// restart's `gap` or a frame. Missing frames meanwhile are judged by
+    /// `CALL_ENGINE_RESTART_LIMIT`.
+    pub(in crate::daemon) engine_hold: Option<EngineHold>,
     pub(in crate::daemon) closing_at_ms: Option<i64>,
     gaps: u64,
     /// What the call heard, said when it stops (2026-10-17: a call that
@@ -117,6 +120,37 @@ pub(super) struct CallRuntime {
     last_tick: Duration,
 }
 
+/// What the helper said of a call's stopped engine: one hold, whichever came.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::daemon) enum EngineHold {
+    /// `audio_engine_stopped`: the engine stopped, and the helper's main
+    /// thread has not decided yet what follows, so the stop's number in its
+    /// chain is not known.
+    Stopped,
+    /// `audio_engine_restarting`: a restart is under way, with the stop's
+    /// number in its chain.
+    Restarting(u32),
+}
+
+impl EngineHold {
+    /// The hold after `self` was said over `previous`: a restart's number is
+    /// kept whichever notice of the stop came last.
+    pub(in crate::daemon) fn over(self, previous: Option<Self>) -> Self {
+        match (self, previous) {
+            (Self::Stopped, Some(previous)) => previous,
+            (Self::Stopped, None) | (Self::Restarting(_), _) => self,
+        }
+    }
+
+    /// The stop's number in its chain, as the log says it.
+    pub(in crate::daemon) fn stop_in_chain(self) -> String {
+        match self {
+            Self::Stopped => "unknown".to_owned(),
+            Self::Restarting(stop) => stop.to_string(),
+        }
+    }
+}
+
 /// What one call frame did to the turn detector: its action, the preroll a
 /// turn that begins starts with, and the detector as that frame left it.
 type ObservedFrame = (TurnAction, Vec<(Value, i64)>, Option<TurnDetector>);
@@ -136,7 +170,7 @@ impl CallRuntime {
             preroll: VecDeque::new(),
             preroll_ns: 0,
             last_audio: Instant::now(),
-            restarting: None,
+            engine_hold: None,
             closing_at_ms: None,
             gaps: 0,
             frames_heard: 0,
@@ -171,7 +205,7 @@ impl crate::daemon::audio::AudioHandle {
     /// three seconds count from now.
     pub(super) fn note_call_engine_restarted(&mut self) {
         if let Some(call) = self.call.as_mut() {
-            call.restarting = None;
+            call.engine_hold = None;
             call.last_audio = Instant::now();
         }
     }
@@ -232,7 +266,7 @@ impl crate::daemon::audio::AudioHandle {
         let duration_ns = observation.duration_ns;
         let call = self.call.as_mut().context("Missing call")?;
         call.last_audio = Instant::now();
-        call.restarting = None;
+        call.engine_hold = None;
         call.playback_active = playback_active;
         call.frames_heard = call.frames_heard.saturating_add(1);
         call.loudest_rms = call.loudest_rms.max(orbit_core::voice::rms(pcm));

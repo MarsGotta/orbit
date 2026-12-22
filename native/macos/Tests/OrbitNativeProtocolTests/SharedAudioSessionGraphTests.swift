@@ -37,7 +37,7 @@ final class SharedAudioSessionGraphTests: XCTestCase {
     func testCaptureEndingDuringPlaybackKeepsTheGraphUntilPlaybackEnds() {
         let session = SharedAudioSession()
         let previousEngine = session.engine
-        session.captureDidStart()
+        session.captureDidStart(streamID: "11111111-2222-4333-8444-555555555555")
         session.playbackActivity.update(active: true, playbackID: "answer")
 
         session.captureDidStop()
@@ -52,7 +52,7 @@ final class SharedAudioSessionGraphTests: XCTestCase {
     func testPlaybackEndingDuringCaptureKeepsTheGraphUntilCaptureEnds() {
         let session = SharedAudioSession()
         let previousEngine = session.engine
-        session.captureDidStart()
+        session.captureDidStart(streamID: "11111111-2222-4333-8444-555555555555")
         session.playbackActivity.update(active: true, playbackID: "answer")
 
         session.playbackActivity.update(active: false, playbackID: nil)

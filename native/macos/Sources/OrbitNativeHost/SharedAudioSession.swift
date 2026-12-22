@@ -1,6 +1,7 @@
 import AVFoundation
 import CoreAudio
 import OrbitNativeProtocol
+import OrbitNativeState
 
 /// Main-thread player updates; relay-worker reads. Never used by an audio tap.
 final class PlaybackActivity {
@@ -38,7 +39,8 @@ package struct AudioRouteDevices: Equatable {
 
 /// One graph owns microphone processing and every TTS sample. The player never
 /// changes format while recording: its 48 kHz mono connection is fixed.
-/// All control methods are called on the application's main thread, not a tap.
+/// All control methods are called on the application's main thread, not a tap;
+/// only an engine's stop is said off it (`sayEngineStops`).
 /// Idle construction, observation and stop do not create an audio graph.
 package final class SharedAudioSession {
     private final class Graph {
@@ -70,6 +72,11 @@ package final class SharedAudioSession {
     private var observedRoute: AudioRouteDevices?
     private var observer: NSObjectProtocol?
     package var configurationChanged: ((AudioRouteDevices?, AudioRouteDevices) -> Void)?
+    /// The live microphone stream and what to tell when its engine stops:
+    /// set and cleared on main, taken on the engine's notification queue.
+    private let stopLock = NSLock()
+    private var stopNotice = EngineStopNotice()
+    private var sayStop: ((String) -> Void)?
 
     package init() {}
 
@@ -78,14 +85,37 @@ package final class SharedAudioSession {
         if let graph { return graph }
         let created = Graph()
         graph = created
+        // The engine stops itself and posts this on a queue of its own. The
+        // stop is said there, at once: the main thread may be held, as it was
+        // for 3.3 s on 2026-12-22. What follows is decided on main, as before.
         observer = NotificationCenter.default.addObserver(
-            forName: .AVAudioEngineConfigurationChange, object: created.engine, queue: .main
+            forName: .AVAudioEngineConfigurationChange, object: created.engine, queue: nil
         ) { [weak self] _ in
-            guard let self, self.graph != nil else { return }
-            let route = self.takeRouteObservation()
-            self.configurationChanged?(route.previous, route.current)
+            self?.engineSaidStop()
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.graph != nil else { return }
+                let route = self.takeRouteObservation()
+                self.configurationChanged?(route.previous, route.current)
+            }
         }
         return created
+    }
+
+    /// What tells the live microphone stream's engine stop: `say` runs once
+    /// per stop, on the engine's notification queue (`EngineStopNotice`).
+    package func sayEngineStops(_ say: @escaping (String) -> Void) {
+        stopLock.lock()
+        sayStop = say
+        stopLock.unlock()
+    }
+
+    /// On the engine's notification queue, never main: no engine call here.
+    private func engineSaidStop() {
+        stopLock.lock()
+        let streamID = stopNotice.engineStopped()
+        let say = sayStop
+        stopLock.unlock()
+        if let streamID { say?(streamID) }
     }
 
     /// The default devices now and the ones last seen, read as a configuration
@@ -204,8 +234,21 @@ package final class SharedAudioSession {
         graph?.player.stop()
     }
 
-    func captureDidStart() { captureActive = true }
-    func captureDidStop() { captureActive = false }
+    /// `streamID`'s engine started and its tap delivers; a stop or a restart
+    /// disables it. Its engine's stop is said only in between.
+    func captureDidStart(streamID: String) {
+        captureActive = true
+        stopLock.lock()
+        stopNotice.streamLive(streamID)
+        stopLock.unlock()
+    }
+
+    func captureDidStop() {
+        captureActive = false
+        stopLock.lock()
+        stopNotice.streamEnded()
+        stopLock.unlock()
+    }
 
     package func startPlayback() throws {
         // A later text-only response must not restart VoiceProcessingIO's input

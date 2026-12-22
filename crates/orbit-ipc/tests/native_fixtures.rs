@@ -87,6 +87,7 @@ fn event_name(event: &NativeEvent) -> &'static str {
         NativeEvent::LocalRearm { .. } => "local_rearm",
         NativeEvent::CalendarInvalidated { .. } => "calendar_invalidated",
         NativeEvent::Gap { .. } => "gap",
+        NativeEvent::AudioEngineStopped { .. } => "audio_engine_stopped",
         NativeEvent::AudioEngineRestarting { .. } => "audio_engine_restarting",
         NativeEvent::Audio { .. } => "audio",
         NativeEvent::PlaybackProgress { .. } => "playback_progress",

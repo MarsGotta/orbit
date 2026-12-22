@@ -49,18 +49,23 @@ impl Runtime {
                 }
                 "audio" => self.on_native_audio(&mut event).await,
                 "gap" => self.on_native_gap(&event).await,
-                "audio_engine_restarting" => {
-                    self.audio.note_engine_restarting(&event).map(|noted| {
-                        if let Some((stop, held)) = noted {
-                            self.log(
-                                "audio_engine_restarting",
-                                &[
-                                    ("stop_in_chain", &stop.to_string()),
-                                    ("call_held", if held { "true" } else { "false" }),
-                                ],
-                            );
-                        }
-                    })
+                // The helper's word that a stream's engine stopped (said
+                // as it posts, off its main thread) or is restarting.
+                "audio_engine_stopped" | "audio_engine_restarting" => {
+                    let restarting = event_name == "audio_engine_restarting";
+                    self.audio
+                        .note_engine_hold(&event, restarting)
+                        .map(|noted| {
+                            if let Some((hold, held)) = noted {
+                                self.log(
+                                    &event_name,
+                                    &[
+                                        ("stop_in_chain", &hold.stop_in_chain()),
+                                        ("call_held", if held { "true" } else { "false" }),
+                                    ],
+                                );
+                            }
+                        })
                 }
                 "error" => self.on_native_error(&event).await,
                 "microphone_activity" => self.on_microphone_activity(&event).await,

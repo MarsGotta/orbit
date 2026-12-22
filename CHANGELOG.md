@@ -15,6 +15,11 @@ English and Spanish; labels quoted below may use either language.
   refuses with `capture_stopped`, which passes and can be asked again;
   `helper_quitting` and `daemon_disconnected` name the other two causes.
   Only your own stop says `privacy_stopped`.
+- A call whose engine macOS stops while the helper's main thread is held no
+  longer risks a `no_audio` cut before the helper notices: the helper now
+  says `audio_engine_stopped` the moment the engine posts its stop, on the
+  engine's own queue, and the call waits as it does for a restart, up to the
+  same 10 s from its last frame.
 
 ## [0.18.1] - 2026-12-22
 
