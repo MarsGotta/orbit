@@ -60,10 +60,14 @@ MAX_ZIP_BYTES = 64 * 1024 * 1024
 # uncompressed, about half of it.
 MAX_TOTAL_BYTES = 128 * 1024 * 1024
 # The same per member: a member larger than anything the bundle ships is not
-# the bundle. The largest is the third-party driver at 31,918,688 B, 1.56 MiB
-# under this; a driver update that outgrows it is refused with both numbers,
-# and only then does this move, because only then is a larger member ours.
-MAX_MEMBER_BYTES = 32 * 1024 * 1024
+# the bundle. Measured in the signed 0.18.0 archive: MacOS/Orbit 33,089,376 B,
+# the third-party driver 31,918,752 B, MacOS/OrbitNative 4,149,296 B. The
+# 0.18.1 build (Tauri 2.13 and the other dependency updates) grew MacOS/Orbit
+# to 33,664,528 B, over the old 32 MiB, and was refused with both numbers:
+# that larger member is ours. 48 MiB leaves about 14 MiB, roughly 25 releases
+# of that growth, before a member must be measured again; it still refuses a
+# member twice the driver's size.
+MAX_MEMBER_BYTES = 48 * 1024 * 1024
 # Central-directory entries parsed before zipfile allocates one object each.
 # The nested engine app and the third-party notice bring the synthetic tree to
 # 24 members (25 with a stapled ticket); 128 leaves room for explicit
