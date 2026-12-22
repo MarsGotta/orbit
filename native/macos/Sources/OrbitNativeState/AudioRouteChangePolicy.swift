@@ -21,15 +21,16 @@ public enum AudioRouteChangePolicy {
     /// or channels change, `AVAudioEngine` stops by itself and posts the same
     /// notification with the same devices; nobody restarted it (2026-12-21: a
     /// call's voice-processing aggregate reconfigured 307 ms into its start and
-    /// the call heard 0 frames). `recentEngineRestart`: this stream's engine was
-    /// already restarted for such a stop within `AudioEngineRestart.window`.
+    /// the call heard 0 frames). `engineStopInChain`: this stop's number in
+    /// its stream's chain (`AudioEngineRestart.stopNumber`); past
+    /// `AudioEngineRestart.restartsPerChain` the restarts are a loop and it cuts.
     /// `recoveryInFlight`: a recovery of this stream is under way and owns it.
     public static func decide(stopped: Bool, closing: Bool, microphone: CaptureSlot,
                               processing: AudioProcessingMode, playback: Bool,
                               failure: String? = nil, recovering: Bool = false,
                               routeChanged: Bool?, purpose: NativeMicrophonePurpose?,
                               meetingUnderneath: Bool = false, engineRunning: Bool = true,
-                              recentEngineRestart: Bool = false,
+                              engineStopInChain: Int = 1,
                               recoveryInFlight: Bool = false) -> AudioRouteChangeAction {
         guard !stopped else { return .none(reason: "privacy_stopped") }
         // Whoever came first (the notification or the watchdog) recovers; what
@@ -41,7 +42,8 @@ public enum AudioRouteChangePolicy {
             guard microphone == .active || recovering, !engineRunning else {
                 return .none(reason: "route_unchanged")
             }
-            return recentEngineRestart ? .stop(reason: "audio_engine_stopped_again") : .restartStoppedEngine
+            return engineStopInChain > AudioEngineRestart.restartsPerChain
+                ? .stop(reason: "audio_engine_stopped_again") : .restartStoppedEngine
         }
         if microphone == .active || recovering {
             guard routeChanged != nil else { return .stop(reason: "audio_route_unobservable") }
@@ -63,35 +65,60 @@ public enum AudioRouteChangePolicy {
     }
 }
 
-/// The last restart of a stream's engine after macOS stopped it, in seconds of
-/// the host's uptime when that restart had started the new engine.
+/// The last restart of a stream's engine after macOS stopped it: which stop of
+/// its chain it answered, and when, in seconds of the host's uptime, the new
+/// engine had started and the restart was over.
+///
+/// What the bound protects: a restart that itself makes macOS reconfigure and
+/// stop the engine again, which would otherwise restart, cut playback and open
+/// a gap forever. A stop of the same stream seen within `window` of the end of
+/// the restart before it continues that chain; the stop past
+/// `restartsPerChain` cuts as `audio_engine_stopped_again`. A whole window
+/// with no stop ends the chain, and the next stop is the first of a new one.
+///
+/// Why these sizes, from the Macs measured (2026-12-21 and 2026-12-22): a
+/// stop a restart causes is seen within about 1.3 s of that restart's end,
+/// since the measured engine stopped 307 ms after it started and the watchdog
+/// ticks every second, notification or not. Real stops come that fast too: a
+/// rate change and its return 2 s later stopped a meeting's engine twice, the
+/// second stop 1.8 s after a 178 ms restart (each seen 0.62 s after its
+/// change), and a call's voice processing stopped its engine at the start in
+/// 3 of 7 calls, restarts that took 2.3 s and 2.5 s and never stopped it
+/// again. No real loop has been seen. No window tells a loop from such real
+/// changes, so the chain does: three restarts take a call's start stop plus a
+/// change and its return; the fourth stop cuts. The 5 s window is nearly four
+/// times the 1.3 s a looping stop needs, as the main thread was held about
+/// 2 s by a voice-processing restart and a tick can come late. A loop is cut
+/// after three restarts: about 3 × (2.5 s + 1.3 s) = 11.4 s from its first
+/// stop with voice processing, 3 × (0.18 s + 1.3 s) = 4.4 s for a meeting,
+/// and at most 3 × (2.5 s + 5 s) = 22.5 s if each stop came just inside the
+/// window.
+///
+/// What it does not limit: stops of the same stream more than 5 s apart are
+/// recovered however many there are, another stream starts its own chain, and
+/// a change of device is decided apart.
 public struct AudioEngineRestart: Equatable, Sendable {
-    /// What it protects: a restart that itself makes macOS reconfigure and stop
-    /// the engine again, which would otherwise restart, cut playback and open a
-    /// gap over and over. Why 5 s: in the call measured on a Mac (2026-12-21)
-    /// the engine stopped 307 ms after it started, the notification arrived at
-    /// 443 ms and the watchdog cut at 537 ms; it stopped once per start. The
-    /// watchdog ticks every second, so a stop a restart causes is seen within
-    /// about 1.3 s of that restart's start, notification or not; 5 s is nearly
-    /// four times that. It counts from when the new engine started: the 536 ms
-    /// and 440 ms the voice-processing aggregate took to configure before
-    /// starting are not in it. What it does not limit: a stop more than 5 s
-    /// after a restart is recovered again, however many there are, and a change
-    /// of device is decided apart.
     public static let window: TimeInterval = 5
+    public static let restartsPerChain = 3
 
     public let streamID: String
-    public let startedAt: TimeInterval
+    /// The number of the stop this restart answered within its chain, from 1.
+    public let stopInChain: Int
+    public let finishedAt: TimeInterval
 
-    public init(streamID: String, startedAt: TimeInterval) {
+    public init(streamID: String, stopInChain: Int, finishedAt: TimeInterval) {
         self.streamID = streamID
-        self.startedAt = startedAt
+        self.stopInChain = stopInChain
+        self.finishedAt = finishedAt
     }
 
-    /// Whether a stop of `streamID` seen at `now` follows this restart within
-    /// the window. A time before the restart is read as within it.
-    public func isRecent(streamID: String?, now: TimeInterval) -> Bool {
-        streamID == self.streamID && now < startedAt + Self.window
+    /// The number of a stop of `streamID` seen at `now` in its chain: the one
+    /// after `last` within the window, or 1. A time before `last` ended is
+    /// read as within it.
+    public static func stopNumber(after last: AudioEngineRestart?, streamID: String?,
+                                  now: TimeInterval) -> Int {
+        guard let last, streamID == last.streamID, now < last.finishedAt + window else { return 1 }
+        return last.stopInChain + 1
     }
 }
 

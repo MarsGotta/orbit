@@ -20,14 +20,14 @@ extension OrbitApplication {
         // follows the new device too. A pipe that is gone has already stopped
         // the capture, and that stop's cleanup or epoch is what closes here.
         let engineRunning = audioSession.engineRunning
+        let stopInChain = AudioEngineRestart.stopNumber(after: audioEngineRestart,
+            streamID: microphone.streamID, now: ProcessInfo.processInfo.systemUptime)
         let decision = AudioRouteChangePolicy.decide(stopped: latch.stopped,
             closing: quitRequested || privacyCleanupInFlight > 0,
             microphone: microphone.slot, processing: audioSession.mode, playback: playback.playing,
             routeChanged: current.changed(from: previous), purpose: microphonePurpose,
             meetingUnderneath: microphoneMeeting || systemAudio.slot.isActive,
-            engineRunning: engineRunning,
-            recentEngineRestart: audioEngineRestart?.isRecent(streamID: microphone.streamID,
-                now: ProcessInfo.processInfo.systemUptime) == true,
+            engineRunning: engineRunning, engineStopInChain: stopInChain,
             recoveryInFlight: audioRouteRecoveryInFlight)
         recordRouteChange(decision, previous: previous, current: current,
                           engineRunning: engineRunning, foundBy: foundBy)
@@ -42,7 +42,7 @@ extension OrbitApplication {
             audioSession.stopIfIdle()
             publishState()
         case .restartMicrophone, .restartMicrophoneCancellingVoiceNote, .restartStoppedEngine:
-            restartMicrophone(after: decision, devices: current)
+            restartMicrophone(after: decision, devices: current, engineStopInChain: stopInChain)
         }
     }
 
@@ -92,7 +92,8 @@ extension OrbitApplication {
     /// Drains the microphone, then starts the same stream again
     /// (`resumeMicrophoneAfterRoute`): a meeting's on the new device, a
     /// stream whose engine macOS stopped on the same devices in its mode.
-    private func restartMicrophone(after decision: AudioRouteChangeAction, devices: AudioRouteDevices) {
+    private func restartMicrophone(after decision: AudioRouteChangeAction, devices: AudioRouteDevices,
+                                   engineStopInChain: Int) {
         // The voice note ends with the route gap the new stream opens
         // with (the daemon cancels it and says so); the meeting goes on.
         if decision == .restartMicrophoneCancellingVoiceNote { microphonePurpose = .meeting }
@@ -106,7 +107,8 @@ extension OrbitApplication {
         let restart = MicrophoneRouteRestart(streamID: streamID, sampleRate: sampleRate,
             epoch: privacyEpoch, routeEpoch: audioRouteEpoch, wasListening: assistantTrigger.isListening,
             engineStopped: engineStopped, processing: audioSession.mode,
-            pipelineID: audioSession.pipelineID, devices: devices, playback: playback.playing)
+            pipelineID: audioSession.pipelineID, devices: devices, playback: playback.playing,
+            engineStopInChain: engineStopInChain)
         // Reuse the existing cleanup admission: a privacy stop during the
         // drain still runs in full and invalidates this epoch before restart.
         audioRouteRecoveringStreamID = streamID
@@ -168,13 +170,14 @@ extension OrbitApplication {
                 continuingPipeline: sameEngine ? restart.pipelineID : nil)
             if sameEngine {
                 self.audioEngineRestart = AudioEngineRestart(streamID: streamID,
-                    startedAt: ProcessInfo.processInfo.systemUptime)
+                    stopInChain: restart.engineStopInChain, finishedAt: ProcessInfo.processInfo.systemUptime)
                 self.diagnostics.recordOffMain("audio_engine_restarted", [
                     "processing": restart.processing.rawValue,
                     "purpose": self.microphonePurpose?.rawValue ?? "unknown",
                     "playback": restart.playback ? "true" : "false",
                     "input": restart.devices.input.map { String($0) } ?? "unknown",
-                    "output": restart.devices.output.map { String($0) } ?? "unknown"
+                    "output": restart.devices.output.map { String($0) } ?? "unknown",
+                    "stop_in_chain": String(restart.engineStopInChain)
                 ])
             }
             if restart.wasListening {
@@ -208,4 +211,7 @@ struct MicrophoneRouteRestart {
     let devices: AudioRouteDevices
     /// Something was playing when the engine stopped (diagnostics only).
     let playback: Bool
+    /// The stop's number in its stream's chain (`AudioEngineRestart`); read
+    /// only when macOS stopped the engine.
+    let engineStopInChain: Int
 }

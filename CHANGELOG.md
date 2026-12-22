@@ -38,9 +38,11 @@ English and Spanish; labels quoted below may use either language.
   `voice_processing_state_lost` and a meeting's or a note's microphone stayed
   stopped. The same stream now starts again in its mode, with a hole named
   `audio_engine_restarted`, and a voice note goes on across it instead of
-  being cancelled as a change of device. A second stop within 5 s ends it as
-  `audio_engine_stopped_again`, and the watchdog's other cuts say whether
-  voice processing was off, bypassed or lost its playback reference.
+  being cancelled as a change of device. Only a loop ends it: a fourth stop
+  in a row, each within 5 s of the restart before it, ends it as
+  `audio_engine_stopped_again`, so a rate change and its return 2 s later
+  no longer cut a meeting. The watchdog's other cuts say whether voice
+  processing was off, bypassed or lost its playback reference.
 
 ## [0.18.0] - 2026-12-05
 

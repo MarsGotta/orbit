@@ -108,12 +108,12 @@ final class AudioRouteChangePolicyTests: XCTestCase {
                                microphone: CaptureSlot = .active, processing: AudioProcessingMode,
                                playback: Bool = false, recovering: Bool = false,
                                routeChanged: Bool? = false, purpose: NativeMicrophonePurpose?,
-                               meetingUnderneath: Bool = false, recentEngineRestart: Bool = false,
+                               meetingUnderneath: Bool = false, engineStopInChain: Int = 1,
                                recoveryInFlight: Bool = false) -> AudioRouteChangeAction {
         AudioRouteChangePolicy.decide(stopped: stopped, closing: closing, microphone: microphone,
             processing: processing, playback: playback, recovering: recovering,
             routeChanged: routeChanged, purpose: purpose, meetingUnderneath: meetingUnderneath,
-            engineRunning: false, recentEngineRestart: recentEngineRestart,
+            engineRunning: false, engineStopInChain: engineStopInChain,
             recoveryInFlight: recoveryInFlight)
     }
 
@@ -152,36 +152,128 @@ final class AudioRouteChangePolicyTests: XCTestCase {
         }
     }
 
-    func testASecondStopWithinTheWindowCutsWithItsOwnCause() {
+    func testAStopPastTheChainCutsWithItsOwnCauseForEveryHolder() {
         for holder in holders {
-            XCTAssertEqual(stoppedEngine(processing: holder.processing, purpose: holder.purpose,
-                meetingUnderneath: holder.meeting, recentEngineRestart: true),
-                .stop(reason: "audio_engine_stopped_again"))
+            for number in 1...3 {
+                XCTAssertEqual(stoppedEngine(processing: holder.processing, purpose: holder.purpose,
+                    meetingUnderneath: holder.meeting, engineStopInChain: number), .restartStoppedEngine)
+            }
+            for number in [4, 5] {
+                XCTAssertEqual(stoppedEngine(processing: holder.processing, purpose: holder.purpose,
+                    meetingUnderneath: holder.meeting, engineStopInChain: number),
+                    .stop(reason: "audio_engine_stopped_again"))
+            }
+        }
+        XCTAssertEqual(AudioEngineRestart.restartsPerChain, 3)
+    }
+
+    func testTheChainCountsOnlyThisStreamAndOnlyFiveSecondsFromTheRestartsEnd() {
+        let last = AudioEngineRestart(streamID: "stream-1", stopInChain: 2, finishedAt: 100)
+        func number(_ streamID: String?, _ now: TimeInterval) -> Int {
+            AudioEngineRestart.stopNumber(after: last, streamID: streamID, now: now)
+        }
+        XCTAssertEqual(number("stream-1", 100), 3)
+        XCTAssertEqual(number("stream-1", 101.8), 3)
+        XCTAssertEqual(number("stream-1", 104.99), 3)
+        XCTAssertEqual(number("stream-1", 105), 1)
+        XCTAssertEqual(number("stream-2", 100.5), 1)
+        XCTAssertEqual(number(nil, 100.5), 1)
+        // A time before the restart ended is never read as long after it.
+        XCTAssertEqual(number("stream-1", 99), 3)
+        XCTAssertEqual(AudioEngineRestart.stopNumber(after: nil, streamID: "stream-1", now: 100), 1)
+        XCTAssertEqual(AudioEngineRestart.window, 5)
+    }
+
+    /// A stop of `streamID` seen at `at`, and how long its restart takes if
+    /// it gets one.
+    private struct EngineStop {
+        let streamID: String
+        let at: TimeInterval
+        let restartTakes: TimeInterval
+    }
+
+    /// Stops run through the policy as the app runs them: each one numbered
+    /// from the last restart, which is recorded when it ends.
+    private func run(_ stops: [EngineStop], processing: AudioProcessingMode = .unprocessed,
+                     purpose: NativeMicrophonePurpose? = .meeting) -> [AudioRouteChangeAction] {
+        var last: AudioEngineRestart?
+        return stops.map { stop in
+            let number = AudioEngineRestart.stopNumber(after: last, streamID: stop.streamID, now: stop.at)
+            let action = stoppedEngine(processing: processing, purpose: purpose, engineStopInChain: number)
+            if action == .restartStoppedEngine {
+                last = AudioEngineRestart(streamID: stop.streamID, stopInChain: number,
+                                          finishedAt: stop.at + stop.restartTakes)
+            }
+            return action
         }
     }
 
-    func testTheRestartWindowCountsOnlyThisStreamAndOnlyFiveSeconds() {
-        let restart = AudioEngineRestart(streamID: "stream-1", startedAt: 100)
-        XCTAssertTrue(restart.isRecent(streamID: "stream-1", now: 100))
-        XCTAssertTrue(restart.isRecent(streamID: "stream-1", now: 100.54))
-        XCTAssertTrue(restart.isRecent(streamID: "stream-1", now: 104.99))
-        XCTAssertFalse(restart.isRecent(streamID: "stream-1", now: 105))
-        XCTAssertFalse(restart.isRecent(streamID: "stream-2", now: 100.5))
-        XCTAssertFalse(restart.isRecent(streamID: nil, now: 100.5))
-        // A time before the restart is never read as long after it.
-        XCTAssertTrue(restart.isRecent(streamID: "stream-1", now: 99))
-        XCTAssertEqual(AudioEngineRestart.window, 5)
+    /// `count` restarts, each followed by a stop `stopAfter` seconds after it ends.
+    private func loop(count: Int, restartTakes: TimeInterval, stopAfter: TimeInterval) -> [EngineStop] {
+        (0..<count).map { lap in
+            EngineStop(streamID: "stream-1", at: 10 + Double(lap) * (restartTakes + stopAfter),
+                       restartTakes: restartTakes)
+        }
+    }
+
+    func testARateChangeAndItsReturnTwoSecondsLaterDoNotCut() {
+        // Measured on a meeting (2026-12-22): the restart took 178 ms and the
+        // return's stop came 1.8 s after it ended.
+        let stops = [EngineStop(streamID: "stream-1", at: 52.723, restartTakes: 0.178),
+                     EngineStop(streamID: "stream-1", at: 54.723, restartTakes: 0.178)]
+        XCTAssertEqual(run(stops), [.restartStoppedEngine, .restartStoppedEngine])
+    }
+
+    func testACallsStartStopThenARealChangeAndItsReturnDoNotCut() {
+        // The call's start stop restarts in 2.5 s; a change comes 1.8 s later
+        // and its return 1.8 s after that restart.
+        let stops = [EngineStop(streamID: "stream-1", at: 10, restartTakes: 2.5),
+                     EngineStop(streamID: "stream-1", at: 14.3, restartTakes: 2.5),
+                     EngineStop(streamID: "stream-1", at: 18.6, restartTakes: 2.5)]
+        XCTAssertEqual(run(stops, processing: .voiceProcessing, purpose: nil),
+                       [.restartStoppedEngine, .restartStoppedEngine, .restartStoppedEngine])
+    }
+
+    func testALoopIsCutOnItsFourthStop() {
+        let cut = AudioRouteChangeAction.stop(reason: "audio_engine_stopped_again")
+        let restart = AudioRouteChangeAction.restartStoppedEngine
+        // A call: 2.5 s restarts, each stopped as soon as the watchdog can see it.
+        XCTAssertEqual(run(loop(count: 4, restartTakes: 2.5, stopAfter: 1.3),
+                           processing: .voiceProcessing, purpose: nil), [restart, restart, restart, cut])
+        // A meeting, and stops that come just inside the window.
+        XCTAssertEqual(run(loop(count: 4, restartTakes: 0.178, stopAfter: 0.5)),
+                       [restart, restart, restart, cut])
+        XCTAssertEqual(run(loop(count: 4, restartTakes: 2.5, stopAfter: 4.99),
+                           processing: .voiceProcessing, purpose: nil), [restart, restart, restart, cut])
+    }
+
+    func testAChainStartsAgainAfterAQuietWindow() {
+        let restart = AudioRouteChangeAction.restartStoppedEngine
+        var stops = loop(count: 3, restartTakes: 0.2, stopAfter: 1)
+        // The third restart ended at 12.6: a whole window passes with no stop.
+        stops += [EngineStop(streamID: "stream-1", at: 17.7, restartTakes: 0.2),
+                  EngineStop(streamID: "stream-1", at: 18.8, restartTakes: 0.2),
+                  EngineStop(streamID: "stream-1", at: 20.0, restartTakes: 0.2),
+                  EngineStop(streamID: "stream-1", at: 21.2, restartTakes: 0.2)]
+        XCTAssertEqual(run(stops), [restart, restart, restart, restart, restart, restart,
+                                    .stop(reason: "audio_engine_stopped_again")])
+    }
+
+    func testAnotherStreamDoesNotInheritTheChain() {
+        var stops = loop(count: 3, restartTakes: 0.2, stopAfter: 1)
+        stops.append(EngineStop(streamID: "stream-2", at: 13, restartTakes: 0.2))
+        XCTAssertEqual(run(stops), [AudioRouteChangeAction](repeating: .restartStoppedEngine, count: 4))
     }
 
     func testPrivacyAndClosingStillWinOverAStoppedEngine() {
         for holder in holders {
-            for recent in [false, true] {
+            for number in [1, 4] {
                 XCTAssertEqual(stoppedEngine(stopped: true, processing: holder.processing, purpose: holder.purpose,
-                    recentEngineRestart: recent, recoveryInFlight: true), .none(reason: "privacy_stopped"))
+                    engineStopInChain: number, recoveryInFlight: true), .none(reason: "privacy_stopped"))
                 XCTAssertEqual(stoppedEngine(closing: true, processing: holder.processing, purpose: holder.purpose,
-                    recentEngineRestart: recent), .none(reason: "closing_or_draining"))
+                    engineStopInChain: number), .none(reason: "closing_or_draining"))
                 XCTAssertEqual(stoppedEngine(closing: true, microphone: .idle, processing: holder.processing,
-                    recovering: true, purpose: holder.purpose, recentEngineRestart: recent),
+                    recovering: true, purpose: holder.purpose, engineStopInChain: number),
                     .none(reason: "closing_or_draining"))
             }
         }
@@ -223,7 +315,7 @@ final class AudioRouteChangePolicyTests: XCTestCase {
             engineRunning: true, voiceProcessing: healthyVoiceProcessing), .none)
         XCTAssertEqual(AudioRouteChangePolicy.decide(stopped: false, closing: false, microphone: .active,
             processing: .voiceProcessing, playback: false, routeChanged: false, purpose: nil,
-            engineRunning: true, recentEngineRestart: true), .none(reason: "route_unchanged"))
+            engineRunning: true, engineStopInChain: 4), .none(reason: "route_unchanged"))
     }
 
     private let healthyVoiceProcessing = AudioProcessingObservation(mode: .voiceProcessing, enabled: true,

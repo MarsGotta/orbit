@@ -650,9 +650,11 @@ provenance. A notification with the same devices and a running engine has no
 effect, even if the format changed. When macOS stops the engine itself with the
 same devices (its hardware rate or channels changed), the microphone's stream
 starts again under the same `stream_id`, in the same mode and, for that restart
-only, the same `pipeline_id`, after a `gap` with `reason:"audio_engine_restarted"`;
-a second stop within 5 s of that restart stops capture with
-`audio_engine_stopped_again`. A one-second watchdog finds a stopped engine even
+only, the same `pipeline_id`, after a `gap` with `reason:"audio_engine_restarted"`.
+Stops of the same stream each within 5 s of the end of the restart before them
+form a chain; three are restarted and the fourth stops capture with
+`audio_engine_stopped_again`. A whole 5 s with no stop ends the chain, and
+another stream starts its own. A one-second watchdog finds a stopped engine even
 without the notification and recovers it the same way; with voice processing it
 also checks processing, bypass and the reference, each with its own cause
 (`voice_processing_disabled`, `voice_processing_bypassed`,
