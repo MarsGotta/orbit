@@ -315,9 +315,10 @@ async fn nothing_remote_rearms_the_users_stop() {
 
 #[tokio::test]
 async fn a_privacy_stopped_refusal_is_not_taken_for_the_users_stop() {
-    // The helper refuses with `privacy_stopped` while its latch is set and
-    // also while a capture stop is still cleaning up. Only its `state` says
-    // which; a refusal alone must never become a durable stop.
+    // The helper refuses with `privacy_stopped` only while its latch is set
+    // (a capture stop still cleaning up says `capture_stopped`), but only its
+    // `state` is latch evidence: a refusal alone, even a late one or one from
+    // an older helper, must never become a durable stop.
     let directory = tempfile::tempdir().unwrap();
     let (mut runtime, mut helper) = fixture(directory.path()).unwrap();
     runtime.diagnostics = Some(crate::diagnostics::DiagnosticLog::in_root(directory.path()));

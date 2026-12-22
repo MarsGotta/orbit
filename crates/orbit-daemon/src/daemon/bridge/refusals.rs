@@ -100,6 +100,10 @@ impl Runtime {
 
 fn general_code(code: &str) -> Option<Refusal> {
     Some(match code {
+        // The helper's own latch only: its other stops have codes of their
+        // own (`HostStop` in the helper), and none of them is the user's:
+        // `capture_stopped` is an interruption below, `daemon_disconnected`
+        // and `helper_quitting` are the helper's own codes (`HelperCode`).
         "privacy_stopped" => Refusal::PrivacyStopped { since_ms: None },
         "helper_not_connected" | "helper_not_running" => Refusal::HelperNotRunning,
         // The helper's main thread held a full backlog, its general lane
@@ -241,6 +245,44 @@ fn helper_code(code: &str) -> Refusal {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every stop the helper refuses with (`HostStop`, read from its Swift
+    /// source) is a refusal this side knows by name, never a reply it cannot
+    /// read, and only the latch says the user stopped Orbit.
+    #[test]
+    fn every_stop_the_helper_names_is_known_and_only_the_latch_is_the_users() {
+        let swift =
+            include_str!("../../../../../native/macos/Sources/OrbitNativeProtocol/HostStop.swift");
+        let codes: Vec<&str> = swift
+            .lines()
+            .filter_map(|line| line.trim().strip_prefix("case "))
+            .filter_map(|case| case.split('"').nth(1))
+            .collect();
+        assert_eq!(
+            codes,
+            [
+                "privacy_stopped",
+                "helper_quitting",
+                "daemon_disconnected",
+                "capture_stopped"
+            ]
+        );
+        for code in codes {
+            let refusal = Runtime::bridge_refusal_code(code);
+            assert!(
+                !matches!(
+                    refusal,
+                    Refusal::HelperReplyInvalid { .. } | Refusal::HelperNotRunning
+                ),
+                "{code}: {refusal}"
+            );
+            assert_eq!(
+                matches!(refusal, Refusal::PrivacyStopped { .. }),
+                code == "privacy_stopped",
+                "{code}: {refusal}"
+            );
+        }
+    }
 
     #[test]
     fn source_command_failure_says_it_was_local_and_keeps_the_cause() -> anyhow::Result<()> {

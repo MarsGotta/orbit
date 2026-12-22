@@ -25,6 +25,10 @@ const helperMessages: Record<HelperCode, string> = {
     "El calendario pedido no está disponible para esta lectura. Su contenido sigue sin conocerse.",
   capture_clock_unavailable:
     "El helper no pudo comprobar el reloj de la captura. No se entregó ninguna lectura; vuelve a pedirla.",
+  daemon_disconnected:
+    "El helper de Orbit en ese Mac había dejado de oír al servicio de Orbit y no hizo la petición. Se reconecta con el siguiente latido; vuelve a pedirlo en unos segundos.",
+  helper_quitting:
+    "El helper de Orbit en ese Mac se está cerrando y no hizo la petición. Repetirla no sirve hasta que Orbit vuelva a estar abierto en ese Mac.",
   invalid_calendar_request:
     "El helper rechazó los parámetros de la lectura de calendario. Corrígelos antes de volver a pedirla.",
   invalid_screen_inventory:

@@ -113,7 +113,9 @@ where
         let hello = command("hello", json!({}))?;
         record_bridge_command(&pending_commands, &hello).await?;
         tokio::time::timeout(WRITE_TIMEOUT, write(&mut writer, hello)).await??;
-        let mut heartbeat = tokio::time::interval(std::time::Duration::from_secs(2));
+        let mut heartbeat = tokio::time::interval(std::time::Duration::from_millis(
+            orbit_core::wire::native::DAEMON_HEARTBEAT_INTERVAL_MS,
+        ));
         heartbeat.tick().await;
         loop {
             let value = tokio::select! {

@@ -47,7 +47,6 @@ public enum WindowSelectionFailure: String, Error, Equatable {
     case invalidBinding = "invalid_window_binding"
     case selectionUnavailable = "screen_selection_unavailable"
     case selectionExpired = "screen_selection_expired"
-    case privacyStopped = "privacy_stopped"
     case identityChanged = "window_identity_changed"
     case captureBusy = "screenshot_busy"
     case captureExpired = "screenshot_expired"
@@ -109,10 +108,12 @@ public struct WindowSelectionPolicy {
         available = issued
     }
 
+    /// `stop` is what stops the helper's privacy-gated work now
+    /// (`HostStop.current`): it is thrown, under its own code.
     public mutating func consume(_ binding: WindowBinding?, now: UInt64,
-                                 privacyGeneration: UInt64, privacyStopped: Bool,
+                                 privacyGeneration: UInt64, stop: HostStop?,
                                  kind: WindowCaptureKind = .screenshot) throws -> WindowCapturePermit {
-        guard !privacyStopped else { throw WindowSelectionFailure.privacyStopped }
+        if let stop { throw stop }
         guard !capturePending else { throw WindowSelectionFailure.captureBusy }
         guard let binding, binding.isWellFormed else { throw WindowSelectionFailure.invalidBinding }
         guard binding.native_instance_id == nativeInstanceID, binding.privacy_generation == privacyGeneration,
@@ -133,10 +134,11 @@ public struct WindowSelectionPolicy {
     }
 
     public func validate(_ permit: WindowCapturePermit, now: UInt64, privacyGeneration: UInt64,
-                         privacyStopped: Bool, descriptorHash: String?) throws {
-        guard !privacyStopped, permit.binding.privacy_generation == privacyGeneration else {
-            throw WindowSelectionFailure.privacyStopped
-        }
+                         stop: HostStop?, descriptorHash: String?) throws {
+        if let stop { throw stop }
+        // The epoch moves only when capture stops: with nothing stopping it
+        // now, a stop came and went since the permit was issued.
+        guard permit.binding.privacy_generation == privacyGeneration else { throw HostStop.captureStopped }
         guard pending == permit, deliveryAllowed, now >= permit.startedNanoseconds,
               now < permit.deadlineNanoseconds else { throw WindowSelectionFailure.captureExpired }
         guard descriptorHash == permit.binding.descriptor_hash else {

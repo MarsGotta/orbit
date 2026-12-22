@@ -592,6 +592,47 @@ async fn nothing_is_read_before_the_helper_announces_its_calendar_backend() -> R
     Ok(())
 }
 
+/// A read the helper refuses while its capture is stopping, while it does
+/// not hear the daemon or while it quits says that cause. None is the user's
+/// stop, none a read that failed or a reply the daemon cannot read, and
+/// asking again sends the read again: each passes.
+#[tokio::test]
+async fn a_read_refused_by_a_stop_that_is_not_the_users_names_its_own_cause() -> Result<()> {
+    for (code, said) in [
+        (
+            "capture_stopped",
+            json!({"code":"read_interrupted","cause":{"kind":"capture_stopped"},
+                "retry":{"kind":"check_outcome"}}),
+        ),
+        (
+            "daemon_disconnected",
+            json!({"code":"helper_refused","helper_code":"daemon_disconnected",
+                "retry":{"kind":"after_ms","ms":2_000}}),
+        ),
+        (
+            "helper_quitting",
+            json!({"code":"helper_refused","helper_code":"helper_quitting",
+                "retry":{"kind":"after_fix"}}),
+        ),
+    ] {
+        let directory = tempfile::tempdir()?;
+        let (mut runtime, mut receiver) = fixture(directory.path())?;
+        seed(&mut runtime, &mut receiver).await?;
+        read_week(&mut runtime).await?;
+        let read = next_command(&mut receiver).await?;
+        assert_eq!(read["command"], "calendar_snapshot", "{code}");
+        reject(&mut runtime, &read, code).await?;
+        assert!(!runtime.state.privacy_stopped(), "{code}");
+        let detail: Value =
+            serde_json::from_str(&read_failure(&mut runtime, agenda_request(week()))?)?;
+        assert_eq!(detail, said, "{code}");
+        read_week(&mut runtime).await?;
+        let again = next_command(&mut receiver).await?;
+        assert_eq!(again["command"], "calendar_snapshot", "{code}");
+    }
+    Ok(())
+}
+
 /// With the permission, the agenda on screen is read — every
 /// calendar, nothing listed or chosen first — and kept in RAM only.
 #[tokio::test]

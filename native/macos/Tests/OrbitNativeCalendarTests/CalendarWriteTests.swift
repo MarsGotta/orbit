@@ -13,7 +13,7 @@ import XCTest
 private struct WriteFacts: Sendable {
     var now: UInt64 = 100
     var generation: UInt64 = 1
-    var stopped = false
+    var stop: HostStop?
     var permission = CalendarAuthorization.fullAccess
 }
 
@@ -133,7 +133,7 @@ private func stored() -> [CalendarOccurrenceTarget: CalendarStoredOccurrence] {
     private func controller(_ backend: FakeWriteBackend, facts: WriteFactBox = WriteFactBox()) -> CalendarController {
         CalendarController(nativeInstanceID: host, backend: backend,
             clock: { facts.read().now }, unixClock: { 1000 }, authorization: { facts.read().permission },
-            host: { let state = facts.read(); return (state.generation, state.stopped) }, observesChanges: false)
+            host: { let state = facts.read(); return (state.generation, state.stop) }, observesChanges: false)
     }
 
     private func move(_ target: CalendarOccurrenceTarget, span: CalendarSpan,
@@ -308,8 +308,22 @@ private func stored() -> [CalendarOccurrenceTarget: CalendarStoredOccurrence] {
         facts.update { $0.permission = .fullAccess; $0.generation += 1 }
         let renewed = await value.writeDeliveryRefusal(result)
         XCTAssertEqual(renewed, "privacy_generation_changed")
-        facts.update { $0.stopped = true }
+        facts.update { $0.stop = .privacyStopped }
         let stopped = await value.writeDeliveryRefusal(result)
         XCTAssertEqual(stopped, "privacy_stopped")
+    }
+
+    /// A write already done whose answer a stop withholds names that stop:
+    /// a capture restart, a quit or a daemon not heard is not the user's.
+    func testAWriteWithheldByAStopNamesThatStop() async throws {
+        for stop in HostStop.allCases {
+            let backend = FakeWriteBackend(events: stored())
+            let facts = WriteFactBox()
+            let value = controller(backend, facts: facts)
+            let result = try await value.perform(move(mine, span: .thisEvent))
+            facts.update { $0.stop = stop }
+            let withheld = await value.writeDeliveryRefusal(result)
+            XCTAssertEqual(withheld, stop.rawValue)
+        }
     }
 }

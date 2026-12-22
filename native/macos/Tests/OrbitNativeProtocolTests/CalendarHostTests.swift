@@ -93,9 +93,9 @@ final class CalendarHostTests: XCTestCase {
         let permission = HeldPermission(flag: flag)
         let controller = CalendarController(nativeInstanceID: instance, backend: HeldEventKit(flag: flag),
             clock: { DispatchTime.now().uptimeNanoseconds }, unixClock: { 1_000 },
-            authorization: { permission.authorization() }, host: { (1, false) }, observesChanges: false)
+            authorization: { permission.authorization() }, host: { (1, nil) }, observesChanges: false)
         let host = CalendarHost(controller: controller, channel: channel,
-            facts: { CalendarHostFacts(connected: true, generation: 1, stopped: false, latched: false) },
+            facts: { CalendarHostFacts(connected: true, generation: 1, stop: nil) },
             changed: { answered.set() })
         let command = try NativeWireCommand.decode(JSONSerialization.data(withJSONObject: [
             "v": 1, "id": "calendar-local-1", "command": "calendar_snapshot",
@@ -135,5 +135,42 @@ final class CalendarHostTests: XCTestCase {
             "the main queue waited \(slowest) s while EventKit held the read")
         XCTAssertLessThan(admission, mainQueueBound, "admitting the command waited for EventKit")
         XCTAssertEqual(flag.ranOnMain, [], "an EventKit call ran on the main thread")
+    }
+
+    /// A calendar command refused at admission names the stop that refused
+    /// it: only the user's latch is `privacy_stopped`, never a capture
+    /// restart, a quit or a daemon not heard.
+    @MainActor
+    func testAdmissionRefusesEachStopUnderItsOwnCode() async throws {
+        let input = Pipe(), output = Pipe()
+        pipes += [input, output]
+        let channel = NativeChannel(input: input.fileHandleForReading, output: output.fileHandleForWriting)
+        let reader = output.fileHandleForReading
+        let reading = Task.detached { try reader.readToEnd() }
+        for stop in HostStop.allCases {
+            let controller = CalendarController(nativeInstanceID: instance, backend: HeldEventKit(flag: Flag()),
+                clock: { DispatchTime.now().uptimeNanoseconds }, unixClock: { 1_000 },
+                authorization: { .fullAccess }, host: { (1, stop) }, observesChanges: false)
+            let host = CalendarHost(controller: controller, channel: channel,
+                facts: { CalendarHostFacts(connected: stop != .daemonDisconnected, generation: 1, stop: stop) },
+                changed: {})
+            host.read(try NativeWireCommand.decode(JSONSerialization.data(withJSONObject: [
+                "v": 1, "id": "calendar-\(stop.rawValue)", "command": "calendar_snapshot",
+                "calendar_query": ["start_unix_ms": 0, "end_unix_ms": 86_400_000, "after_index": 0]])))
+        }
+        let flushed = await channel.flush()
+        XCTAssertTrue(flushed)
+        try output.fileHandleForWriting.close()
+        let read = try await reading.value
+        let bytes = try XCTUnwrap(read)
+        let replies = try String(decoding: bytes, as: UTF8.self).split(separator: "\n").map {
+            try XCTUnwrap(JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any])
+        }
+        for stop in HostStop.allCases {
+            let reply = try XCTUnwrap(replies.first { $0["id"] as? String == "calendar-\(stop.rawValue)" })
+            XCTAssertEqual(reply["ok"] as? Bool, false, "\(reply)")
+            let error = try XCTUnwrap(reply["error"] as? [String: Any])
+            XCTAssertEqual(error["code"] as? String, stop.rawValue)
+        }
     }
 }

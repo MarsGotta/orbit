@@ -41,6 +41,14 @@ pub enum CalendarFailure {
     /// invitees. Named, never trimmed; the helper reports it in its status too.
     #[serde(rename = "calendar_event_too_large")]
     EventTooLarge,
+    /// The helper's other stops, each by its own code (`HostStop` in
+    /// `OrbitNativeProtocol`); only the user's latch is `privacy_stopped`.
+    #[serde(rename = "helper_quitting")]
+    HelperQuitting,
+    #[serde(rename = "daemon_disconnected")]
+    DaemonDisconnected,
+    #[serde(rename = "capture_stopped")]
+    CaptureStopped,
 }
 
 /// What the helper says about the calendar without reading it: the macOS

@@ -19,6 +19,25 @@ public enum CalendarFailure: String, Error, Codable, Equatable, Sendable {
     /// One event whose own fields do not fit the largest page the
     /// daemon admits (thousands of invitees). Named, never trimmed or dropped.
     case eventTooLarge = "calendar_event_too_large"
+    /// The other stops of `HostStop`, each by its own code: the user's
+    /// latch alone is `privacy_stopped`.
+    case helperQuitting = "helper_quitting"
+    case daemonDisconnected = "daemon_disconnected"
+    case captureStopped = "capture_stopped"
+}
+
+// Outside the enum: `calendar/contract_tests.rs` reads its cases from this
+// file, one `case` line each.
+extension CalendarFailure {
+    /// The calendar's refusal for a stop of the helper, under the same code.
+    public init(_ stop: HostStop) {
+        switch stop {
+        case .privacyStopped: self = .privacyStopped
+        case .helperQuitting: self = .helperQuitting
+        case .daemonDisconnected: self = .daemonDisconnected
+        case .captureStopped: self = .captureStopped
+        }
+    }
 }
 
 /// What the daemon asks for — every calendar, one window, from one

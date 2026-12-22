@@ -20,6 +20,14 @@ pub use language::SpeechLocale;
 
 pub const NATIVE_PROTOCOL: u8 = 1;
 
+/// How often the daemon beats to the helper (`contracts/native-v1.md`,
+/// «Envelope and connection»). It protects the helper's view of a live
+/// daemon: the helper counts silence only past three beats
+/// (`DaemonChannelHealth.beatTimeout`, 6 s), and any command read revives
+/// it. It is also the wait a `daemon_disconnected` refusal names: the next
+/// beat reconnects. It does not bound how long a command may take.
+pub const DAEMON_HEARTBEAT_INTERVAL_MS: u64 = 2_000;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NativeDecodeProblem {
     pub event: &'static str,

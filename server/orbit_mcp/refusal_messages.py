@@ -140,7 +140,11 @@ ERROR_MESSAGES = {
     "calendar_backend_unavailable": "EventKit is unavailable on that Mac right now, so Orbit cannot read its agenda. This does NOT mean the agenda is empty. Check Calendars in macOS and ask again when EventKit is available.",
     "calendar_helper_stopped": "The Orbit helper is stopped on that Mac; the agenda remains unknown. This does NOT mean it is empty.",
     "calendar_read_restarted": "The Mac lost the agenda read midway because its reader restarted, and Orbit started it over without finishing. Ask again in a few seconds.",
-    "capture_stopped": "The Mac stopped capture while reading the agenda (for example, because the lid closed or the session became inactive). This is not a privacy stop and the read can be retried.",
+    "capture_stopped": "The Mac stopped capture, or is still finishing a stop or a microphone restart, while that read was under way (for example, because the lid closed or the session became inactive). This is not a privacy stop and the read can be retried.",
+    # The helper's own refusals when the link with it is down from either
+    # end: neither is the user's stop, and only the first passes by itself.
+    "daemon_disconnected": "The Orbit helper on that Mac had stopped hearing Orbit's service and did not do the request. It reconnects with the next heartbeat; ask again in a few seconds. This is not a privacy stop.",
+    "helper_quitting": "The Orbit helper on that Mac is quitting and did not do the request. Asking it again will not help; ask once Orbit is running again on that Mac. This is not a privacy stop.",
     "calendar_changed": "The agenda changed several times while Orbit read it, so there is no consistent read to deliver. Ask again in a few seconds.",
     # What EventKit itself could not do. The Mac's own sentence follows each
     # one with its numbers; none of them is an empty agenda.

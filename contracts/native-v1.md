@@ -27,7 +27,14 @@ hosts or launches a daemon.
 Command: `{"v":1,"id":"request-id","command":"status"}`. `id` is nonempty and at
 most 128 bytes; `v` must be 1. Response shape:
 [response fixture](fixtures/native/events/response.json). Failures carry
-`ok:false` and `error:{"code":"privacy_stopped","message":"…"}`.
+`ok:false` and `error:{"code":"…","message":"…"}`; the code names the cause.
+Work that needs the helper's privacy state (calendars, window inventory,
+screenshots, selected text, application identities) is refused by what stops it
+now, one code each (`HostStop`): `privacy_stopped` for the user's latch only,
+then `helper_quitting`, `daemon_disconnected` (the helper does not hear the
+daemon), and `capture_stopped` (a capture stop's cleanup or the restart of an
+engine macOS stopped, which ends by itself). With several at once the latch
+wins, then the order above.
 Spontaneous events include `v`/`event` without `id`.
 
 The daemon sends `hello` on connection and `heartbeat` every 2 seconds, from
@@ -209,7 +216,10 @@ start_unix_ms,end_unix_ms,field,bytes,limit}]` and return the rest uncut.
 Errors are explicit: `calendar_limit_exceeded`, `calendar_event_too_large`,
 `calendar_busy`, `calendar_read_expired`, `calendar_invalidated`,
 `calendar_permission_required`, `calendar_read_failed`,
-`calendar_clock_unavailable` and `invalid_calendar_request`.
+`calendar_clock_unavailable` and `invalid_calendar_request`, plus the four
+stops of the envelope section (`privacy_stopped` for the latch only,
+`helper_quitting`, `daemon_disconnected`, `capture_stopped`), which a status's
+`failure` can carry too.
 
 There is one physical EventKit slot, separate from audio. Reads expire 5 seconds
 after admission (`readLifetimeNanoseconds`); permission dialogs after 120 seconds.
@@ -251,7 +261,7 @@ Refusals use `ok:false` with `error:{code,message,detail}`:
 | `calendar_invalid_change` | `field`, `problem` (`empty`, `too_large`, `too_many`, `end_before_start`, `invalid_date`, `invalid_identifier`, `invalid_value`, `unknown_calendar`, `no_default_calendar`, `unknown_time_zone`, `invalid_url`, `recurrence_needs_future_span`, `nothing_to_change`) and applicable `bytes`/`count`/`limit`, `value`, `start_ms`/`end_ms` |
 | `calendar_permission_denied` | Actual EventKit `authorization` |
 | `calendar_save_failed` | EventKit `error_domain`/`error_code`, never error text |
-| `calendar_write_outcome_unknown` | `cause`: `write_deadline`, `calendar_invalidated` (withdrawal), `privacy_stopped`/`privacy_generation_changed` (receipt withheld after save), `calendar_permission_required`, `native_instance_changed`, `daemon_disconnected`, `result_not_encodable` or `saved_but_not_readable` |
+| `calendar_write_outcome_unknown` | `cause`: `write_deadline`, `calendar_invalidated` (withdrawal), `privacy_stopped`/`helper_quitting`/`capture_stopped`/`privacy_generation_changed` (receipt withheld after save), `calendar_permission_required`, `native_instance_changed`, `daemon_disconnected`, `result_not_encodable` or `saved_but_not_readable` |
 
 Rust validates input; the helper decodes its typed shape and verifies actual
 editability, organizer and dates before EventKit mutation. Refusal names the
@@ -336,7 +346,9 @@ A missing callback can keep the backend busy until process restart.
 Privacy/heartbeats remain independent.
 
 Policy errors: `invalid_window_binding`, `screen_selection_unavailable`,
-`screen_selection_expired`, `privacy_stopped`, `window_identity_changed`,
+`screen_selection_expired`, `privacy_stopped`, `helper_quitting`,
+`daemon_disconnected`, `capture_stopped` (also a permit from an earlier privacy
+epoch), `window_identity_changed`,
 `screenshot_busy`, `screenshot_expired`. SDK/format/permissions can yield
 `screenshot_sdk_failed`, `invalid_screenshot_dimensions`, `screenshot_too_large`,
 `screen_permission_required` or a generic native error. EOF/timeout/unknown ID
@@ -719,7 +731,14 @@ are never invented.
 `state` includes `privacy_stopped`, `connected`, `microphone`, `system_audio`,
 `playing` and audio-session state. `privacy_stop`/`capture_stopped` include reason
 and latch state. `privacy_stopped:true` there is latch evidence adopted by the
-daemon. A refusal code `privacy_stopped` alone is not: it also covers cleanup.
+daemon. A refusal code `privacy_stopped` alone is not, even though the helper
+now sends it only for its latch: a late refusal or an older helper is no proof.
+A stop's cleanup is refused as `capture_stopped`, which the daemon reads as a
+passing interruption (`read_interrupted`, cause `capture_stopped`);
+`daemon_disconnected` and `helper_quitting` reach callers as `helper_refused` with
+that `helper_code`: the first retries after one daemon beat
+(`retry:{kind:after_ms,ms:2000}`, `DAEMON_HEARTBEAT_INTERVAL_MS`), the second only
+after a fix (`after_fix`), since the same helper cannot answer again.
 A `daemon_requested` stop is a daemon-command echo; if the daemon was not stopped,
 adopt an unattributed latch, not a user-authored stop. The daemon sends
 `privacy_stop` on `ready` only for an active durable user stop, as that full stop.

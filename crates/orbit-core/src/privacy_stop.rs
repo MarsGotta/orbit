@@ -177,9 +177,9 @@ pub enum StopCause {
     /// (`audio_drain_incomplete` with audio at risk,
     /// `audio_memory_unavailable`, `capture_clock_unavailable`…).
     HelperIntegrityFailure,
-    /// The helper refused an order with `privacy_stopped` or could not
-    /// rearm: its latch, or a stop still cleaning up, which only its `state`
-    /// tells apart.
+    /// The helper refused an order with `privacy_stopped`, which it sends
+    /// only for its latch (a stop still cleaning up says `capture_stopped`),
+    /// or could not rearm. Only its `state` is latch evidence.
     HelperRefusedStopped,
     /// The helper process went away.
     HelperLost,

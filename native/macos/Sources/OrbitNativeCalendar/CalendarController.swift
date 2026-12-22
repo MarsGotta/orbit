@@ -10,9 +10,10 @@ public struct CalendarCommandTicket: Equatable, Sendable {
 }
 
 /// What the helper's privacy state says about calendar work, as the host
-/// keeps it on its main thread: the privacy epoch, and whether anything
-/// (the user's latch, a stop still cleaning up, a lost daemon) stops it.
-public typealias CalendarHostState = (generation: UInt64, stopped: Bool)
+/// keeps it on its main thread: the privacy epoch, and what stops it now, if
+/// anything (`HostStop`: the user's latch, a quit, a lost daemon, a capture
+/// stop still cleaning up), each refused under its own code.
+public typealias CalendarHostState = (generation: UInt64, stop: HostStop?)
 
 /// Admission and response ownership, on an actor of its own. The backend
 /// actor performs synchronous EventKit reads, never on Main and never in the
@@ -112,7 +113,7 @@ public actor CalendarController {
     /// `calendar_write_outcome_unknown`.
     public func writeDeliveryRefusal(_ result: CalendarResult) async -> String? {
         let current = await host()
-        if current.stopped { return "privacy_stopped" }
+        if let stop = current.stop { return stop.rawValue }
         if currentAuthorization() != .fullAccess { return "calendar_permission_required" }
         let instance: String
         let generation: UInt64
@@ -134,7 +135,7 @@ public actor CalendarController {
         case .authorization, .inventory, .page: break
         }
         let current = await host()
-        guard !current.stopped, currentAuthorization() == .fullAccess, let now = clock() else { return false }
+        guard current.stop == nil, currentAuthorization() == .fullAccess, let now = clock() else { return false }
         switch result {
         case .inventory(let value):
             return value.native_instance_id == policy.nativeInstanceID
@@ -196,8 +197,9 @@ public actor CalendarController {
         }
         let permission = currentAuthorization()
         if operation != .requestAccess {
-            guard !current.stopped else {
-                invalidate(.privacyStopped); throw CalendarFailure.privacyStopped
+            if let stop = current.stop {
+                let failure = CalendarFailure(stop)
+                invalidate(failure); throw failure
             }
             guard permission == .fullAccess else {
                 // A write names the permission EventKit reports, as it is.
@@ -206,7 +208,7 @@ public actor CalendarController {
             }
         }
         let permit = try policy.begin(operation, id: UUID().uuidString.lowercased(), now: now,
-            generation: current.generation, stopped: current.stopped, authorization: permission)
+            generation: current.generation, stop: current.stop, authorization: permission)
         let readGate = CalendarReadGate(started: now, deadline: permit.deadline, clock: clock)
         gate = readGate; lastFailure = nil
         // A store change retires a read at once, from the notification's own
@@ -252,7 +254,7 @@ public actor CalendarController {
                 try readGate.check()
                 guard let completed = clock() else { throw CalendarFailure.clockUnavailable }
                 try policy.validate(permit, now: completed, generation: current.generation,
-                    stopped: current.stopped, authorization: currentAuthorization())
+                    stop: current.stop, authorization: currentAuthorization())
                 result = .success(response)
             } catch {
                 let failure = (error as? CalendarFailure) ?? .readFailed

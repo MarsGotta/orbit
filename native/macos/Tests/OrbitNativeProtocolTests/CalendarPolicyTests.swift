@@ -13,7 +13,7 @@ final class CalendarPolicyTests: XCTestCase {
         var value = CalendarPolicy(nativeInstanceID: host)
         XCTAssertNil(value.pending)
         let permit = try value.begin(.sources(afterIndex: 0), id: request, now: now, generation: 2,
-            stopped: false, authorization: .fullAccess)
+            stop: nil, authorization: .fullAccess)
         XCTAssertEqual(value.pending, permit)
         value.complete(permit)
         XCTAssertNil(value.pending)
@@ -26,11 +26,11 @@ final class CalendarPolicyTests: XCTestCase {
             for operation in [CalendarOperation.sources(afterIndex: 0),
                               .read(CalendarReadQuery(start: 0, end: day))] {
                 XCTAssertThrowsError(try value.begin(operation, id: request, now: now, generation: 2,
-                    stopped: false, authorization: permission)) {
+                    stop: nil, authorization: permission)) {
                     XCTAssertEqual($0 as? CalendarFailure, .permissionRequired)
                 }
             }
-            let permit = try value.begin(.requestAccess, id: request, now: now, generation: 2, stopped: true, authorization: permission)
+            let permit = try value.begin(.requestAccess, id: request, now: now, generation: 2, stop: .privacyStopped, authorization: permission)
             value.complete(permit)
         }
     }
@@ -38,8 +38,29 @@ final class CalendarPolicyTests: XCTestCase {
     func testPrivacyStopRefusesEveryRead() {
         var value = CalendarPolicy(nativeInstanceID: host)
         XCTAssertThrowsError(try value.begin(.read(CalendarReadQuery(start: 0, end: day)), id: request, now: now,
-            generation: 2, stopped: true, authorization: .fullAccess)) {
+            generation: 2, stop: .privacyStopped, authorization: .fullAccess)) {
             XCTAssertEqual($0 as? CalendarFailure, .privacyStopped)
+        }
+    }
+
+    /// Each stop of the helper refuses a read under its own code, before
+    /// and after EventKit: only the user's latch says `privacy_stopped`.
+    func testEachStopRefusesAReadUnderItsOwnCode() throws {
+        let codes = ["privacy_stopped", "helper_quitting", "daemon_disconnected", "capture_stopped"]
+        XCTAssertEqual(HostStop.allCases.map(\.rawValue), codes)
+        for stop in HostStop.allCases {
+            var value = CalendarPolicy(nativeInstanceID: host)
+            let read = CalendarOperation.read(CalendarReadQuery(start: 0, end: day))
+            XCTAssertThrowsError(try value.begin(read, id: request, now: now, generation: 2,
+                stop: stop, authorization: .fullAccess)) {
+                XCTAssertEqual(($0 as? CalendarFailure)?.rawValue, stop.rawValue)
+            }
+            let permit = try value.begin(read, id: request, now: now, generation: 2,
+                stop: nil, authorization: .fullAccess)
+            XCTAssertThrowsError(try value.validate(permit, now: now + 1, generation: 2,
+                stop: stop, authorization: .fullAccess)) {
+                XCTAssertEqual(($0 as? CalendarFailure)?.rawValue, stop.rawValue)
+            }
         }
     }
 
@@ -55,7 +76,7 @@ final class CalendarPolicyTests: XCTestCase {
             XCTAssertFalse(query.isValid)
             var value = CalendarPolicy(nativeInstanceID: host)
             XCTAssertThrowsError(try value.begin(.read(query), id: request, now: now, generation: 2,
-                stopped: false, authorization: .fullAccess)) {
+                stop: nil, authorization: .fullAccess)) {
                 XCTAssertEqual($0 as? CalendarFailure, .invalidRequest)
             }
         }
@@ -65,11 +86,11 @@ final class CalendarPolicyTests: XCTestCase {
         for revoked in [false, true] {
             var value = CalendarPolicy(nativeInstanceID: host)
             let permit = try value.begin(.sources(afterIndex: 0), id: request, now: now, generation: 2,
-                stopped: false, authorization: .fullAccess)
+                stop: nil, authorization: .fullAccess)
             if revoked { value.invalidate() } else { value.expire(permit) }
-            XCTAssertThrowsError(try value.validate(permit, now: now + 1, generation: 2, stopped: false, authorization: .fullAccess))
+            XCTAssertThrowsError(try value.validate(permit, now: now + 1, generation: 2, stop: nil, authorization: .fullAccess))
             XCTAssertThrowsError(try value.begin(.sources(afterIndex: 0), id: other, now: now + 1, generation: 2,
-                stopped: false, authorization: .fullAccess)) {
+                stop: nil, authorization: .fullAccess)) {
                 XCTAssertEqual($0 as? CalendarFailure, .busy)
             }
             let stale = CalendarReadPermit(id: other, operation: .sources(afterIndex: 0), generation: 2,
@@ -77,7 +98,7 @@ final class CalendarPolicyTests: XCTestCase {
             value.complete(stale); XCTAssertEqual(value.pending, permit)
             value.complete(permit); XCTAssertNil(value.pending)
             let fresh = try value.begin(.sources(afterIndex: 0), id: other, now: now + 2, generation: 2,
-                stopped: false, authorization: .fullAccess)
+                stop: nil, authorization: .fullAccess)
             value.complete(permit); XCTAssertEqual(value.pending, fresh)
         }
     }
@@ -85,12 +106,13 @@ final class CalendarPolicyTests: XCTestCase {
     func testPrivacyNewGenerationAndDeadlineCannotDeliver() throws {
         var value = CalendarPolicy(nativeInstanceID: host)
         let permit = try value.begin(.read(CalendarReadQuery(start: 0, end: day)), id: request, now: now,
-            generation: 2, stopped: false, authorization: .fullAccess)
-        for (time, generation, stopped) in [(now + 1, UInt64(3), false), (now + 1, UInt64(2), true),
-                                          (permit.deadline, UInt64(2), false), (now - 1, UInt64(2), false)] {
-            XCTAssertThrowsError(try value.validate(permit, now: time, generation: generation, stopped: stopped, authorization: .fullAccess))
+            generation: 2, stop: nil, authorization: .fullAccess)
+        let cases: [(UInt64, UInt64, HostStop?)] = [(now + 1, 3, nil), (now + 1, 2, .privacyStopped),
+                                                    (permit.deadline, 2, nil), (now - 1, 2, nil)]
+        for (time, generation, stop) in cases {
+            XCTAssertThrowsError(try value.validate(permit, now: time, generation: generation, stop: stop, authorization: .fullAccess))
         }
-        XCTAssertThrowsError(try value.validate(permit, now: now + 1, generation: 2, stopped: false, authorization: .denied))
+        XCTAssertThrowsError(try value.validate(permit, now: now + 1, generation: 2, stop: nil, authorization: .denied))
     }
 
     /// The wire has no selection any more. A read names its window and

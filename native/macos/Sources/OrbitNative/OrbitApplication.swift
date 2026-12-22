@@ -295,8 +295,12 @@ final class OrbitApplication: NSObject, NSApplicationDelegate {
                 "accessibility": AXIsProcessTrusted(), "calendars": calendarAuthorization().rawValue]
     }
 
-    func screenAuthorization() -> (generation: UInt64, stopped: Bool) {
-        (privacyEpoch, latch.stopped || !connected || privacyCleanupInFlight > 0 || quitRequested)
+    /// The privacy epoch and what stops privacy-gated work now, each cause
+    /// by its own code (`HostStop`); the cleanup count includes the restart
+    /// of an engine macOS stopped.
+    func screenAuthorization() -> (generation: UInt64, stop: HostStop?) {
+        (privacyEpoch, HostStop.current(latched: latch.stopped, quitting: quitRequested,
+                                        connected: connected, cleanupInFlight: privacyCleanupInFlight > 0))
     }
 
     private func hotkey(action: String, phase: String) {

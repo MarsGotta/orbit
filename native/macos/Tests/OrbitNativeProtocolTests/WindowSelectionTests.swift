@@ -33,6 +33,13 @@ final class WindowSelectionTests: XCTestCase {
         }
     }
 
+    private func assertStop<T>(_ expected: HostStop, _ operation: @autoclosure () throws -> T,
+                               file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertThrowsError(try operation(), file: file, line: line) { error in
+            XCTAssertEqual(error as? HostStop, expected, file: file, line: line)
+        }
+    }
+
     func testCommandRequiresTheCompleteBindingNotAnOldBareWindowID() throws {
         let data = try JSONSerialization.data(withJSONObject: ["v": 1, "id": "capture-1",
             "command": "screenshot", "window_binding": binding().fields])
@@ -43,7 +50,7 @@ final class WindowSelectionTests: XCTestCase {
         XCTAssertThrowsError(try NativeWireCommand.decode(Data(#"{"v":1,"id":"old","command":"screenshot","window_id":42}"#.utf8)))
         var policy = try issued()
         assertFailure(.invalidBinding, try policy.consume(nil, now: 200,
-            privacyGeneration: 7, privacyStopped: false))
+            privacyGeneration: 7, stop: nil))
         XCTAssertFalse(policy.capturePending)
     }
 
@@ -54,32 +61,32 @@ final class WindowSelectionTests: XCTestCase {
             binding(inventory: otherID), binding(native: otherID)]
         for changed in mismatches {
             assertFailure(.selectionUnavailable, try policy.consume(changed, now: 200,
-                privacyGeneration: 7, privacyStopped: false))
+                privacyGeneration: 7, stop: nil))
             XCTAssertFalse(policy.capturePending)
         }
-        let permit = try policy.consume(binding(), now: 200, privacyGeneration: 7, privacyStopped: false)
+        let permit = try policy.consume(binding(), now: 200, privacyGeneration: 7, stop: nil)
         XCTAssertEqual(permit.binding, binding())
     }
 
     func testSingleUseSurvivesCaptureFailure() throws {
         var policy = try issued()
-        let permit = try policy.consume(binding(), now: 200, privacyGeneration: 7, privacyStopped: false)
+        let permit = try policy.consume(binding(), now: 200, privacyGeneration: 7, stop: nil)
         policy.complete(permit) // A failed SDK operation must not restore the capability.
         assertFailure(.selectionUnavailable, try policy.consume(binding(), now: 201,
-            privacyGeneration: 7, privacyStopped: false))
+            privacyGeneration: 7, stop: nil))
     }
 
     func testInventoryExpiresAtTheBoundaryAndRejectsBackwardsClock() throws {
         for now in [UInt64(99), 30_000_000_100, UInt64.max] {
             var policy = try issued()
             assertFailure(.selectionExpired, try policy.consume(binding(), now: now,
-                privacyGeneration: 7, privacyStopped: false))
+                privacyGeneration: 7, stop: nil))
         }
         var policy = try issued()
-        let permit = try policy.consume(binding(), now: 30_000_000_099, privacyGeneration: 7, privacyStopped: false)
+        let permit = try policy.consume(binding(), now: 30_000_000_099, privacyGeneration: 7, stop: nil)
         XCTAssertEqual(permit.deadlineNanoseconds, 30_000_000_100)
         assertFailure(.captureExpired, try policy.validate(permit, now: 30_000_000_100,
-            privacyGeneration: 7, privacyStopped: false, descriptorHash: descriptorDigest))
+            privacyGeneration: 7, stop: nil, descriptorHash: descriptorDigest))
     }
 
     func testNewInventoryInvalidatesThePreviousSelection() throws {
@@ -87,57 +94,72 @@ final class WindowSelectionTests: XCTestCase {
         try policy.issue(inventoryID: otherID, observedNanoseconds: 200, expiresNanoseconds: 300,
                          privacyGeneration: 7, bindings: [])
         assertFailure(.selectionUnavailable, try policy.consume(binding(), now: 201,
-            privacyGeneration: 7, privacyStopped: false))
+            privacyGeneration: 7, stop: nil))
     }
 
     func testRearmCannotResurrectARevokedInventoryOrLatePixels() throws {
         var policy = try issued()
-        let permit = try policy.consume(binding(), now: 200, privacyGeneration: 7, privacyStopped: false)
+        let permit = try policy.consume(binding(), now: 200, privacyGeneration: 7, stop: nil)
         policy.invalidate()
         XCTAssertTrue(policy.capturePending, "privacy revocation does not cancel the physical SDK call")
-        assertFailure(.privacyStopped, try policy.validate(permit, now: 201,
-            privacyGeneration: 8, privacyStopped: false, descriptorHash: descriptorDigest))
+        assertStop(.captureStopped, try policy.validate(permit, now: 201,
+            privacyGeneration: 8, stop: nil, descriptorHash: descriptorDigest))
+        assertStop(.privacyStopped, try policy.validate(permit, now: 201,
+            privacyGeneration: 8, stop: .privacyStopped, descriptorHash: descriptorDigest))
         assertFailure(.captureExpired, try policy.validate(permit, now: 201,
-            privacyGeneration: 7, privacyStopped: false, descriptorHash: descriptorDigest))
+            privacyGeneration: 7, stop: nil, descriptorHash: descriptorDigest))
         policy.complete(permit)
         assertFailure(.selectionUnavailable, try policy.consume(binding(), now: 201,
-            privacyGeneration: 7, privacyStopped: false))
+            privacyGeneration: 7, stop: nil))
     }
 
     func testPrivacyStopPreventsEvenTheFirstCapture() throws {
         var policy = try issued()
-        assertFailure(.privacyStopped, try policy.consume(binding(), now: 200,
-            privacyGeneration: 7, privacyStopped: true))
+        assertStop(.privacyStopped, try policy.consume(binding(), now: 200,
+            privacyGeneration: 7, stop: .privacyStopped))
         XCTAssertFalse(policy.capturePending)
+    }
+
+    /// Every stop refuses a capture under its own code, before the token is
+    /// taken and after it: a restart or a quit is not the user's stop.
+    func testEachStopRefusesACaptureUnderItsOwnCode() throws {
+        for stop in HostStop.allCases {
+            var policy = try issued()
+            assertStop(stop, try policy.consume(binding(), now: 200, privacyGeneration: 7, stop: stop))
+            XCTAssertFalse(policy.capturePending)
+            let permit = try policy.consume(binding(), now: 200, privacyGeneration: 7, stop: nil)
+            assertStop(stop, try policy.validate(permit, now: 201, privacyGeneration: 7,
+                stop: stop, descriptorHash: descriptorDigest))
+        }
     }
 
     func testTimeoutKeepsPhysicalSlotOccupiedUntilTheOriginalCallbackCompletes() throws {
         let second = binding(token: otherID)
         var policy = try issued([binding(), second])
-        let first = try policy.consume(binding(), now: 200, privacyGeneration: 7, privacyStopped: false)
+        let first = try policy.consume(binding(), now: 200, privacyGeneration: 7, stop: nil)
         policy.expire(first)
         XCTAssertTrue(policy.capturePending)
         assertFailure(.captureExpired, try policy.validate(first, now: 201,
-            privacyGeneration: 7, privacyStopped: false, descriptorHash: descriptorDigest))
+            privacyGeneration: 7, stop: nil, descriptorHash: descriptorDigest))
         assertFailure(.captureBusy, try policy.consume(second, now: 201,
-            privacyGeneration: 7, privacyStopped: false))
+            privacyGeneration: 7, stop: nil))
         policy.complete(first)
-        let next = try policy.consume(second, now: 202, privacyGeneration: 7, privacyStopped: false)
+        let next = try policy.consume(second, now: 202, privacyGeneration: 7, stop: nil)
         policy.complete(first) // A duplicate old callback cannot free another request's slot.
         XCTAssertTrue(policy.capturePending)
-        try policy.validate(next, now: 203, privacyGeneration: 7, privacyStopped: false, descriptorHash: descriptorDigest)
+        try policy.validate(next, now: 203, privacyGeneration: 7, stop: nil, descriptorHash: descriptorDigest)
     }
 
     func testPreAndPostObservationsRejectMissingOrChangedIdentity() throws {
         var policy = try issued()
-        let permit = try policy.consume(binding(), now: 200, privacyGeneration: 7, privacyStopped: false)
-        try policy.validate(permit, now: 201, privacyGeneration: 7, privacyStopped: false, descriptorHash: descriptorDigest)
+        let permit = try policy.consume(binding(), now: 200, privacyGeneration: 7, stop: nil)
+        try policy.validate(permit, now: 201, privacyGeneration: 7, stop: nil, descriptorHash: descriptorDigest)
         for observed in [nil, String(repeating: "b", count: 64)] {
             assertFailure(.identityChanged, try policy.validate(permit, now: 202,
-                privacyGeneration: 7, privacyStopped: false, descriptorHash: observed))
+                privacyGeneration: 7, stop: nil, descriptorHash: observed))
         }
         assertFailure(.captureExpired, try policy.validate(permit, now: 199,
-            privacyGeneration: 7, privacyStopped: false, descriptorHash: descriptorDigest))
+            privacyGeneration: 7, stop: nil, descriptorHash: descriptorDigest))
     }
 
     func testInventoryRejectsExcessiveLifetimeDuplicateTokensAndCounts() throws {
@@ -153,7 +175,7 @@ final class WindowSelectionTests: XCTestCase {
             bindings: Array(repeating: binding(), count: 201)))
         try policy.issue(inventoryID: inventoryID, observedNanoseconds: UInt64.max - 1,
                          expiresNanoseconds: UInt64.max, privacyGeneration: 7, bindings: [binding()])
-        let permit = try policy.consume(binding(), now: UInt64.max - 1, privacyGeneration: 7, privacyStopped: false)
+        let permit = try policy.consume(binding(), now: UInt64.max - 1, privacyGeneration: 7, stop: nil)
         XCTAssertEqual(permit.deadlineNanoseconds, UInt64.max)
     }
 
@@ -185,11 +207,11 @@ final class WindowSelectionTests: XCTestCase {
     func testTextAndScreenshotConsumeTheSameTokenWithoutFallback() throws {
         for kind in [WindowCaptureKind.screenshot, .selectedText] {
             var policy = try issued()
-            let first = try policy.consume(binding(), now: 200, privacyGeneration: 7, privacyStopped: false, kind: kind)
+            let first = try policy.consume(binding(), now: 200, privacyGeneration: 7, stop: nil, kind: kind)
             policy.complete(first)
             let fallback: WindowCaptureKind = kind == .screenshot ? .selectedText : .screenshot
             assertFailure(.selectionUnavailable, try policy.consume(binding(), now: 201,
-                privacyGeneration: 7, privacyStopped: false, kind: fallback))
+                privacyGeneration: 7, stop: nil, kind: fallback))
         }
     }
 
@@ -197,20 +219,20 @@ final class WindowSelectionTests: XCTestCase {
         let second = binding(token: otherID)
         var policy = try issued([binding(), second])
         let first = try policy.consume(binding(), now: 200, privacyGeneration: 7,
-                                       privacyStopped: false, kind: .selectedText)
+                                       stop: nil, kind: .selectedText)
         XCTAssertEqual(first.deadlineNanoseconds, 5_000_000_200)
         assertFailure(.captureExpired, try policy.validate(first, now: first.deadlineNanoseconds,
-            privacyGeneration: 7, privacyStopped: false, descriptorHash: descriptorDigest))
+            privacyGeneration: 7, stop: nil, descriptorHash: descriptorDigest))
         policy.expire(first)
         policy.invalidate()
         for kind in [WindowCaptureKind.screenshot, .selectedText] {
             assertFailure(.captureBusy, try policy.consume(second, now: 202,
-                privacyGeneration: 7, privacyStopped: false, kind: kind))
+                privacyGeneration: 7, stop: nil, kind: kind))
         }
         policy.complete(first)
         XCTAssertFalse(policy.capturePending)
         assertFailure(.selectionUnavailable, try policy.consume(second, now: 203,
-            privacyGeneration: 7, privacyStopped: false, kind: .selectedText))
+            privacyGeneration: 7, stop: nil, kind: .selectedText))
     }
 
     func testSelectedTextCommandHasTheSameExactBindingEnvelope() throws {
@@ -234,7 +256,7 @@ final class WindowSelectionTests: XCTestCase {
     func testInventoryRefreshRevokesFutureWorkerReadsWithoutFreeingThePhysicalSlot() throws {
         var policy = try issued()
         let first = try policy.consume(binding(), now: 200, privacyGeneration: 7,
-                                       privacyStopped: false, kind: .selectedText)
+                                       stop: nil, kind: .selectedText)
         let worker = WindowReadRevocation()
         var budget = SelectedTextReadBudget(started: first.startedNanoseconds, deadline: first.deadlineNanoseconds)
         try budget.admit(now: 201, revoked: worker.revoked)
@@ -247,8 +269,8 @@ final class WindowSelectionTests: XCTestCase {
         try policy.issue(inventoryID: otherID, observedNanoseconds: 203, expiresNanoseconds: 1000,
                          privacyGeneration: 7, bindings: [nextBinding])
         assertFailure(.captureBusy, try policy.consume(nextBinding, now: 204,
-            privacyGeneration: 7, privacyStopped: false, kind: .screenshot))
+            privacyGeneration: 7, stop: nil, kind: .screenshot))
         policy.complete(first) // Only physical completion frees the slot.
-        _ = try policy.consume(nextBinding, now: 205, privacyGeneration: 7, privacyStopped: false)
+        _ = try policy.consume(nextBinding, now: 205, privacyGeneration: 7, stop: nil)
     }
 }

@@ -33,8 +33,8 @@ extension CalendarController {
             // Done. A stop or a new epoch since then withholds the answer —
             // what was written is not sent after the user's stop — and says which.
             let current = await host()
-            if current.stopped {
-                return .failure(CalendarWriteRefusal.outcomeUnknown(cause: "privacy_stopped"))
+            if let stop = current.stop {
+                return .failure(CalendarWriteRefusal.outcomeUnknown(cause: stop.rawValue))
             }
             if current.generation != permit.generation {
                 return .failure(CalendarWriteRefusal.outcomeUnknown(cause: "privacy_generation_changed"))

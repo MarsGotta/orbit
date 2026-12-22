@@ -199,6 +199,7 @@ extension OrbitApplication {
                 }
             } catch {
                 let typed = (error as? WindowSelectionFailure)?.rawValue
+                    ?? (error as? HostStop)?.rawValue
                     ?? (error as? SelectedTextFailure)?.rawValue
                     ?? (error as? CalendarFailure)?.rawValue
                     ?? (error as? NativeFailure)?.code
@@ -251,19 +252,19 @@ extension OrbitApplication {
         case .applicationSources(let wire):
             let bundleIDs = wire.fields.bundle_ids
             return try await applicationIdentities.inventory(bundleIDs: bundleIDs, privacyGeneration: privacyEpoch) { [weak self] in
-                self?.screenAuthorization() ?? (generation: 0, stopped: true)
+                self?.screenAuthorization() ?? (generation: 0, stop: .helperQuitting)
             }
         case .screenSources:
             return try await windowScreenshots.inventory(privacyGeneration: privacyEpoch) { [weak self] in
-                self?.screenAuthorization() ?? (generation: 0, stopped: true)
+                self?.screenAuthorization() ?? (generation: 0, stop: .helperQuitting)
             }
         case .screenshot(let wire):
             return try await windowScreenshots.capture(wire.fields.window_binding) { [weak self] in
-                self?.screenAuthorization() ?? (generation: 0, stopped: true)
+                self?.screenAuthorization() ?? (generation: 0, stop: .helperQuitting)
             }
         case .selectedText(let wire):
             return try await windowScreenshots.capture(wire.fields.window_binding, kind: .selectedText) { [weak self] in
-                self?.screenAuthorization() ?? (generation: 0, stopped: true)
+                self?.screenAuthorization() ?? (generation: 0, stop: .helperQuitting)
             }
         case .assistantFolderPick:
             return try await assistantFiles.pick()

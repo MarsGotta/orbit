@@ -32,7 +32,7 @@ extension OrbitApplication {
     @MainActor func calendarHost() -> CalendarHost {
         if let calendars { return calendars }
         let facts: @MainActor @Sendable () -> CalendarHostFacts = { [weak self] in
-            self?.calendarFacts() ?? CalendarHostFacts(connected: false, generation: 0, stopped: true, latched: false)
+            self?.calendarFacts() ?? CalendarHostFacts(connected: false, generation: 0, stop: .helperQuitting)
         }
         let controller = CalendarHost.controller(nativeInstanceID: windowScreenshots.nativeInstanceID,
             isolatedFixture: launchOptions.isIsolatedFixture, channel: channel, facts: facts)
@@ -44,7 +44,6 @@ extension OrbitApplication {
 
     private func calendarFacts() -> CalendarHostFacts {
         let current = screenAuthorization()
-        return CalendarHostFacts(connected: connected, generation: current.generation,
-            stopped: current.stopped, latched: latch.stopped)
+        return CalendarHostFacts(connected: connected, generation: current.generation, stop: current.stop)
     }
 }
