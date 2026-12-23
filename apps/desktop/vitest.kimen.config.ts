@@ -38,6 +38,8 @@ export default defineConfig({
       "orbit-ui > @kimen/react/ki-switch",
       "orbit-ui > @kimen/react/ki-toast",
       "orbit-ui > @kimen/react/ki-toaster",
+      // Reached only through a step on another Mac (WorkMacs).
+      "orbit-ui > @kimen/elements/icons/unplug",
     ],
   },
   server: { fs: { allow: [".", "../../packages/orbit-ui", "../../contracts/genui"] } },
