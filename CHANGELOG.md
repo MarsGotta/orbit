@@ -7,6 +7,8 @@ English and Spanish; labels quoted below may use either language.
 
 ## [Unreleased]
 
+## [0.18.2] - 2026-12-23
+
 ### Fixed
 
 - The calendar, window screenshots and selected text no longer say that
@@ -20,6 +22,13 @@ English and Spanish; labels quoted below may use either language.
   says `audio_engine_stopped` the moment the engine posts its stop, on the
   engine's own queue, and the call waits as it does for a restart, up to the
   same 10 s from its last frame.
+
+### Compatibility
+
+- Upgrade the hub first, then the Mac: the hub's assistant tools learn the
+  helper's new refusal codes `daemon_disconnected` and `helper_quitting`.
+  Neither the hub's database nor the Mac's store changes format. The
+  helper's new `audio_engine_stopped` event stays inside the app.
 
 ## [0.18.1] - 2026-12-22
 
