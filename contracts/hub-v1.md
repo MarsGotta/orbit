@@ -61,10 +61,12 @@ Codex drafts whose thread has yet to start are excluded from `sessions` and
 `GET /v1/sessions/{id}/messages?before=&limit=` returns
 `{"messages":[{"id":integer,"role":"user"|"assistant","text":string,
 "at_ms":integer|null,"kind":"text"|"voice","duration_ms"?:integer,
-"client_id"?:string,"attachments"?:[attachment],"work"?:{"started_at_ms":integer,
+"audio_stored"?:boolean,"client_id"?:string,"attachments"?:[attachment],"work"?:{"started_at_ms":integer,
 "ended_at_ms":integer,"tools":integer,"subjects":[string]}}],"next":integer|null,
 "total":integer,"agent_id"?:string}` in order. `attachments` lists a user message's files; see
-[Attachments](#attachments). `work` is an answer's summary of its turn, kept
+[Attachments](#attachments). `audio_stored`, on every `voice` message, says
+whether the hub keeps its audio; see [Voice notes](#voice-notes). A hub from
+before it leaves it out, which a Mac reads as not kept. `work` is an answer's summary of its turn, kept
 with it when the turn ends: tool steps that ended (each once) and what they
 used (each once, at most 8, `MAX_WORK_SUBJECTS`), from the turn's `chat.item`s.
 `devices`, only when the turn used a Mac, is `[{"id","name"}]`: the Macs its
@@ -132,6 +134,44 @@ A Mac from before this ignores the `device_name` it does not know.
 
 `POST /v1/recordings/{uuid}/transcript/retry` uses the same authentication and
 returns `{"requeued":nonnegative-integer}`. The recording ID is a canonical UUID.
+
+### Voice notes
+
+A voice note is a user message with `kind:"voice"` (`chat.send` with `voice`
+and `client_id`); its audio follows it. The hub keeps the audio with the
+message, for good, and any paired Mac of the person sends or reads it: a note
+recorded on one Mac plays on another. It is never a recording: no chunk, no
+transcription, no meeting. Agents have no route or tool to it. The note's
+`message_id` is the message's `client_id`, a canonical UUID (lowercase, with
+hyphens).
+
+`PUT /v1/voice-notes/{message_id}`, with `Content-Type: audio/wav`,
+`X-Orbit-SHA256` (64 lowercase hexadecimal characters) and the WAV as its body
+(16-bit PCM, at most 24 MiB, `max_audio_bytes`), keeps it and returns
+`{"message_id":string,"sha256":string,"stored":true}`. The same WAV again
+returns the same and writes nothing. It is refused with:
+
+- `404 voice_note_unknown`, `refusal.message_id`: the hub has no user's voice
+  message with that `client_id` (a text message, an answer or none);
+- `409 voice_note_conflict`, `refusal.sha256` (sent) and
+  `refusal.stored_sha256`: the hub keeps other audio for it, and keeps it;
+- `400 hash_mismatch`: the body is not what `X-Orbit-SHA256` says;
+- `400 invalid_audio`: not a 16-bit PCM WAV;
+- `400 invalid_voice_note`: an id that is not a canonical UUID, or a missing
+  or malformed `Content-Type` or `X-Orbit-SHA256`;
+- `413 too_large`, `refusal` `{resource:"audio",bytes,max_bytes}`;
+- `401 unauthorized` for a credential unknown or already revoked, `403
+  revoked` for a Mac revoked while its upload was under way, and the storage
+  refusals (`quota_exceeded`, `storage_full`) with their numbers.
+
+`GET /v1/voice-notes/{message_id}` returns the WAV as it was sent,
+`Content-Type: audio/wav`, with `X-Orbit-SHA256`. `404 voice_note_unknown`
+(`refusal.message_id`) is a message the hub does not have;
+`404 voice_note_audio_missing` (`refusal.message_id`) is a voice message whose
+audio the hub does not keep, such as one a Mac before these routes sent.
+
+A hub before these routes answers both with 404 and no `code`: a Mac keeps its
+copy and the note plays only there.
 
 ### Generated chat UI
 

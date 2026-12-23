@@ -130,7 +130,7 @@ def _mount_devices(app: FastAPI, hub: composition.Hub, identity) -> None:
     from .routes import agents as agent_routes
     from .routes import assistants as assistant_routes
     from .routes import attachments as attachment_routes
-    from .routes import audio, orbit_context, recordings, reminders
+    from .routes import audio, orbit_context, recordings, reminders, voice_notes
     from .routes import captures as capture_routes
     from .ws import mount as mount_ws
 
@@ -142,6 +142,7 @@ def _mount_devices(app: FastAPI, hub: composition.Hub, identity) -> None:
     )  # fmt: skip
     attachment_routes.mount(app, store, identity, bounded_body, executor, now, hub.captures)
     audio.mount(app, hub, identity, bounded_body, validate_wav)
+    voice_notes.mount(app, store, identity, bounded_body, validate_wav, settings, executor)
     capture_routes.mount(
         app, store, identity, bounded_body, validate_wav, settings, hub.captures, executor,
         hub.prepare_signal, now,

@@ -195,6 +195,8 @@ and `ready` report it as `hub_id`.
 | `chunks.size` | length of the chunk's audio |
 | `attachments.sha256` | SHA-256 of the file |
 | `attachments.size` | length of the file |
+| `voice_note_audio.sha256` | SHA-256 of the voice note's WAV |
+| `voice_note_audio.size` | length of the voice note's WAV |
 | `operations.fingerprint` | HMAC-SHA256 with the fingerprint key, of the request's canonical JSON |
 | `safety_operations.fingerprint` | the same, of the control's request |
 | `safety_operations.target` | SHA-256 of the control's target as Python's default JSON |
@@ -209,8 +211,8 @@ every string is hashed as UTF-8. Sizes are in bytes, of the plaintext.
 - **Tokens and codes.** A bearer token is 32 random bytes and a pairing code
   24, each in URL-safe Base64 without padding; only their hashes are kept.
 - **Audio and files.** `sha256` and `size` are those of the plaintext, before
-  sealing. The Mac sends the chunk's hash, and the hub refuses a chunk whose
-  bytes do not match it.
+  sealing. The Mac sends the hash of a chunk or of a voice note's WAV, and the
+  hub refuses bytes that do not match it.
 - **The fingerprint of an operation.** The fingerprint key is the 32 raw
   bytes of HMAC-SHA256(key, `fingerprint_label`). The canonical JSON is the
   request with sorted keys, no spaces (`,` and `:`), and non-ASCII characters
@@ -281,7 +283,7 @@ and the new one renamed.
 `vault_configuration` and `vault_working_copy` (the vault) and
 `vault_distillations` (the distillation), each by its domain when the hub
 builds its application. A database opened only by `init` or the other
-administration commands has the other 40. Deleting a recording deletes from
+administration commands has the other 41. Deleting a recording deletes from
 `vault_distillations`, a table of the Notes plugin, without asking whether it
 exists: the hub creates it when it builds the application that serves the
 deletion.
@@ -315,7 +317,7 @@ recording empties its rows of `transcripts`.
 
 ## Tables
 
-Forty-six tables, by domain.
+Forty-seven tables, by domain.
 
 ### The store itself
 
@@ -574,6 +576,32 @@ Which conversation, and of which agent, a conversation was handed over from.
 | `from_agent_id` | `TEXT` | no |  |  |  |
 
 Written by: `assistant/handover.py`.
+
+#### `voice_note_audio`
+
+The WAV of a voice note, as a Mac sent it (`PUT /v1/voice-notes/{message_id}`
+in [the protocol](hub-v1.md)), one row per message: `message_id` is the row of
+the user's `voice` message whose `client_id` named the note. It is the
+message's, and through it its conversation's; never a chunk, a transcription
+job or a recording, so nothing transcribes it and no meeting lists it. The
+context names the message's row. `sha256` and `size` are the WAV's (see
+[Derived values](#derived-values)). Nothing deletes a row: the hub deletes no
+message, and the reference refuses a delete of a message that holds audio. A
+hub from before the table (0.18.3 among them) neither creates nor reads it,
+and opens a database that has it.
+
+| column | type | null | key | default | sealed |
+|---|---|---|---|---|---|
+| `message_id` | `INTEGER` | yes | 1 |  |  |
+| `sha256` | `TEXT` | no |  |  |  |
+| `size` | `INTEGER` | no |  |  |  |
+| `body` | `BLOB` | no |  |  | bytes, `voice-note:{message_id}` |
+
+| kind | columns | detail |
+|---|---|---|
+| references | `message_id` | `messages(id)` |
+
+Written by: `storage/voice_notes.py`.
 
 ### Operation receipts
 

@@ -306,7 +306,7 @@ See [local storage](storage.md) for encryption, retention and recovery.
 | Mac data directory | Configuration without tokens, instance lock, engine socket/temporary screenshot, bounded control history and logs |
 | Keychain | Storage key and revocable device token |
 | Helper | Durable local privacy latch and content-free native diagnostics |
-| Hub SQLite | AES-GCM protected content: devices, pairing, conversations, audio, transcripts, notes/templates, dictionaries, voice intervals and meeting metadata |
+| Hub SQLite | AES-GCM protected content: devices, pairing, conversations with their voice notes' audio, meeting audio, transcripts, notes/templates, dictionaries, voice intervals and meeting metadata |
 | Hub memory | Screenshots, at most four per device, at most 300 seconds, delivered once |
 | Hermes | Assistant sessions under Hermes retention policy |
 

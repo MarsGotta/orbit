@@ -41,6 +41,7 @@ import pytest
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from fastapi.testclient import TestClient
+from support_audio import wav_bytes
 from support_distillation import distillation_client, prepare
 from support_pdf import pdf_bytes
 from test_openai_assistant import turn_frames
@@ -91,6 +92,8 @@ DERIVED = {
     "chunks.size",
     "attachments.sha256",
     "attachments.size",
+    "voice_note_audio.sha256",
+    "voice_note_audio.size",
     "operations.fingerprint",
     "safety_operations.fingerprint",
     "safety_operations.target",
@@ -640,6 +643,7 @@ class Written:
     control: tuple
     target: tuple
     ui_action: tuple[str, dict]
+    voice_note: str
 
 
 def write_chat(app, owner, attachment):
@@ -842,6 +846,17 @@ async def write_everything(distillation_client) -> Written:
     configs.set_working_folder("default", "/home/example/project")
     Preferences(store).save("whisper", "invented-transcription-key")
     session, ui_action = await asyncio.to_thread(write_chat, app, owner, attachment)
+    voice_note = str(uuid4())
+    store.chat.append_message(
+        session, "user", "Said about Cedar", now_ms=2_000_002, kind="voice", client_id=voice_note
+    )
+    audio = wav_bytes(b"\x01\x00" * 1600)
+    response = await client.put(
+        f"/v1/voice-notes/{voice_note}",
+        content=audio,
+        headers={"Content-Type": "audio/wav", "X-Orbit-SHA256": hexdigest(audio)},
+    )
+    assert response.status_code == 200, response.text[:400]
     preferences = {"language": "es", "tone": "Brief", "about_you": "I run Cedar Workshop."}
     assert (
         await client.put("/v1/settings/conversation-preferences", json=preferences)
@@ -869,7 +884,17 @@ async def write_everything(distillation_client) -> Written:
     safety.finish(store, device, key, {"id": control[0], "data": {"status": "interrupted"}})
     code = store.devices.create_code(2000)
     return Written(
-        owner, meeting, session, attachment, proposal, code, operation, control, target, ui_action
+        owner,
+        meeting,
+        session,
+        attachment,
+        proposal,
+        code,
+        operation,
+        control,
+        target,
+        ui_action,
+        voice_note,
     )
 
 
@@ -917,7 +942,11 @@ def derived_differences(database, opened, value, key, written: Written) -> list[
         compare("devices.token_hash", device.get("token_hash"), token)
         code = one("SELECT hash FROM pair_codes WHERE hash=?", hexdigest(written.code.encode()))
         compare("pair_codes.hash", code.get("hash"), hexdigest(written.code.encode()))
-        for table, column in (("chunks", "body"), ("attachments", "body")):
+        for table, column in (
+            ("chunks", "body"),
+            ("attachments", "body"),
+            ("voice_note_audio", "body"),
+        ):
             for item in opened.get((table, column), []):
                 compare(f"{table}.sha256", item.row["sha256"], hexdigest(item.plaintext))
                 compare(f"{table}.size", item.row["size"], len(item.plaintext))
@@ -1054,6 +1083,7 @@ async def test_the_hub_reads_what_the_contract_seals(environment, distillation_c
         f"/v1/recordings/{written.meeting}/note",
         f"/v1/reminders/{DIGEST}",
         f"/v1/attachments/{written.attachment}",
+        f"/v1/voice-notes/{written.voice_note}",
         f"/v1/vault/distillations/{written.proposal}",
         "/v1/note-templates",
         "/v1/meeting-dictionaries",

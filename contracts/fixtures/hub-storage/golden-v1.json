@@ -1,7 +1,7 @@
 {
-  "hub_id": "df0ca68b-2860-4b7b-a249-8645f0df157a",
+  "hub_id": "2e9d717d-d817-4c70-90e0-00ab6c0a6130",
   "device": {
-    "id": "27625d99-d5d8-4b68-93b3-b08f0f6a2789",
+    "id": "2d223421-59a4-45d9-b16f-b501704d121e",
     "name": "Cedar test Mac"
   },
   "reminder": {
@@ -50,10 +50,10 @@
   "vault": {
     "kind": "folder",
     "link_style": "wikilink",
-    "path": "/tmp/orbit-golden-2x9d7c8_/Cedar notes"
+    "path": "/tmp/orbit-golden-n04z527p/Cedar notes"
   },
   "conversation": {
-    "id": "3e90fdfd-cc56-4a10-a3f4-392f95ef6bca",
+    "id": "4bd320e6-555b-4922-9465-62670616add3",
     "agent_id": "cedar",
     "messages": [
       {
@@ -64,8 +64,8 @@
         "role": "assistant",
         "text": "Only the Cedar roadmap review is left before the launch",
         "work": {
-          "started_at_ms": 1794272383347,
-          "ended_at_ms": 1794272383370,
+          "started_at_ms": 1798062589972,
+          "ended_at_ms": 1798062589990,
           "tools": 0,
           "subjects": []
         }
@@ -73,13 +73,13 @@
     ],
     "attachments": [
       {
-        "id": "a70da1b8-4e0f-414d-9020-a980cdaad584",
+        "id": "f2099690-f900-445b-9df9-8c531b5fb7c2",
         "name": "Cedar launch checklist.txt",
         "kind": "text",
         "text": "Book the room for the Cedar launch.\n"
       },
       {
-        "id": "ab748a77-487a-46d2-9d64-6116c9f7c948",
+        "id": "42510c1c-d85d-4a31-a16c-2d50ef3ba585",
         "name": "Cedar brief.pdf",
         "kind": "pdf",
         "text": "--- page 1 ---\nCedar brief for the weekly team sync"
@@ -109,7 +109,7 @@
     ]
   },
   "proposal": {
-    "id": "e0398c4f-6cd7-4aac-aae9-19c064833157",
+    "id": "8856a005-f21a-4953-80b2-eae35e3b0496",
     "summary": "The Cedar roadmap draft goes to the weekly sync",
     "quote": {
       "at_ms": 0,

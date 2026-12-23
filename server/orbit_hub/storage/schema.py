@@ -24,6 +24,7 @@ from ..meetings.dictionaries import SCHEMA as DICTIONARIES_SCHEMA
 from ..meetings.dictionaries import migrate as migrate_dictionaries
 from ..meetings.repository import SCHEMA as MEETINGS_SCHEMA
 from .reminders import SCHEMA as REMINDERS_SCHEMA
+from .voice_notes import SCHEMA as VOICE_NOTES_SCHEMA
 
 # The key check: one row the hub encrypts with its key when it first opens a
 # database, so a database never opens with another key (which would leave it
@@ -168,6 +169,8 @@ def migrate(db, encrypt: Callable[[bytes, str], bytes]) -> None:
     db.executescript(ATTACHMENTS_SCHEMA)
     # «Recordatorio personal», the owner's on every Mac.
     db.executescript(REMINDERS_SCHEMA)
+    # Each voice note's audio, with its message. A hub before it ignores the table.
+    db.executescript(VOICE_NOTES_SCHEMA)
     db.executescript(_KEY_CHECK_SCHEMA)
     db.execute(
         "INSERT OR IGNORE INTO storage_key_check(id, body) VALUES (1, ?)",
