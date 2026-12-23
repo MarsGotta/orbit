@@ -14,6 +14,7 @@ const resources = {
   storage: "almacenamiento",
   folder: "carpeta",
   file: "archivo",
+  voice_note: "nota de voz",
 };
 export type RefusalResource = keyof typeof resources;
 

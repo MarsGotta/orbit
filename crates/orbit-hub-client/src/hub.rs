@@ -1,7 +1,7 @@
 //! The daemon's link to the hub: the device's WebSocket (`link`) and the
 //! HTTP calls made with its credential (pairing, the conversations, the
-//! attachments, a voice turn, a meeting's chunks and closure). This adapter
-//! never retries a submitted prompt.
+//! attachments, a voice turn and its audio, a meeting's chunks and closure).
+//! This adapter never retries a submitted prompt.
 use crate::{HubEndpoint, HubOrigin, parse_hub_url};
 use anyhow::{Context, Result, bail};
 use orbit_core::limits::{MAX_HUB_HTTP_BODY_BYTES, MAX_HUB_OUTGOING_FRAME_BYTES};
@@ -15,6 +15,7 @@ mod conversations;
 mod link;
 mod recordings;
 mod voice;
+mod voice_notes;
 
 pub use attachments::{
     attachment_from_capture, fetch_attachment, upload_attachment, upload_capture,
@@ -31,6 +32,7 @@ pub use recordings::{
     ChunkPut, HubCode, OutOfSpace, Refused, check_response, check_status, post_closure, put_chunk,
 };
 pub use voice::transcribe;
+pub use voice_notes::{InvalidVoiceNoteId, VoiceNoteFetchError, fetch_voice_note, put_voice_note};
 
 /// Hard cap on an outgoing hub frame, matched to the server's `max_frame_bytes`
 /// (server/orbit_hub/config.py). The read-side bound lives in

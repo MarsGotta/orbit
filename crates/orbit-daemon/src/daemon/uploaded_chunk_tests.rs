@@ -322,7 +322,7 @@ async fn a_reopened_store_prunes_old_confirmations_without_uploading_or_removing
         );
     }
     assert_eq!(
-        runtime.voice_note_audio("voice")?.bytes_base64,
+        runtime.voice_note_audio("voice").await?.bytes_base64,
         STANDARD.encode(b"synthetic")
     );
     assert_eq!(

@@ -180,8 +180,12 @@ Holding `⌃⌥Space` captures a voice note. In the chat, the composer's microph
 button starts one with a click and sends it with the next; holding it talks
 while held, and Esc cancels the note without sending it. When the note ends the
 daemon stores its encrypted
-WAV locally with `upload_allowed:false`, sends it for interactive dictation to
-`POST /v1/audio/transcribe`, then sends `chat.send` with `client_id` and duration.
+WAV locally with `upload_allowed:false` (never a meeting's chunk), sends it for
+interactive dictation to `POST /v1/audio/transcribe`, then sends `chat.send`
+with `client_id` and duration. Once the hub keeps that message (its
+`chat.session`), the WAV also goes to `PUT /v1/voice-notes/{message_id}`, and
+at each start the notes the Mac already kept go too
+([storage](storage.md#voice-note-audio)); the local copy stays.
 A note shorter than `MINIMUM_SPEECH_MS` (160 ms, the speech a call turn needs)
 is neither stored nor sent; the composer says its length and that minimum.
 A note in which the hub hears no words leaves the conversation and its audio
@@ -190,7 +194,9 @@ waits on the Mac (`DurableState::pending_voice`) belongs to the conversation
 it was spoken in and is shown and sent only there; one spoken in a new
 conversation belongs to the conversation that new one becomes. A failed note
 can be discarded («Descartar», after a question in place), which deletes its
-audio (`Store::discard_voice_note`).
+audio and its pending upload (`Store::discard_voice_note`). «Reproducir» plays
+the Mac's copy, or else the hub's (`GET /v1/voice-notes/{message_id}`, checked
+against its sha256 and not kept), so a note plays on any Mac.
 The hub asks the conversation's agent; text events return to the Mac. `POST /v1/audio/speech` gets
 the spoken response for native playback, and «Escuchar» reads an answer the same
 way. The request names the conversation's agent (`agent_id`, to a hub that lists
@@ -204,8 +210,8 @@ a question about that meeting; it does not play the response aloud.
 
 `⌃⌥D` authorizes a call without a duration ceiling. The helper starts VoiceProcessing; the daemon
 validates its ACK and every frame's provenance. A pure detector segments turns.
-Derived turn audio stays local, while the continuous `voice_call` original is
-uploaded; it is not listed as a meeting and gets no meeting note. Barge-in joins
+Derived turn audio is kept as a voice note (stored locally and uploaded like
+one), while the continuous `voice_call` original is uploaded as a recording; it is not listed as a meeting and gets no meeting note. Barge-in joins
 a still-transcribing turn or replaces an already submitted turn, interrupts the
 remote response and stops playback. See [continuous voice](continuous-voice.md).
 

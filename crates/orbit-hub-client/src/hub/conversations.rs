@@ -109,6 +109,10 @@ pub struct HubMessage {
     pub duration_ms: Option<u64>,
     #[serde(default)]
     pub client_id: Option<String>,
+    /// A voice note whose audio the hub keeps (`PUT /v1/voice-notes`).
+    /// A hub up to 0.18.3 does not say it: its notes' audio is not there.
+    #[serde(default)]
+    pub audio_stored: bool,
     /// The files the message carried; absent from a 0.9.0 hub.
     #[serde(default)]
     pub attachments: Vec<orbit_core::attachments::Attachment>,

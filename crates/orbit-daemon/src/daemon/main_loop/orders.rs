@@ -113,16 +113,15 @@ impl MainLoop<'_> {
             let response = topic_response(id, board.revisions(), None, None);
             record_ipc_reply_loss(reply.send(response), command, runtime.diagnostics.as_ref());
         } else if let Command::VoiceNoteAudio { message_id } = command {
-            let audio = result.and_then(|()| runtime.voice_note_audio(message_id));
-            let response = VoiceNoteAudioResponse {
-                v: 1,
+            // Its audio may come from the hub: answered off the loop.
+            let read = result.map(|()| runtime.voice_note_audio(message_id));
+            let answer = crate::daemon::voice_notes::answer_voice_note_audio(
+                read,
                 id,
-                ok: audio.is_ok(),
-                error: audio.as_ref().err().map(ToString::to_string),
-                refusal: audio.as_ref().err().map(refusal_from_error),
-                audio: audio.ok(),
-            };
-            record_ipc_reply_loss(reply.send(response), command, runtime.diagnostics.as_ref());
+                reply,
+                runtime.paths.root.clone(),
+            );
+            runtime.reads.tasks.push(tokio::spawn(answer));
         } else {
             let refusal = result.err().map(|error| refusal_from_error(&error));
             let status = matches!(command, Command::Status | Command::PrivacyStop)

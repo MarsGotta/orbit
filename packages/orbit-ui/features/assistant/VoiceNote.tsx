@@ -101,16 +101,18 @@ function VoiceTranscript({ messageId, send, voice }: Omit<VoiceNoteProps, "audio
 /**
  * Asks the app for a note's audio, once at a time; once answered (refused or
  * not) it can be asked again: the audio, when it came, is already on its way.
+ * While it is asked the note waits: a note of another Mac comes from the hub.
  */
 function useAudioRequest(messageId: string, send: VoiceNoteProps["send"]) {
   const [requested, setRequested] = useState(false);
-  return () => {
+  const request = () => {
     if (requested) return;
     setRequested(true);
     void Promise.resolve(send({ command: "voice_note_audio", message_id: messageId })).finally(() =>
       setRequested(false),
     );
   };
+  return { request, requested };
 }
 
 /**
@@ -124,7 +126,7 @@ function usePlayback(
   audio: VoiceNoteAudioSnapshot | undefined,
 ) {
   const audioRef = useRef<HTMLAudioElement>(null);
-  const request = useAudioRequest(messageId, send);
+  const { request, requested } = useAudioRequest(messageId, send);
   const [source, setSource] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
   // Pressed before its audio was here: it plays when the audio arrives.
@@ -160,12 +162,16 @@ function usePlayback(
       request();
     }
   };
-  return { audioRef, playing, setPlaying, source, toggle };
+  return { audioRef, playing, requested, setPlaying, source, toggle };
 }
 
 export function VoiceNote({ audio, messageId, send, voice }: VoiceNoteProps) {
   const es = useCopy();
-  const { audioRef, playing, setPlaying, source, toggle } = usePlayback(messageId, send, audio);
+  const { audioRef, playing, requested, setPlaying, source, toggle } = usePlayback(
+    messageId,
+    send,
+    audio,
+  );
   const [progress, setProgress] = useState(0);
   const available = voice.audio_available ?? false;
   const label = playing ? es.assistant.stopVoiceNote : es.assistant.playVoiceNote;
@@ -174,6 +180,7 @@ export function VoiceNote({ audio, messageId, send, voice }: VoiceNoteProps) {
     <div className={styles.voice}>
       <div className={styles.voiceNote}>
         <button
+          aria-busy={requested || undefined}
           aria-label={available ? label : es.assistant.audioUnavailable}
           disabled={!available}
           onClick={toggle}

@@ -440,6 +440,12 @@
   cursor: not-allowed;
 }
 
+/* Pressed, and its audio on its way (from the hub, for another Mac's note). */
+.voiceNote button[aria-busy="true"] {
+  color: var(--o-ink3);
+  cursor: progress;
+}
+
 .voiceNote time {
   color: var(--o-ink3);
   font: var(--o-text-meta);

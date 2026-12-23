@@ -125,15 +125,16 @@ async fn voice_wav_is_readable_by_message_id_and_transcript_is_optional() -> Res
     assert!(pending_voice.audio_available);
     assert_eq!(pending.text, "");
 
-    let audio = runtime.voice_note_audio(&message_id)?;
+    let audio = runtime.voice_note_audio(&message_id).await?;
     assert_eq!(audio.message_id, message_id);
     assert_eq!(audio.format, "wav");
     let wav = STANDARD.decode(audio.bytes_base64)?;
     assert_eq!(&wav[..4], b"RIFF");
     assert_eq!(&wav[8..12], b"WAVE");
     assert_eq!((wav.len() - 44) / 2, 8000);
-    let missing = runtime.voice_note_audio("missing-message").unwrap_err();
-    assert_eq!(missing.to_string(), "voice_note_missing");
+    // Neither on this Mac nor askable of a hub this Mac is not paired with.
+    let missing = runtime.voice_note_audio("missing-message").await;
+    assert_eq!(missing, Err(orbit_core::refusal::Refusal::NotPaired));
 
     let transcribed = tokio::time::timeout(Duration::from_secs(5), work_events.recv())
         .await

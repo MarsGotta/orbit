@@ -109,7 +109,13 @@ mod turn_watch;
 mod upload_outcome;
 mod voice_background;
 mod voice_dispatch;
+#[cfg(test)]
+mod voice_fake_hub;
 mod voice_notes;
+#[cfg(test)]
+mod voice_playback_tests;
+#[cfg(test)]
+mod voice_upload_tests;
 mod window_attachment;
 use turn::refusal_notice;
 mod work;

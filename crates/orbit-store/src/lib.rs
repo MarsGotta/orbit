@@ -23,7 +23,9 @@ mod note_outbox;
 pub use note_outbox::WaitingOrder;
 mod recording_notes;
 pub use recording_notes::{MAX_PRIVATE_NOTES_BYTES, PendingPrivateNotes};
+mod voice_uploads;
 pub use store::Store;
+pub use voice_uploads::{VOICE_NOTE_UNKNOWN, voice_upload_id};
 /// Limits apply before serialization, disk reads, or collecting database rows.
 pub const MAX_PAYLOAD_BYTES: usize = 1024 * 1024;
 pub const MAX_CHUNK_BYTES: usize = 8 * 1024 * 1024;
@@ -56,6 +58,7 @@ queue_kinds! {
     ChunkUpload => "chunk_upload",
     RecordingFinalize => "recording_finalize",
     RecordingManifest => "recording_manifest",
+    VoiceUpload => "voice_upload",
 }
 /// Errors deliberately omit payloads, credentials and conversation content.
 #[derive(Debug, thiserror::Error)]

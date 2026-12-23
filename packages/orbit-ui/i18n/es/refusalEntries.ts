@@ -77,7 +77,9 @@ export const refusalEntries: Record<RefusalCode, RefusalEntry> = {
   hub_reply_invalid: {
     class: "failed",
     text: (r) =>
-      `La respuesta del hub no cumple el contrato: campo ${String(r.field)}${typeof r.received_bytes === "number" ? `, ${numberFormat().format(r.received_bytes)} bytes recibidos` : ""}.`,
+      r.field === "sha256"
+        ? `El audio que mandó el hub no es el de esa nota de voz: no coincide con su sha256${typeof r.received_bytes === "number" ? ` (${numberFormat().format(r.received_bytes)} bytes recibidos)` : ""}.`
+        : `La respuesta del hub no cumple el contrato: campo ${String(r.field)}${typeof r.received_bytes === "number" ? `, ${numberFormat().format(r.received_bytes)} bytes recibidos` : ""}.`,
   },
   daemon_reply_invalid: { class: "failed", text: daemonReply },
   calendar_read_limit: { class: "fixable", text: calendarLimit },
@@ -102,13 +104,16 @@ export const refusalEntries: Record<RefusalCode, RefusalEntry> = {
   invalid_parameter: failed,
   legacy: failed,
   mac_disconnected: failed,
-  // «Reintentar transcripción» on a note whose audio this Mac no longer has.
+  // «Reintentar transcripción» on a note whose audio this Mac no longer has,
+  // and «Reproducir» on a note whose audio neither this Mac nor the hub has.
   not_found: {
     class: "failed",
     text: (refusal) =>
       refusal.resource === "audio"
         ? "El audio de esa nota de voz ya no está en este Mac: no se puede reintentar la transcripción. Grábala otra vez."
-        : undefined,
+        : refusal.resource === "voice_note"
+          ? "Ni este Mac ni el hub tienen el audio de esa nota de voz."
+          : undefined,
   },
   not_paired: {
     class: "fixable",
