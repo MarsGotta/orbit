@@ -259,6 +259,15 @@ app_type! {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         #[ts(as = "Option<Vec<String>>", optional)]
         pub warnings: Vec<String>,
+        /// This Mac's id on the hub: a step that used it names no Mac.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        pub device_id: Option<String>,
+        /// Whether each of the hub's Macs is connected, by id. Absent, or a
+        /// Mac missing from it, is unknown: no icon, never «not connected».
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        pub devices: Option<std::collections::BTreeMap<String, orbit_core::hub_devices::DeviceLink>>,
     }
 }
 

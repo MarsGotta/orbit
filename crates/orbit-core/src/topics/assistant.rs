@@ -16,10 +16,13 @@ use serde::{Deserialize, Serialize};
 /// 16 KB pending description — in characters that escape to two bytes
 /// (quotes, line breaks) measured 294,695 bytes; with its work at its
 /// ceilings (`agent_work`: every step kept, in four-byte characters, and
-/// the one plan) 407,761, under 416 KiB (425,984; the daemon's
+/// the one plan) 419,779 (407,761 when first measured). The Macs the
+/// steps name add theirs at their ceilings (`hub_devices`: each step's,
+/// the turn's eight and the 64 a `devices` event may list): 437,914 on
+/// 2026-12-23, under 432 KiB (442,368; the daemon's
 /// `a_turn_and_its_work_at_their_ceilings_fit_the_topic`). Control
 /// characters escape to six bytes; such a turn is refused with its size.
-pub const MAX_BYTES: usize = 416 * 1024;
+pub const MAX_BYTES: usize = 432 * 1024;
 /// 100 ms bounds streamed-text redraws, not hub message throughput.
 pub const MIN_INTERVAL_MS: u64 = 100;
 
@@ -138,6 +141,16 @@ pub struct Value {
     /// oldest first: shown as they came, never translated.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<String>,
+    /// This Mac, by the hub's id for it (`ready.device_id`): a step that
+    /// used it names no Mac.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device_id: Option<String>,
+    /// Whether each of the hub's Macs is connected, by id, as the hub's
+    /// last `devices` on this link said (`hub_devices`). `None` before it
+    /// arrives, from an older hub and once the link is lost: every Mac is
+    /// then unknown, as is one the event did not list.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub devices: Option<std::collections::BTreeMap<String, crate::hub_devices::DeviceLink>>,
 }
 
 fn unknown_call() -> Knowledge<Option<crate::voice::CallState>> {

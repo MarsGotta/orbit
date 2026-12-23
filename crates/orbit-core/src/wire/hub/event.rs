@@ -51,6 +51,9 @@ pub enum HubEventKind {
     StorageStatus(HubStorage),
     #[serde(rename = "agents.changed")]
     AgentsChanged(AgentsChangedData),
+    /// The hub's Macs and their links; absent from an older hub.
+    #[serde(rename = "devices")]
+    Devices(DevicesData),
     #[serde(skip)]
     Unrecognized { name: String },
 }
@@ -170,6 +173,7 @@ impl HubEvent {
             "recording.changed" => decode!(RecordingChangedData, RecordingChanged),
             "storage.status" => decode!(HubStorage, StorageStatus),
             "agents.changed" => decode!(AgentsChangedData, AgentsChanged),
+            "devices" => decode!(DevicesData, Devices),
             _ => HubEventKind::Unrecognized { name: name.into() },
         };
         Ok(Self { id, kind })

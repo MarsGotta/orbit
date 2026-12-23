@@ -133,6 +133,8 @@ fn empty_chat() -> ChatSnapshot {
         speaking: None,
         work: None,
         warnings: Vec::new(),
+        device_id: None,
+        devices: None,
     }
 }
 

@@ -38,6 +38,7 @@ impl Runtime {
             HubEvent::Frame(frame) => self.on_hub_frame(frame).await?,
             HubEvent::Decoded(frame) => self.on_hub_decoded_frame(*frame).await?,
             HubEvent::InvalidFrame { event, reason } => {
+                self.assistant.forget_hub_devices_on_invalid(&reason);
                 self.record_invalid_hub_frame(&event, &reason)
             }
         }
@@ -52,6 +53,8 @@ impl Runtime {
         self.assistant.waiting_sessions.clear();
         self.assistant.waiting_revision = None;
         self.assistant.retry = None;
+        // What another link said of the hub's Macs is no longer known.
+        self.assistant.hub_devices = None;
         self.link.protocol_version = None;
         self.link.unrecognized_events.clear();
         self.assistant.interaction_response = None;
@@ -66,6 +69,8 @@ impl Runtime {
         let was_online = self.state.connection() == Connection::Online;
         self.assistant.background_voice_request = None;
         self.assistant.lose_ui_action_receipts();
+        // Without the hub nothing says which Macs are connected: unknown.
+        self.assistant.hub_devices = None;
         // The engine and a claimed input do not depend on the hub.
         // A request still waiting on the hub is released below.
         // This path also retires pending bridge and journal work. A later
@@ -92,6 +97,7 @@ impl Runtime {
                 {
                     return self.device_request_raw(data).await;
                 }
+                self.assistant.forget_hub_devices_on_invalid(&reason);
                 self.record_invalid_hub_frame(crate::hub::invalid_event_name(&reason), &reason);
                 Ok(())
             }
@@ -162,6 +168,7 @@ impl Runtime {
             | HubEventKind::RecordingChanged(_)
             | HubEventKind::StorageStatus(_)
             | HubEventKind::AgentsChanged(_)
+            | HubEventKind::Devices(_)
             | HubEventKind::Unrecognized { .. } => None,
         };
         let is_turn_event = matches!(
@@ -262,6 +269,7 @@ impl Runtime {
                 }
             }
             HubEventKind::AgentsChanged(data) => self.on_hub_agents_changed(&data).await?,
+            HubEventKind::Devices(data) => self.assistant.keep_hub_devices(&data),
             HubEventKind::ChatInterrupted(_) => {
                 // The local interrupt already hid the turn. Its terminal state
                 // is reconciled from state.snapshot, not this request ACK.

@@ -133,3 +133,42 @@ async fn navigation_detaches_turn_and_reopening_observes_it() -> Result<()> {
     }
     Ok(())
 }
+
+/// The Mac keeps no owner for a conversation: one the hub lists, whichever
+/// Mac began it, is opened and written to as this Mac's own, its id in
+/// `chat.send`. Whether it may be continued is the hub's to say.
+#[tokio::test]
+async fn a_conversation_begun_on_another_mac_is_written_to_with_its_id() -> Result<()> {
+    let directory = tempfile::tempdir()?;
+    let (mut runtime, _) = fixture(directory.path())?;
+    let (sender, mut frames) = tokio::sync::mpsc::channel(16);
+    runtime.link.outbound.install(sender);
+    runtime.settings.device_id = Some("test-device".into());
+    runtime
+        .hub_event(HubEvent::Frame(
+            json!({"event":"ready","data":{"device_id":"test-device","chat_observe":true}}),
+        ))
+        .await?;
+    runtime
+        .command(Command::SessionOpen {
+            id: SESSION.into(),
+            agent_id: None,
+        })
+        .await?;
+    runtime
+        .command(Command::Chat {
+            text: "Question".into(),
+            attachments: Vec::new(),
+            primary: false,
+        })
+        .await?;
+    let mut sent = None;
+    while let Ok(frame) = frames.try_recv() {
+        if frame["method"] == "chat.send" {
+            sent = Some(frame);
+        }
+    }
+    let sent = sent.context("no chat.send")?;
+    assert_eq!(sent["params"]["session_id"], SESSION, "{sent}");
+    Ok(())
+}

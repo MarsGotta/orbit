@@ -3,6 +3,7 @@ import type { AgentWork } from "./AgentWork";
 import type { AssistantActivity } from "./AssistantActivity";
 import type { ChatMessage } from "./ChatMessage";
 import type { ChatPending } from "./ChatPending";
+import type { DeviceLink } from "./DeviceLink";
 import type { FeatureAvailability } from "./FeatureAvailability";
 import type { UiActionStatus } from "./UiActionStatus";
 import type { VoiceNoteAudioSnapshot } from "./VoiceNoteAudioSnapshot";
@@ -48,4 +49,13 @@ work?: AgentWork,
  * words, oldest first: painted under the turn with a label that
  * says they are the hub's.
  */
-warnings?: Array<string>, };
+warnings?: Array<string>, 
+/**
+ * This Mac's id on the hub: a step that used it names no Mac.
+ */
+device_id?: string, 
+/**
+ * Whether each of the hub's Macs is connected, by id. Absent, or a
+ * Mac missing from it, is unknown: no icon, never «not connected».
+ */
+devices?: { [key in string]?: DeviceLink }, };

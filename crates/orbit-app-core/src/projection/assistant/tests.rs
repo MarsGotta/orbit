@@ -54,6 +54,8 @@ fn the_turn_and_approval_are_projected_without_assuming_unknown_roles() {
         microphone_muted: false,
         call_heard_audio: false,
         warnings: Vec::new(),
+        device_id: None,
+        devices: None,
     };
     let mut topics = TopicCache::default();
     topics.observe_at(
@@ -104,6 +106,7 @@ fn the_agents_questions_and_its_work_are_projected_as_they_came() {
         subject: Some("el calendario".into()),
         steps: Vec::new(),
         cause: None,
+        device: None,
     });
     let value = assistant::Value {
         session_id: Some("session-1".into()),
@@ -141,6 +144,8 @@ fn the_agents_questions_and_its_work_are_projected_as_they_came() {
         microphone_muted: false,
         call_heard_audio: false,
         warnings: Vec::new(),
+        device_id: None,
+        devices: None,
     };
     let mut topics = TopicCache::default();
     topics.observe_at(

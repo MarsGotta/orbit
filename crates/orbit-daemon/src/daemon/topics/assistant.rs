@@ -69,28 +69,38 @@ impl ProjectTopic for Projector {
                 .runtime
                 .map(|runtime| runtime.assistant.warnings.clone())
                 .unwrap_or_default(),
+            device_id: source
+                .runtime
+                .and_then(|runtime| runtime.settings.device_id.clone()),
+            devices: source
+                .runtime
+                .and_then(|runtime| runtime.assistant.hub_devices.clone()),
         };
-        let data = TopicData::Assistant(Knowledge::Present {
+        within_ceiling(TopicData::Assistant(Knowledge::Present {
             value,
             as_of_ms: None,
-        });
-        match serde_json::to_vec(&data) {
-            Ok(encoded) if encoded.len() <= TopicId::Assistant.max_bytes() => data,
-            Ok(encoded) => TopicData::absent(
-                TopicId::Assistant,
-                Refusal::TooLarge {
-                    resource: Resource::Message,
-                    bytes: encoded.len() as u64,
-                    max_bytes: TopicId::Assistant.max_bytes() as u64,
-                },
-            ),
-            Err(_error) => TopicData::absent(
-                TopicId::Assistant,
-                Refusal::EncodeFailed {
-                    resource: orbit_core::refusal::Resource::IpcResponse,
-                },
-            ),
-        }
+        }))
+    }
+}
+
+/// The topic whole, or refused with its size when it passes its ceiling.
+fn within_ceiling(data: TopicData) -> TopicData {
+    match serde_json::to_vec(&data) {
+        Ok(encoded) if encoded.len() <= TopicId::Assistant.max_bytes() => data,
+        Ok(encoded) => TopicData::absent(
+            TopicId::Assistant,
+            Refusal::TooLarge {
+                resource: Resource::Message,
+                bytes: encoded.len() as u64,
+                max_bytes: TopicId::Assistant.max_bytes() as u64,
+            },
+        ),
+        Err(_error) => TopicData::absent(
+            TopicId::Assistant,
+            Refusal::EncodeFailed {
+                resource: orbit_core::refusal::Resource::IpcResponse,
+            },
+        ),
     }
 }
 

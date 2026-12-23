@@ -367,7 +367,8 @@ async fn speech_unavailable_is_a_coded_absence_independent_of_notice_text() {
 /// its own — every step the Mac keeps, each at the hub's ceilings in
 /// four-byte characters with an id of control characters, and the one
 /// plan with all its steps — still travels whole, its pending question
-/// included.
+/// included, with the Macs at theirs: each step's, the turn's eight and
+/// the 64 a `devices` event may list (`hub_devices`).
 #[tokio::test]
 async fn a_turn_and_its_work_at_their_ceilings_fit_the_topic() {
     use orbit_core::agent_work::{
@@ -390,6 +391,12 @@ async fn a_turn_and_its_work_at_their_ceilings_fit_the_topic() {
         deletes: None,
     });
     let wide = |count: usize| "𝔸".repeat(count);
+    let mac = |index: usize| {
+        format!(
+            "{index:02}{}",
+            "x".repeat(orbit_core::hub_devices::MAX_DEVICE_ID_CHARS - 2)
+        )
+    };
     let item = |index: usize, kind: WorkKind| WorkItem {
         id: format!("{index:02}{}", "\u{1}".repeat(MAX_ITEM_ID_CHARS - 2)),
         kind,
@@ -406,6 +413,10 @@ async fn a_turn_and_its_work_at_their_ceilings_fit_the_topic() {
         subject: Some(format!("{index:02}{}", wide(MAX_ITEM_SUBJECT_CHARS - 2))),
         steps: Vec::new(),
         cause: Some(wide(MAX_ITEM_CAUSE_CHARS)),
+        device: Some(orbit_core::hub_devices::DeviceRef {
+            id: mac(index),
+            name: wide(orbit_core::hub_devices::MAX_DEVICE_NAME_CHARS),
+        }),
     };
     let mut work = AgentWork::new("request-topic", 5);
     for index in 1..MAX_WORK_ITEMS {
@@ -421,7 +432,24 @@ async fn a_turn_and_its_work_at_their_ceilings_fit_the_topic() {
         ..item(0, WorkKind::Plan)
     });
     assert_eq!(work.items.len(), MAX_WORK_ITEMS);
+    assert_eq!(
+        work.devices.len(),
+        orbit_core::agent_work::MAX_WORK_SUBJECTS
+    );
     runtime.assistant.work = Some(work);
+    runtime.settings.device_id = Some(mac(99));
+    runtime.assistant.hub_devices = Some(
+        (0..orbit_core::hub_devices::DEVICES_EVENT_LIMIT)
+            .map(|index| {
+                (
+                    mac(index),
+                    orbit_core::hub_devices::DeviceLink::Disconnected {
+                        last_seen_ms: Some(u64::MAX),
+                    },
+                )
+            })
+            .collect(),
+    );
     let source = TopicSource {
         state: &runtime.state,
         runtime: Some(&runtime),

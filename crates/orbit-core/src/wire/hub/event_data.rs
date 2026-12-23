@@ -116,6 +116,25 @@ pub struct HubAgentLimit {
     #[serde(default)]
     pub until_ms: Option<i64>,
 }
+/// The hub's Macs and whether each is connected (hub-v1 `devices`): sent
+/// after `ready` and whenever one connects, disconnects, is paired, revoked
+/// or renamed. Absent from an older hub, whose Macs stay unknown.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DevicesData {
+    pub devices: Vec<ListedDevice>,
+    /// How many the hub left out past its ceiling (`DEVICES_EVENT_LIMIT`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub omitted: Option<u64>,
+}
+/// One of the hub's Macs as `devices` lists it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ListedDevice {
+    pub id: String,
+    pub name: String,
+    pub connected: bool,
+    #[serde(default)]
+    pub last_seen_ms: Option<u64>,
+}
 /// The hub's agents changed (a profile, one added or removed, an account):
 /// the whole list again, as `ready` gives it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -193,6 +212,14 @@ pub struct ItemData {
     pub cause: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cause_code: Option<String>,
+    /// The Mac an Orbit tool used: the one its arguments named, else the
+    /// turn's. Absent from a hub before it and for any other step.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::hub_devices::lenient_device"
+    )]
+    pub device: Option<crate::hub_devices::DeviceRef>,
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ItemStep {

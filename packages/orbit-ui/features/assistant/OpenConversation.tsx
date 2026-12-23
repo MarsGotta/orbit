@@ -129,6 +129,7 @@ function Thread({ decision, history, onDecided, report, send, snapshot, with: ta
         <MessageList
           busy={inFlight}
           listenable={readsAloud(snapshot, chat.agent_id)}
+          macs={chat}
           messages={messages}
           report={report}
           send={send}

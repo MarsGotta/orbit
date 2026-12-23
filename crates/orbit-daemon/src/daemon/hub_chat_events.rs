@@ -225,11 +225,12 @@ impl Runtime {
             .await?;
         } else if !interrupt_refused {
             self.log("hub_error", &fields);
-            // The hub keeps each Mac's conversations to that Mac: observing
-            // one from the other Mac, or one from before the hub was
-            // restored or this Mac paired again, finds none. That is not a
-            // failure; the person is told it is not on this Mac, as a turn
-            // sent to it is (`transition::assistant::failure`).
+            // Observing a conversation the hub does not have (one from
+            // before the hub was restored, or, on a hub that still keeps
+            // each Mac's conversations to that Mac, another Mac's) finds
+            // none. That is not a failure; the person is told it is not on
+            // the hub, as a turn sent to it is
+            // (`transition::assistant::failure`).
             let notice = if code == "session_not_found" {
                 NoticeCode::AssistantSessionNotFound
             } else {

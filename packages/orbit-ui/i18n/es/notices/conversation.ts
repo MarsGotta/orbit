@@ -28,7 +28,7 @@ const base = {
   ),
   assistant_session_not_found: worded(
     "fixable",
-    "Esa conversación no está en este Mac. Escribe en una nueva.",
+    "Esa conversación ya no está en tu hub. Escribe en una nueva.",
   ),
   assistant_turn_lost_by_restart: worded(
     "fixable",

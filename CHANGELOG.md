@@ -16,6 +16,12 @@ English and Spanish; labels quoted below may use either language.
   another, says which Mac each result came from, and when a Mac it names is
   not connected, says so with the Macs that are. Each step and the summary of
   a turn's work name the Mac they used.
+- Each step of the agent that used another of your Macs names it («Looking
+  at the screen · on Test Mac A»), and so does the folded line of its
+  answer; a step on this Mac names none. A Mac the hub says is not connected
+  carries a mark that says so, and since when, on hover; a Mac the Mac knows
+  nothing of (an older hub, a lost link) has no mark. «That conversation is
+  no longer on your hub» replaces «isn't on this Mac».
 
 ### Compatibility
 

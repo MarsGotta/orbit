@@ -319,6 +319,29 @@ fn main() -> Result<(), Box<dyn Error>> {
                 }),
             },
         ),
+        (
+            "devices",
+            HubEvent {
+                id: None,
+                kind: HubEventKind::Devices(DevicesData {
+                    devices: vec![
+                        ListedDevice {
+                            id: "00000000-0000-4000-8000-000000000a01".into(),
+                            name: "Mac de prueba A".into(),
+                            connected: true,
+                            last_seen_ms: None,
+                        },
+                        ListedDevice {
+                            id: "00000000-0000-4000-8000-000000000a02".into(),
+                            name: "Mac de prueba B".into(),
+                            connected: false,
+                            last_seen_ms: Some(1_798_000_000_000),
+                        },
+                    ],
+                    omitted: Some(1),
+                }),
+            },
+        ),
     ];
     for (name, frame) in frames {
         write(&path.join("events"), name, &frame)?;
