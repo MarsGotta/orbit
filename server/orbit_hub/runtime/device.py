@@ -10,7 +10,7 @@ events (`events`) and the reopening of a conversation (`resume`).
 
 import asyncio
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from concurrent.futures import Executor
 from contextlib import suppress
 from functools import partial
@@ -53,8 +53,13 @@ class DeviceRuntime:
         *,
         store_executor: Executor | None = None,
         input_tracker: TurnInputTracker | None = None,
+        peers: Mapping[str, "DeviceRuntime"] | None = None,
     ):
         self.device, self.store, self.agents, self.now = device, store, agents, now
+        # Every paired Mac's runtime (`Runtimes`), this one's included: a
+        # conversation another Mac carries on is let go there (`ownership`).
+        # A runtime made on its own knows no other.
+        self.peers: Mapping[str, DeviceRuntime] = {} if peers is None else peers
         self.device_name = self._device_name()
         self.input_tracker = input_tracker or TurnInputTracker(now)
         self.store_executor = store_executor
@@ -422,7 +427,10 @@ class DeviceRuntime:
 
     async def handle(self, method: str, params, request_id: str) -> tuple[str, dict]:
         if method == "chat.observe":
-            return "state.snapshot", observe(self, params.session_id)
+            # Any paired Mac reads a conversation's turn; it is live in the
+            # runtime of the Mac whose conversation it is.
+            owner = self.store.chat.session(None, params.session_id)["device_id"]
+            return "state.snapshot", observe(self.peers.get(owner, self), params.session_id)
         if method == "ping":
             return "pong", {}
         if method == "chat.send":

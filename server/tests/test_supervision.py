@@ -86,6 +86,7 @@ def test_enforce_revocations_crash_relaunches_and_later_revocation_applies(
     with caplog.at_level(logging.DEBUG), client(environment) as http:
         with http.websocket_connect("wss://localhost/v1/ws", headers=headers) as ws:
             assert ws.receive_json()["event"] == "ready"
+            assert ws.receive_json()["event"] == "devices"
             ws.send_json(
                 {
                     "v": 1,
@@ -128,6 +129,7 @@ def test_internal_failure_is_logged_with_event_and_code_and_never_fixture_text(
     with caplog.at_level(logging.DEBUG), client(environment) as http:
         with http.websocket_connect("wss://localhost/v1/ws", headers=headers) as ws:
             assert ws.receive_json()["event"] == "ready"
+            assert ws.receive_json()["event"] == "devices"
             operation = str(uuid4())
             ws.send_json(
                 {

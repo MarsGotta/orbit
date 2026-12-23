@@ -41,6 +41,7 @@ def _through_websocket(app, owner, refusal, capability="screen_sources"):
         ) as ws,
     ):
         assert ws.receive_json()["event"] == "ready"
+        assert ws.receive_json()["event"] == "devices"
         with ThreadPoolExecutor(max_workers=1) as pool:
             pending = pool.submit(http.post, PATH, content=body, headers=bridge_signed(body))
             request = ws.receive_json()
@@ -173,6 +174,7 @@ def test_uncertain_action_stays_uncertain_through_websocket_and_result_route(
         ) as ws,
     ):
         assert ws.receive_json()["event"] == "ready"
+        assert ws.receive_json()["event"] == "devices"
         with ThreadPoolExecutor(max_workers=1) as pool:
             pending = pool.submit(http.post, PATH, content=body, headers=bridge_signed(body))
             request = ws.receive_json()
@@ -256,6 +258,7 @@ def test_typed_permission_reaches_the_actual_mcp_tool(
         ) as ws,
     ):
         assert ws.receive_json()["event"] == "ready"
+        assert ws.receive_json()["event"] == "devices"
         tool = _real_mcp(http, owner, tmp_path)
         with ThreadPoolExecutor(max_workers=1) as pool:
             pending = pool.submit(

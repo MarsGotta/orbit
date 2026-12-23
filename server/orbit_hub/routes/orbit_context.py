@@ -36,8 +36,12 @@ def mount(app, hub, identity, bounded_body):
             return _preferences_body(context.read_preferences(store, db))
 
     def instructions(device, session):
+        # A conversation's instructions are the conversation's: every paired
+        # Mac of the person reads them, as it reads its messages. A Codex
+        # draft, which is no conversation yet, stays its Mac's.
         with store.read_snapshot() as db:
-            store.chat.session(device, session)
+            if not store.chat.session(None, session)["stored_id"]:
+                store.chat.session(device, session)
             return _instructions_body(context.read_instructions(store, db, session))
 
     @app.get("/v1/settings/conversation-preferences")
@@ -92,7 +96,7 @@ def mount(app, hub, identity, bounded_body):
             draft_agent,
             hub.now,
         )
-        if draft_agent is not None or text or store.chat.session(device, session_id)["stored_id"]:
+        if draft_agent is not None or text or store.chat.session(None, session_id)["stored_id"]:
             await in_store(executor, write)
         elif (runtime := hub.runtimes.get(device)) is None:
             # Removing a draft must wait for a first send that is opening its

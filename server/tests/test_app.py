@@ -73,6 +73,7 @@ def test_websocket_contract_stream_ids_and_idempotency(environment):
         http.websocket_connect("wss://localhost/v1/ws", headers=headers) as ws,
     ):
         assert ws.receive_json()["event"] == "ready"
+        assert ws.receive_json()["event"] == "devices"
         ws.send_json(frame)
         received = [ws.receive_json() for _ in range(5)]
         assert [item["event"] for item in received] == [
@@ -173,6 +174,7 @@ def test_revocation_interrupts_upstream_after_client_disconnect(environment, mon
     with client(environment) as http:
         with http.websocket_connect("wss://localhost/v1/ws", headers=headers) as ws:
             assert ws.receive_json()["event"] == "ready"
+            assert ws.receive_json()["event"] == "devices"
             ws.send_json(
                 {"v": 1, "id": str(uuid4()), "method": "chat.send", "params": {"text": "fixture"}}
             )

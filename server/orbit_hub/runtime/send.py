@@ -25,6 +25,7 @@ from ..protocol import HubError, emit
 from ..storage import SESSION_MESSAGES_PAGE_LIMIT
 from ..turns import TurnState, advance, can_start_turn
 from .observation import observe
+from .ownership import take_over
 from .work import TurnWork
 
 _UNKNOWN_OUTCOME = "The previous turn's outcome is uncertain; open a new session (session.new) or wait for reconciliation"
@@ -56,6 +57,9 @@ class AdmittedPrompt:
 class TurnSender:
     def __init__(self, runtime):
         self.runtime = runtime
+        # Conversations taken from a revoked Mac that had left a turn in
+        # flight (`ownership`): their next turn says why the answer was cut.
+        self.cut_by_revocation: set[str] = set()
 
     async def send(
         self, params, request_id: str, *, ui_action: UiActionTurn | None = None
@@ -131,9 +135,12 @@ class TurnSender:
         if not runtime.store.devices.is_active(runtime.device):
             raise HubError("revoked", "Device revoked")
         session_id = params.session_id
-        session = (
-            None if session_id is None else runtime.store.chat.session(runtime.device, session_id)
-        )
+        session = None if session_id is None else runtime.store.chat.session(None, session_id)
+        if session is not None and session["device_id"] != runtime.device:
+            # Another Mac's conversation becomes this Mac's (`ownership`).
+            if take_over(runtime, session):
+                self.cut_by_revocation.add(session_id)
+            session = runtime.store.chat.session(runtime.device, session_id)
         agent_id = self._turn_agent(params, session)
         agent = runtime.agents.get(agent_id)
         if (
@@ -239,7 +246,7 @@ class TurnSender:
         if connection is not None:
             runtime.bindings[agent_id, runtime_id] = session_id
         if params.handover_from is not None:
-            source = runtime.store.chat.session(runtime.device, params.handover_from)
+            source = runtime.store.chat.session(None, params.handover_from)
             handover.record(
                 runtime.store, session_id, params.handover_from, runtime.agents.owner(source)
             )
@@ -388,16 +395,26 @@ class TurnSender:
         # Publish before the prompt: upstream may emit before its acknowledgement.
         await runtime.publish(emit("chat.session", {"session_id": session_id}, request_id))
         if state is TurnState.OUTCOME_UNKNOWN:
-            await runtime.events.status(
-                session_id,
-                request_id,
-                "warning",
-                f"The previous response from {runtime.agent_name(agent_id)} did not arrive: it was cut and the hub has restarted since then",
-            )
+            await self._say_cut(session_id, request_id, agent_id)
+        self.cut_by_revocation.discard(session_id)
         if mailbox:
             runtime.store.external_agents.notify()
             return None
         return AdmittedPrompt(upstream_text, system_prompt)
+
+    async def _say_cut(self, session_id: str, request_id: str, agent_id: str) -> None:
+        """The turn is told the previous answer was cut, and by what."""
+        cause = (
+            "the Mac that sent it was revoked"
+            if session_id in self.cut_by_revocation
+            else "the hub has restarted since then"
+        )
+        await self.runtime.events.status(
+            session_id,
+            request_id,
+            "warning",
+            f"The previous response from {self.runtime.agent_name(agent_id)} did not arrive: it was cut and {cause}",
+        )
 
     def _save_user(self, session_id, params, text, now_ms, ui_action, transaction):
         # The visible text of a meeting question excludes its transcript.
@@ -473,11 +490,12 @@ class TurnSender:
         )
 
     async def _handover_turn(self, params) -> MeetingTurn:
-        """The first turn of a conversation handed over from another one of
-        this device: what was said there and the question, refused before
-        anything reaches an agent when there is no question to carry."""
+        """The first turn of a conversation handed over from another one,
+        started on any of the person's Macs: what was said there and the
+        question, refused before anything reaches an agent when there is no
+        question to carry. The conversation handed over stays where it is."""
         runtime = self.runtime
-        source = runtime.store.chat.session(runtime.device, params.handover_from)
+        source = runtime.store.chat.session(None, params.handover_from)
         if not source["stored_id"]:
             raise HubError(
                 "conversation_not_started",
@@ -486,7 +504,7 @@ class TurnSender:
             )
         page = await runtime.run_store(
             lambda: runtime.store.chat.session_messages(
-                runtime.device, params.handover_from, None, SESSION_MESSAGES_PAGE_LIMIT
+                None, params.handover_from, None, SESSION_MESSAGES_PAGE_LIMIT
             )
         )
         turn = handover.handover_turn(

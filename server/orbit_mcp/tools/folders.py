@@ -9,7 +9,7 @@ from mcp.types import CallToolResult, ImageContent
 
 from .. import files
 from ..hub import HubClientError, validate_parameters
-from .runner import ToolRunner, ok, text
+from .runner import MacName, ToolRunner, ok, text
 
 
 def _present(**values) -> dict:
@@ -44,7 +44,7 @@ def register(server: MCPServer, runner: ToolRunner) -> None:
     async def orbit_files_list(
         path: str | None = None,
         after_index: int | None = None,
-        device: str | None = None,
+        device: MacName = None,
     ) -> CallToolResult:
         async def operation(select):
             parameters = _present(path=path, after_index=after_index)
@@ -53,7 +53,7 @@ def register(server: MCPServer, runner: ToolRunner) -> None:
             result = await hub_client.device_request(selection.device_id, "files_list", parameters)
             return ok(text(files.render_list(result)))
 
-        return await runner.invoke(operation, device)
+        return await runner.invoke(operation, device, reaches_mac=True)
 
     @server.tool(
         description=(
@@ -65,7 +65,7 @@ def register(server: MCPServer, runner: ToolRunner) -> None:
         query: str,
         path: str | None = None,
         content: bool | None = None,
-        device: str | None = None,
+        device: MacName = None,
     ) -> CallToolResult:
         async def operation(select):
             parameters = _present(query=query, path=path, content=content)
@@ -76,7 +76,7 @@ def register(server: MCPServer, runner: ToolRunner) -> None:
             )
             return ok(text(files.render_search(result)))
 
-        return await runner.invoke(operation, device)
+        return await runner.invoke(operation, device, reaches_mac=True)
 
     @server.tool(
         description=(
@@ -88,7 +88,7 @@ def register(server: MCPServer, runner: ToolRunner) -> None:
         path: str,
         after_index: int | None = None,
         after_page: int | None = None,
-        device: str | None = None,
+        device: MacName = None,
     ) -> CallToolResult:
         async def operation(select):
             parameters = _present(path=path, after_index=after_index, after_page=after_page)
@@ -97,4 +97,4 @@ def register(server: MCPServer, runner: ToolRunner) -> None:
             result = await hub_client.device_request(selection.device_id, "files_read", parameters)
             return _read_content(result)
 
-        return await runner.invoke(operation, device)
+        return await runner.invoke(operation, device, reaches_mac=True)

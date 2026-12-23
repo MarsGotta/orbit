@@ -14,6 +14,8 @@ from pydantic_ai.toolsets import AbstractToolset
 from pydantic_ai.toolsets.abstract import ToolsetTool
 from pydantic_core import SchemaValidator, core_schema
 
+from orbit_mcp.config import DEVICE_VARIABLE
+
 from ..genui import TOOL_NAME, TURN_METADATA, UI_TOOL_NAMES
 from ..genui.turn import current_grant
 from ..log import clear_op, report
@@ -55,8 +57,10 @@ class OrbitTools(AbstractToolset[None]):
     left by the same task, and the connection opens and closes from others.
     """
 
-    def __init__(self, agent: "AgentConfiguration"):
+    def __init__(self, agent: "AgentConfiguration", device: str):
         self.agent, self.settings = agent, agent.settings
+        # The Mac whose connection this orbit-mcp serves: the Mac of its turns.
+        self.device = device
         self._session: ClientSession | None = None
         self._tools: dict[str, ToolsetTool[None]] = {}
         self._owner: asyncio.Task | None = None
@@ -81,6 +85,8 @@ class OrbitTools(AbstractToolset[None]):
                 # Which agent asks, so orbit-mcp can offer each its own tools;
                 # the same variable an official vendor agent's orbit-mcp receives.
                 "ORBIT_MCP_AGENT": self.agent.id,
+                # The Mac a tool uses when the call names none.
+                DEVICE_VARIABLE: self.device,
             },
         )
 

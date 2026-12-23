@@ -785,6 +785,9 @@ async def test_c5_each_change_reaches_every_paired_device(environment, tmp_path)
                 async def changed(what):
                     for socket in (mine, theirs):
                         frame = json.loads(await wait_for(socket.recv(), what))
+                        # The person's Macs as they connect (SES-hub) come first.
+                        while frame["event"] == "devices":
+                            frame = json.loads(await wait_for(socket.recv(), what))
                         assert frame["event"] == "recording.changed", frame
                         assert frame["data"].keys() == {"recording_id", "change"}, frame
                         assert frame["data"]["recording_id"] == recording, frame

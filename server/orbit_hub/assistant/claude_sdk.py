@@ -123,7 +123,7 @@ class ClaudeProcess(VendorProcess):
                 or name == "CLAUDE_CODE_DESKTOP_SKILLS_PLUGIN_DIR"
             ):
                 variables[name] = ""
-        orbit_mcp = self.backend.mcp_server()
+        orbit_mcp = self.orbit_mcp()
         if (grant := current_grant.get()) is not None:
             orbit_mcp["env"][TURN_ENV] = json.dumps(grant.scope, separators=(",", ":"))
         return ClaudeAgentOptions(

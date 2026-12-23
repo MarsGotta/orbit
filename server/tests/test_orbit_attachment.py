@@ -79,13 +79,23 @@ async def test_an_attached_pdf_reads_as_its_text_by_page(environment, tmp_path):
     )
 
 
-async def test_an_attachment_of_another_device_is_not_found(environment, tmp_path):
+async def test_a_sent_file_of_another_mac_is_read_and_an_unsent_one_is_not_found(
+    environment, tmp_path
+):
+    # Before SES-hub another Mac's file was not found here. A conversation is
+    # now carried on from any Mac, and a file sent in it is the conversation's;
+    # one never sent belongs to no conversation and stays its Mac's.
     _, store, _ = environment
     owner, other = device(store)["device_id"], device(store, "otro")["device_id"]
-    attachment = attached(store, other, "ajena.txt", NOTES)
+    sent = attached(store, other, "ajena.txt", NOTES)
+    unsent = store.attachments.put(other, "borrador.txt", NOTES, now_ms=1)
     async with deimos(environment, tmp_path, owner) as server:
-        result = await server.call_tool(
-            "orbit_attachment", {"device": DEFAULT_DEVICE, "attachment_id": attachment["id"]}
+        read = await server.call_tool(
+            "orbit_attachment", {"device": DEFAULT_DEVICE, "attachment_id": sent["id"]}
         )
+        result = await server.call_tool(
+            "orbit_attachment", {"device": DEFAULT_DEVICE, "attachment_id": unsent["id"]}
+        )
+    assert not read.is_error, text_of(read)
     assert result.is_error
     assert text_of(result).startswith("attachment_not_found: That attachment is not in the hub")

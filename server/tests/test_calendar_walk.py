@@ -109,9 +109,11 @@ def titles(body: str) -> list[str]:
 
 
 def calendar_body(result):
-    assert len(result.content) == 2
+    assert len(result.content) == 3
     assert all(block.type == "text" for block in result.content)
     assert result.content[1].text == "Selected «portatil»: it is the only connected Mac."
+    # The Mac the agenda came from, last (SES-hub).
+    assert result.content[2].text == "From the Mac «portatil»."
     return result.content[0].text
 
 

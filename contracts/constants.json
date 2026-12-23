@@ -2053,6 +2053,20 @@
   {
     "copies": [
       {
+        "file": "server/orbit_hub/runtime/macs.py",
+        "name": "DEVICES_EVENT_LIMIT",
+        "unit": "devices"
+      }
+    ],
+    "name": "DEVICES_EVENT_LIMIT",
+    "resource": "devices one `devices` event lists",
+    "source": "python",
+    "unit": "devices",
+    "value": 64
+  },
+  {
+    "copies": [
+      {
         "file": "server/orbit_hub/storage/reminders.py",
         "name": "MAX_REMINDER_CHARS",
         "unit": "characters"

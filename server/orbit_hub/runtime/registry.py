@@ -42,6 +42,7 @@ class Runtimes(dict[str, DeviceRuntime]):
                 self.now,
                 store_executor=self.store_executor,
                 input_tracker=self.inputs,
+                peers=self,
             )
         return self[device]
 

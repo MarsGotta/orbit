@@ -36,6 +36,7 @@ def test_bad_reply_is_relayed_and_mcp_reports_the_field(bridged, capability):
         ) as ws,
     ):
         assert ws.receive_json()["event"] == "ready"
+        assert ws.receive_json()["event"] == "devices"
         with ThreadPoolExecutor(max_workers=1) as pool:
             pending = pool.submit(http.post, PATH, content=body, headers=bridge_signed(body))
             request_id = ws.receive_json()["data"]["request_id"]
@@ -107,6 +108,7 @@ def test_unreadable_reply_id_does_not_claim_a_live_question(bridged, bad_id):
         ) as ws,
     ):
         assert ws.receive_json()["event"] == "ready"
+        assert ws.receive_json()["event"] == "devices"
         with ThreadPoolExecutor(max_workers=1) as pool:
             pending = pool.submit(http.post, PATH, content=body, headers=bridge_signed(body))
             request_id = ws.receive_json()["data"]["request_id"]
@@ -163,7 +165,11 @@ def test_other_mac_cannot_remove_the_owners_waiter(bridged, intruder_result):
         ) as intruder_ws,
     ):
         assert owner_ws.receive_json()["event"] == "ready"
+        assert owner_ws.receive_json()["event"] == "devices"
         assert intruder_ws.receive_json()["event"] == "ready"
+        assert intruder_ws.receive_json()["event"] == "devices"
+        # The owner hears that the other Mac connected.
+        assert owner_ws.receive_json()["event"] == "devices"
         with ThreadPoolExecutor(max_workers=1) as pool:
             pending = pool.submit(http.post, PATH, content=body, headers=bridge_signed(body))
             request_id = owner_ws.receive_json()["data"]["request_id"]
@@ -208,6 +214,7 @@ def test_malformed_unknown_reply_id_still_gets_a_field_refusal(bridged):
         ) as ws,
     ):
         assert ws.receive_json()["event"] == "ready"
+        assert ws.receive_json()["event"] == "devices"
         with ThreadPoolExecutor(max_workers=1) as pool:
             pending = pool.submit(http.post, PATH, content=body, headers=bridge_signed(body))
             request_id = ws.receive_json()["data"]["request_id"]
@@ -334,6 +341,7 @@ def test_hub_relays_unknown_parameter_and_result_fields_unchanged(bridged):
         ) as ws,
     ):
         assert ws.receive_json()["event"] == "ready"
+        assert ws.receive_json()["event"] == "devices"
         with ThreadPoolExecutor(max_workers=1) as pool:
             pending = pool.submit(http.post, PATH, content=body, headers=bridge_signed(body))
             request = ws.receive_json()["data"]
@@ -364,6 +372,7 @@ def test_malformed_reply_envelope_resolves_its_owner_instead_of_timing_out(bridg
         ) as ws,
     ):
         assert ws.receive_json()["event"] == "ready"
+        assert ws.receive_json()["event"] == "devices"
         with ThreadPoolExecutor(max_workers=1) as pool:
             pending = pool.submit(http.post, PATH, content=body, headers=bridge_signed(body))
             request_id = ws.receive_json()["data"]["request_id"]

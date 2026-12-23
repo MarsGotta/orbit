@@ -4,6 +4,7 @@ import asyncio
 
 from . import attachments
 from .protocol import emit
+from .runtime import macs
 
 # How often the hub looks at its storage to tell the connected Macs when it
 # becomes nearly full, or stops being (`storage.status`). What it protects:
@@ -16,6 +17,10 @@ STORAGE_CHECK_SECONDS = 60.0
 async def enforce_revocations(runtimes, store) -> None:
     # A viewer can disconnect while its upstream turn remains active. Revocation
     # therefore belongs to the server lifespan, never to an individual socket.
+    # The same pass notices a device the hub's command revoked, connected or
+    # not, and tells every connected Mac (`runtime.macs`); pairing tells them
+    # itself, in its route, before the new device can connect.
+    revoked_ids = None
     while True:
         revoked = [
             (device, runtime)
@@ -27,6 +32,10 @@ async def enforce_revocations(runtimes, store) -> None:
             for device, runtime in revoked:
                 if runtimes.get(device) is runtime:
                     runtimes.pop(device)
+        now_revoked = {row["id"] for row in store.devices.all() if row["revoked"]}
+        if revoked_ids is not None and now_revoked != revoked_ids:
+            macs.announce(store, runtimes)
+        revoked_ids = now_revoked
         await asyncio.sleep(1)
 
 

@@ -129,7 +129,9 @@ async def test_a_real_sized_catalogue_reaches_deimos_entire_in_pages(tmp_path):
 
     # The whole catalogue arrived, in order, with the schemas Deimos needs
     # to name a tool and give it arguments.
-    assembled = json.loads(text_of(listed))
+    assembled = json.loads(listed.content[0].text)
+    # Then the Mac it came from (SES-hub).
+    assert text_of(listed).endswith(f"From the Mac «{DEFAULT_DEVICE}».")
     assert assembled == catalogue
     assert assembled[-1]["name"] == catalogue[-1]["name"], "the last page arrives too"
     assert assembled[-1]["input_schema"]["properties"], "the schemas arrive intact"

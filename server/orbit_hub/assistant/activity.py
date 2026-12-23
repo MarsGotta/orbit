@@ -49,6 +49,25 @@ ORBIT_TOOLS = (
     "orbit_skill",
 )
 
+# The orbit-mcp tools that reach a Mac: what they read or do is on that Mac,
+# so their steps name it (`chat.item.device`), as their results do (the tools
+# orbit-mcp invokes with `reaches_mac`). The others read the hub.
+MAC_TOOLS = frozenset(
+    {
+        "orbit_windows",
+        "orbit_screenshot",
+        "orbit_look",
+        "orbit_selected_text",
+        "orbit_control_tools",
+        "orbit_perform_action",
+        "orbit_action_result",
+        "orbit_calendar",
+        "orbit_files_list",
+        "orbit_files_search",
+        "orbit_files_read",
+    }
+)
+
 _FIXED = {
     "orbit_devices": "macs",
     "orbit_windows": "windows",
@@ -89,6 +108,15 @@ def orbit_tool(name: str) -> str | None:
         if name == tool or name.endswith(("__" + tool, "/" + tool, "_" + tool, "." + tool)):
             return tool
     return None
+
+
+def mac_step(name: str, arguments: object) -> tuple[bool, str | None]:
+    """Whether a tool step reaches a Mac, and the Mac its call names (None:
+    the Mac of the turn)."""
+    if orbit_tool(name) not in MAC_TOOLS:
+        return False, None
+    named = arguments.get("device") if isinstance(arguments, dict) else None
+    return True, named if isinstance(named, str) and named else None
 
 
 def _app(arguments: object) -> str:

@@ -469,32 +469,37 @@ class BridgeService:
     def read_action_result(self, request: ActionResultRequest) -> dict:
         if self.access is not None:
             self.access.require(request.agent_id, "control")
-        operation = self.store.operations.get(request.device_id, request.operation_id)
+        device = request.device_id
+        operation = self.store.operations.get(device, request.operation_id)
+        if operation is None:
+            # An operation id names one action wherever it ran: one done on
+            # another Mac of the hub is read there, and the answer says which
+            # (`device_id`), never on the Mac the caller assumed.
+            device = self.store.operations.device_of(request.operation_id)
+            operation = (
+                None if device is None else self.store.operations.get(device, request.operation_id)
+            )
         if operation is None:
             raise BridgeError(404, "operation_not_found")
+        answered = {
+            "protocol": RESULT_PROTOCOL,
+            "state": "answered",
+            "operation_id": request.operation_id,
+            **({} if device == request.device_id else {"device_id": device}),
+        }
         if (
             operation["status"] == "pending"
             and request.operation_id not in self._active_action_operations
         ):
             response = receipt_lost()
-            self.store.operations.finish(request.device_id, request.operation_id, response)
+            self.store.operations.finish(device, request.operation_id, response)
             operation = {"status": "completed", "response": response}
         elif operation["status"] == "pending":
-            return {
-                "protocol": RESULT_PROTOCOL,
-                "state": "answered",
-                "operation_id": request.operation_id,
-                "outcome": IN_FLIGHT,
-            }
+            return {**answered, "outcome": IN_FLIGHT}
         response = operation.get("response")
         if not isinstance(response, dict) or response.get("outcome") not in ACTION_OUTCOMES:
             raise BridgeError(500, "invalid_operation")
-        return {
-            "protocol": RESULT_PROTOCOL,
-            "state": "answered",
-            "operation_id": request.operation_id,
-            **response,
-        }
+        return {**answered, **response}
 
     def agent_access(self, headers, body) -> dict:
         """The groups of the agent orbit-mcp serves, so it lists only theirs."""

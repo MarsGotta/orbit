@@ -9,7 +9,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp.types import CallToolResult, ImageContent
 
 from ..hub import HubClientError
-from .runner import ToolRunner, ok, text
+from .runner import MacName, ToolRunner, ok, text
 
 
 def _screenshot_content(
@@ -56,7 +56,7 @@ def register(server: MCPServer, runner: ToolRunner) -> None:
         description="Lists the visible windows on a Mac through Orbit.",
         structured_output=False,
     )
-    async def orbit_windows(device: str | None = None) -> CallToolResult:
+    async def orbit_windows(device: MacName = None) -> CallToolResult:
         async def operation(select):
             selection = await select()
             result = await hub_client.device_request(selection.device_id, "screen_sources", {})
@@ -65,7 +65,7 @@ def register(server: MCPServer, runner: ToolRunner) -> None:
                 raise HubClientError("invalid_response")
             return ok(text(json.dumps(windows, ensure_ascii=False)))
 
-        return await runner.invoke(operation, device)
+        return await runner.invoke(operation, device, reaches_mac=True)
 
     @server.tool(
         description=(
@@ -74,7 +74,7 @@ def register(server: MCPServer, runner: ToolRunner) -> None:
         structured_output=False,
     )
     async def orbit_screenshot(
-        device: str | None = None,
+        device: MacName = None,
         application: str | None = None,
         title: str | None = None,
         full_screen: bool = False,
@@ -89,13 +89,13 @@ def register(server: MCPServer, runner: ToolRunner) -> None:
             result = await hub_client.device_request(selection.device_id, "screenshot", parameters)
             return _screenshot_content(result)
 
-        return await runner.invoke(operation, device)
+        return await runner.invoke(operation, device, reaches_mac=True)
 
     @server.tool(
         description="Looks at the screen: lists the windows and captures the foreground window.",
         structured_output=False,
     )
-    async def orbit_look(device: str | None = None) -> CallToolResult:
+    async def orbit_look(device: MacName = None) -> CallToolResult:
         async def operation(select):
             selection = await select()
             inventory = await hub_client.device_request(selection.device_id, "screen_sources", {})
@@ -105,14 +105,14 @@ def register(server: MCPServer, runner: ToolRunner) -> None:
             screenshot = await hub_client.device_request(selection.device_id, "screenshot", {})
             return _screenshot_content(screenshot, windows=windows)
 
-        return await runner.invoke(operation, device)
+        return await runner.invoke(operation, device, reaches_mac=True)
 
     @server.tool(
         description="Reads the selected text in a specific window or the foreground window.",
         structured_output=False,
     )
     async def orbit_selected_text(
-        device: str | None = None,
+        device: MacName = None,
         application: str | None = None,
         title: str | None = None,
     ) -> CallToolResult:
@@ -132,4 +132,4 @@ def register(server: MCPServer, runner: ToolRunner) -> None:
                 )
             )
 
-        return await runner.invoke(operation, device)
+        return await runner.invoke(operation, device, reaches_mac=True)

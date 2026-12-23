@@ -53,7 +53,9 @@ async def test_observe_recovers_left_turn_and_answer(reviewed, new, kind):
     assert page["messages"][-1]["text"] == "Whole answer"
 
 
-async def test_observation_enforces_device_ownership(reviewed):
+async def test_observation_reads_any_macs_conversation_and_refuses_an_unknown_one(reviewed):
+    # Before SES-hub another Mac's conversation was refused here; any paired
+    # Mac now follows it, and reads its turn read-only.
     from conftest import device
 
     from orbit_hub.protocol import HubError
@@ -63,8 +65,17 @@ async def test_observation_enforces_device_ownership(reviewed):
     foreign = runtime.store.chat.create_session(
         other, "default", "runtime", "stored", "epoch", 1000
     )
+    _, snapshot = await runtime.handle(
+        "chat.observe", SessionParams(session_id=foreign), str(uuid4())
+    )
+    [observed] = snapshot["sessions"]
+    assert (observed["session_id"], observed["status"], observed["turn_id"]) == (
+        foreign,
+        "idle",
+        None,
+    )
     with pytest.raises(HubError) as error:
-        await runtime.handle("chat.observe", SessionParams(session_id=foreign), str(uuid4()))
+        await runtime.handle("chat.observe", SessionParams(session_id=str(uuid4())), str(uuid4()))
     assert error.value.code == "session_not_found"
 
 

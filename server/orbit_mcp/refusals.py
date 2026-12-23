@@ -86,9 +86,11 @@ def _subject(selection: DeviceSelection) -> str:
 
 
 def _device_unavailable(code: str, selection: DeviceSelection) -> CallToolResult:
-    """A device that is not connected, said with when it was seen or re-paired."""
+    """A device that is not connected, said with when it was seen or re-paired
+    and the Macs connected now, so the agent can tell the person where what
+    they asked for is («that is on the Mac X, which is not connected»)."""
     device = selection.device
-    name = device.name if device is not None else selection.requested_name
+    name = selection.name
     subject = _subject(selection)
     newer = [
         candidate
@@ -106,7 +108,21 @@ def _device_unavailable(code: str, selection: DeviceSelection) -> CallToolResult
         message = f"{subject} is not connected to Orbit. {name} was last seen {seen_ago(device.last_seen)}."
     else:
         message = f"{subject} is not connected to Orbit: {name}."
-    return CallToolResult(content=[_text_content(f"{code}: {message}")], isError=True)
+    connected = [candidate.name for candidate in selection.inventory if candidate.connected]
+    if selection.inventory:
+        message += (
+            f" Connected now: {', '.join(connected)}." if connected else " No Mac is connected now."
+        )
+    return CallToolResult(
+        content=[_text_content(f"{code}: {message}")],
+        isError=True,
+        structuredContent={
+            "code": code,
+            "device_name": name,
+            "last_seen_ms": None if device is None else round(device.last_seen * 1000),
+            "connected": connected,
+        },
+    )
 
 
 def _device_capability_missing(code: str, refusal, selection) -> CallToolResult:

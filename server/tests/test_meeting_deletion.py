@@ -308,6 +308,9 @@ async def test_ready_says_it_deletes_and_the_owner_is_told_to_read_again(environ
             assert deleted.status_code == 200, deleted.text
             for socket in (mine, second):
                 frame = json.loads(await wait_for(socket.recv(), "el aviso del borrado"))
+                # The person's Macs as they connect (SES-hub) come first.
+                while frame["event"] == "devices":
+                    frame = json.loads(await wait_for(socket.recv(), "el aviso del borrado"))
                 assert frame["event"] == "recording.changed"
                 assert frame["data"].keys() == {"recording_id", "change"}, frame
                 assert frame["data"]["recording_id"] == recording, frame

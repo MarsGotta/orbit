@@ -98,10 +98,14 @@ def write_instructions(store, device: str, session: str, text: str, draft_agent,
     with store.transaction() as db:
         _active(store, device)
         if draft_agent is None:
-            binding = store.chat.session(device, session)
-            if not text and not binding["stored_id"]:
-                store.chat.discard_draft(db, session)
-                return
+            # Any paired Mac sets a conversation's instructions; a Codex
+            # draft, which is no conversation yet, stays its Mac's.
+            binding = store.chat.session(None, session)
+            if not binding["stored_id"]:
+                store.chat.session(device, session)
+                if not text:
+                    store.chat.discard_draft(db, session)
+                    return
         else:
             _save_draft(store, db, device, session, draft_agent, text, now)
         if not text.strip():

@@ -123,7 +123,7 @@ class CodexProcess(VendorProcess):
             account = await self.rpc.call("account/read", {"refreshToken": False})
             if "account" in account:
                 self.account(account["account"])
-            orbit_mcp = self.backend.mcp_server()
+            orbit_mcp = self.orbit_mcp()
             orbit_mcp["env"][CODEX_LAUNCH_ENV] = self.ui_launch
             # Codex's default MCP prompt treats unannotated tools as effects.
             # These tools only describe or publish chat presentation. The

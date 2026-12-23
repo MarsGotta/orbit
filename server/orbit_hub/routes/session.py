@@ -31,7 +31,11 @@ PAIR_ATTEMPT_RETENTION_SECONDS = 60
 #   in all (computed 2026-11-07).
 
 
-def mount(app, store, agents, identity, bounded_body, now, pair_attempts, store_executor):
+def mount(
+    app, store, agents, identity, bounded_body, now, pair_attempts, store_executor, *, paired
+):
+    """`paired` tells the connected Macs a device paired (`runtime.macs`)."""
+
     @app.get("/health")
     async def health():
         # Anonymous, and the hub's id is no secret: it only says which hub
@@ -47,7 +51,7 @@ def mount(app, store, agents, identity, bounded_body, now, pair_attempts, store_
             payload = PairRequest.model_validate_json(await bounded_body(request, 2048))
         except ValidationError as exc:
             raise HubError("invalid_request", "Invalid pairing request") from exc
-        return store.devices.pair(
+        result = store.devices.pair(
             payload.code,
             payload.name,
             timestamp,
@@ -55,6 +59,8 @@ def mount(app, store, agents, identity, bounded_body, now, pair_attempts, store_
             capabilities=payload.capabilities,
             installation_id=payload.installation_id,
         )
+        paired()
+        return result
 
     @app.get("/v1/sessions")
     async def sessions(request: Request, before: str | None = None, limit: int | None = None):

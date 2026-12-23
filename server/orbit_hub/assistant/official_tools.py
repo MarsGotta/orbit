@@ -7,6 +7,8 @@ from collections.abc import Sequence
 from pathlib import Path
 from uuid import uuid4
 
+from orbit_mcp.config import DEVICE_VARIABLE
+
 from ..errors import HubError
 from ..log import clear_op, report
 from .agent_config import no_instructions
@@ -69,7 +71,7 @@ class OfficialBackend:
         self.agent_name = name
 
     def connection(self, device, device_name, on_event):
-        return OfficialConnection(self, on_event)
+        return OfficialConnection(self, on_event, device)
 
     def environment(self):
         return {**environment(self.settings, self.config_dir), "TMPDIR": "/tmp"}
@@ -160,8 +162,11 @@ class OfficialBackend:
 
 
 class OfficialConnection:
-    def __init__(self, backend, emit):
+    def __init__(self, backend, emit, device):
         self.backend, self.emit = backend, emit
+        # The Mac whose conversations this connection carries: its processes'
+        # tools use it when a call names no Mac (`VendorProcess.orbit_mcp`).
+        self.device = device
         self.epoch = ""
         self.connected = False
         self.live_sessions: set[str] = set()
@@ -237,6 +242,13 @@ class VendorProcess:
 
     def refusal(self, code, cause, numbers=None):
         return HubError(code, f"Agent «{self.backend.agent_name}» {cause}", numbers=numbers)
+
+    def orbit_mcp(self) -> dict:
+        """orbit-mcp as this process starts it: for the agent, and for the Mac
+        whose connection the process serves, the Mac of its turns."""
+        server = self.backend.mcp_server()
+        server["env"][DEVICE_VARIABLE] = self.connection.device
+        return server
 
     def start_turn(self, blocks):
         if self.turn is not None:

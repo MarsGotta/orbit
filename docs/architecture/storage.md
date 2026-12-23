@@ -5,6 +5,9 @@ produces and still needs to deliver, plus local voice-note audio. See the
 [overview](README.md) for the hub's ownership. Meeting history is shared across
 all paired Macs; [personal meetings](personal-meetings.md) records the read-scope
 decisions and how the original recording device remains the storage key.
+Conversations are too: any paired Mac reads one and carries it on, and the hub
+records the Mac of its last turn as its owner (`sessions.device_id`); a Mac
+keeps no conversation of its own.
 
 `orbit-store` is an effects adapter. It receives a 32-byte key from the daemon;
 it does not open Keychain, read clocks, decide permissions or use the network.

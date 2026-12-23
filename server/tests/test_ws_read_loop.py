@@ -59,6 +59,7 @@ def test_the_socket_keeps_reading_while_an_approval_waits_for_the_agent(reviewed
         ) as ws,
     ):
         assert ws.receive_json()["event"] == "ready"
+        assert ws.receive_json()["event"] == "devices"
         session, turn = submit(ws)
         connection = adapter.connections[0]
         pending(http, connection)
@@ -137,6 +138,7 @@ def test_the_socket_keeps_reading_while_a_control_waits_for_its_conversation_to_
         ) as ws,
     ):
         assert ws.receive_json()["event"] == "ready"
+        assert ws.receive_json()["event"] == "devices"
         session, _ = submit(ws)
         # The turn ends and Hermes goes away: the next send reopens the
         # conversation on a new connection, whose start the test holds.

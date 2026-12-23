@@ -83,6 +83,7 @@ def mount_routes(app: FastAPI, hub: composition.Hub) -> None:
 def _mount_meetings(app: FastAPI, hub: composition.Hub, identity, transport) -> None:
     """Notes and meetings, the two private bridges, pairing and health."""
     from .routes import health, session
+    from .runtime import macs
 
     store, now, executor = hub.store, hub.now, hub.store_executor
     changed = hub.runtimes.recording_changed
@@ -104,7 +105,17 @@ def _mount_meetings(app: FastAPI, hub: composition.Hub, identity, transport) -> 
     )
     mount_device_bridge(app, hub.device_bridge, transport)
     mount_meetings_bridge(app, hub.meetings_bridge, transport)
-    session.mount(app, store, hub.agents, identity, bounded_body, now, hub.pair_attempts, executor)
+    session.mount(
+        app,
+        store,
+        hub.agents,
+        identity,
+        bounded_body,
+        now,
+        hub.pair_attempts,
+        executor,
+        paired=lambda: macs.announce(store, hub.runtimes),
+    )
     health.mount(app, hub.settings)
     from .transcription_preferences import mount as mount_transcription
 

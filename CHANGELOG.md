@@ -7,6 +7,23 @@ English and Spanish; labels quoted below may use either language.
 
 ## [Unreleased]
 
+### Changed
+
+- Any of your Macs carries on any conversation, also one started on a Mac you
+  have since formatted or revoked: it moves to the Mac you write from. While a
+  turn is under way on another Mac, the message is refused with that Mac's
+  name. The assistant's tools use the Mac you write from unless it names
+  another, says which Mac each result came from, and when a Mac it names is
+  not connected, says so with the Macs that are. Each step and the summary of
+  a turn's work name the Mac they used.
+
+### Compatibility
+
+- Upgrade the hub first, then the Mac. A Mac from before this can carry on
+  another Mac's conversations with this hub, but does not show the Mac of each
+  step, the Macs of a turn's summary, or the new `devices` event, which it
+  ignores. Neither the hub's database nor the Mac's store changes format.
+
 ## [0.18.2] - 2026-12-23
 
 ### Fixed

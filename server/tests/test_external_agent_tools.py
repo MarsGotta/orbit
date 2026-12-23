@@ -128,11 +128,13 @@ def test_read_tool_uses_the_turn_device_and_mcp_reply_validation(environment, to
         ThreadPoolExecutor() as requests,
     ):
         target, grant = claimed(http, mac, tool_agent)
-        refused(
-            tool_call(http, tool_agent, "orbit_windows", target, grant, {"device": "Birch Spare"}),
-            403,
-            "device_outside_turn",
+        # Another paired Mac may be named (SES-hub); this one is not connected.
+        offline = tool_call(
+            http, tool_agent, "orbit_windows", target, grant, {"device": "Birch Spare"}
         )
+        assert offline.status_code == 200, offline.text
+        assert offline.json()["structuredContent"]["code"] == "device_unavailable"
+        assert offline.json()["structuredContent"]["device_name"] == "Birch Spare"
         refused(
             tool_call(http, tool_agent, "orbit_screenshot", target, grant, {"full_screen": "true"}),
             422,
@@ -475,7 +477,8 @@ def test_full_catalogue_and_hub_tools_with_explicit_grants(environment):
         inventory = tool_call(http, auth, "orbit_devices", target, grant)
         assert inventory.status_code == 200 and not inventory.json()["isError"], inventory.text
         contents = inventory.json()["content"]
-        assert "Ada’s Mac" in contents[0]["text"] and "Birch Spare" not in contents[0]["text"]
+        # Every paired Mac, since a tool may name any of them (SES-hub).
+        assert "Ada’s Mac" in contents[0]["text"] and "Birch Spare" in contents[0]["text"]
         meeting_list = tool_call(http, auth, "orbit_meetings", target, grant)
         assert meeting_list.status_code == 200 and not meeting_list.json()["isError"], (
             meeting_list.text
