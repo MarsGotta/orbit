@@ -720,7 +720,15 @@ mod watchdog_tests {
                     break;
                 }
             }
-            let _ = second.next().await;
+            // Stay until the client closes: returning on its next frame (a
+            // ping from its interval) dropped the link before the client saw
+            // its commands end, and it reported a loss with nothing unsent
+            // (4 of 40 alone on the Mac, 23-12).
+            while let Some(Ok(message)) = second.next().await {
+                if message.is_close() {
+                    break;
+                }
+            }
             anyhow::Ok(())
         });
         let mut harness = client(address).await;
