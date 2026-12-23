@@ -6,13 +6,14 @@ import type { VoiceNoteAudioSnapshot } from "../../bridge/generated/VoiceNoteAud
 import type { DaemonPort } from "../../bridge/port";
 import { Icon } from "../../design/Icon";
 import { useCopy } from "../../i18n/CopyProvider";
-import { AgentWorkView, AnswerHead, type StepWait, workSummary } from "./AgentWork";
+import { AgentWorkView, AnswerHead, offlineMarks, type StepWait, workSummary } from "./AgentWork";
 import { AssistantAnswer } from "./AssistantAnswer";
 import { AttachmentGallery } from "./AttachmentGallery";
 import { CopyButton } from "./CopyButton";
 import { MessageAttachments } from "./MessageAttachments";
 import { retryText } from "./conversation-markdown";
 import { VoiceNote, type VoiceNoteProps } from "./VoiceNote";
+import type { Macs } from "./WorkMacs";
 import styles from "./AssistantView.module.css";
 
 interface Answering {
@@ -130,9 +131,18 @@ function Answer({
 }
 
 /** An earlier answer's line: what its turn did, as the hub kept it; nothing when it kept none. */
-function StoredWork({ message }: { message: ChatMessage }) {
-  const summary = message.work == null ? "" : workSummary(message.work);
-  return <AnswerHead>{summary === "" ? null : <span>{summary}</span>}</AnswerHead>;
+function StoredWork({ macs, message }: { macs?: Macs; message: ChatMessage }) {
+  const summary = message.work == null ? "" : workSummary(message.work, macs);
+  return (
+    <AnswerHead>
+      {summary === "" ? null : (
+        <span className={styles.storedWork}>
+          {summary}
+          {offlineMarks(message.work?.devices, macs)}
+        </span>
+      )}
+    </AnswerHead>
+  );
 }
 
 /**
@@ -149,6 +159,7 @@ export function MessageList({
   work,
   workInFlight = false,
   wait = null,
+  macs,
   ...answering
 }: {
   children?: ReactNode;
@@ -160,6 +171,8 @@ export function MessageList({
   workInFlight?: boolean;
   /** What the running step of the turn in flight waits for. */
   wait?: StepWait;
+  /** The hub's Macs as the chat knows them: which steps name theirs. */
+  macs?: Macs;
 } & Answering) {
   const es = useCopy();
   const asked = work == null ? -1 : messages.findIndex((message) => message.id === work.turn_id);
@@ -167,7 +180,7 @@ export function MessageList({
   // An ended turn's work is folded even while the next one runs.
   const working = workInFlight && work?.ended_at_ms == null;
   const workView =
-    work == null ? null : <AgentWorkView inFlight={working} wait={wait} work={work} />;
+    work == null ? null : <AgentWorkView inFlight={working} macs={macs} wait={wait} work={work} />;
   return (
     <AttachmentGallery messages={messages}>
       {messages.map((message, index) => (
@@ -175,7 +188,13 @@ export function MessageList({
           {message.role === "assistant" ? (
             <Answer
               answering={answering}
-              head={answered && index === asked + 1 ? workView : <StoredWork message={message} />}
+              head={
+                answered && index === asked + 1 ? (
+                  workView
+                ) : (
+                  <StoredWork macs={macs} message={message} />
+                )
+              }
               message={message}
               retry={retryText(messages, index)}
               send={send}

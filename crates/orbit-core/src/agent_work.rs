@@ -182,6 +182,10 @@ pub struct WorkItem {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub cause: Option<String>,
+    /// The Mac an Orbit tool used (`chat.item.device`), already admitted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub device: Option<crate::hub_devices::DeviceRef>,
 }
 
 fn cut(text: &str, limit: usize) -> String {
@@ -259,6 +263,7 @@ impl WorkItem {
             cause: cause_code
                 .or(data.cause.as_deref())
                 .map(|cause| cut(cause, MAX_ITEM_CAUSE_CHARS)),
+            device: data.device.clone(),
         })
     }
 }
@@ -285,6 +290,13 @@ pub struct AgentWork {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub subject_codes: Option<std::collections::BTreeMap<String, String>>,
+    /// The Macs those tools used, each once, in order, as many as `subjects`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(
+        feature = "ts",
+        ts(as = "Option<Vec<crate::hub_devices::DeviceRef>>", optional)
+    )]
+    pub devices: Vec<crate::hub_devices::DeviceRef>,
 }
 
 impl AgentWork {
@@ -297,6 +309,7 @@ impl AgentWork {
             tools: 0,
             subjects: Vec::new(),
             subject_codes: Default::default(),
+            devices: Vec::new(),
         }
     }
 
@@ -321,6 +334,12 @@ impl AgentWork {
                         .get_or_insert_with(Default::default)
                         .insert(subject.clone(), code.clone());
                 }
+            }
+            if let Some(device) = &item.device
+                && self.devices.len() < MAX_WORK_SUBJECTS
+                && self.devices.iter().all(|known| known.id != device.id)
+            {
+                self.devices.push(device.clone());
             }
         }
         match index {
@@ -365,6 +384,18 @@ pub struct WorkSummary {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub subject_codes: Option<std::collections::BTreeMap<String, String>>,
+    /// The Macs the turn's tools used, as the hub kept them; absent from an
+    /// older hub and from a turn that used none.
+    #[serde(
+        default,
+        skip_serializing_if = "Vec::is_empty",
+        deserialize_with = "crate::hub_devices::lenient_devices"
+    )]
+    #[cfg_attr(
+        feature = "ts",
+        ts(as = "Option<Vec<crate::hub_devices::DeviceRef>>", optional)
+    )]
+    pub devices: Vec<crate::hub_devices::DeviceRef>,
 }
 
 #[cfg(test)]
@@ -382,6 +413,7 @@ mod tests {
             subject: Some(subject.into()),
             steps: Vec::new(),
             cause: None,
+            device: None,
         }
     }
 
@@ -482,6 +514,7 @@ mod tests {
             ),
             cause: None,
             cause_code: None,
+            device: None,
         };
         let item = WorkItem::from_wire(&data);
         assert!(item.as_ref().is_some_and(|item| {
@@ -516,6 +549,7 @@ mod tests {
             steps: Some(vec![step()]),
             cause: None,
             cause_code: None,
+            device: None,
         };
         let tool = WorkItem::from_wire(&data);
         assert!(tool.as_ref().is_some_and(|tool| {

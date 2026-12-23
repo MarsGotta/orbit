@@ -38,6 +38,7 @@ fn event_name(frame: &HubEventKind) -> Option<&str> {
         HubEventKind::RecordingChanged(_) => Some("recording.changed"),
         HubEventKind::StorageStatus(_) => Some("storage.status"),
         HubEventKind::AgentsChanged(_) => Some("agents.changed"),
+        HubEventKind::Devices(_) => Some("devices"),
         HubEventKind::Unrecognized { .. } => None,
     }
 }
@@ -100,6 +101,7 @@ fn every_hub_variant_has_one_consumed_fixture() -> Result<(), Box<dyn Error>> {
         "recording.changed",
         "storage.status",
         "agents.changed",
+        "devices",
     ]
     .into_iter()
     .map(str::to_owned)

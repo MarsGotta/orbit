@@ -2,6 +2,7 @@ import { uiActionRefusal } from "./ui-actions";
 import { pluralRules } from "../locale";
 import { numberFormat } from "../locale";
 import { assistantBase } from "./assistantBase";
+import { hourOf, sameDay, shortDay } from "./assistantsFormat";
 import { voiceFailureDetail, voiceFailureText } from "./voice-failures";
 
 const secondsFormat = numberFormat({ maximumFractionDigits: 2 });
@@ -67,6 +68,17 @@ const base = {
       planUpdates: "Actualizaciones del plan",
       planRunning: "En curso: {step} ({number}/{total})",
       planCount: "{done} de {total} pasos",
+      // The Mac a step used, when it is not this one («· en Mac de prueba A»).
+      onMac: (name: string) => `en ${name}`,
+      thisMac: "este Mac",
+      macOffline: (name: string, sinceMs: number | null, nowMs: number) =>
+        sinceMs === null
+          ? `${name} no está conectado`
+          : `${name} no está conectado desde ${
+              sameDay(new Date(sinceMs), new Date(nowMs))
+                ? `las ${hourOf(sinceMs)}`
+                : `el ${shortDay(sinceMs)}`
+            }`,
       stepStatus: {
         pending: "Pendiente",
         in_progress: "En curso",

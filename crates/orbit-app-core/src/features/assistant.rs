@@ -63,6 +63,8 @@ pub fn project(input: &FeatureInput<'_>) -> View {
     view.pending_contract = value.pending.as_ref().map(pending_contract);
     view.work = value.work.as_deref().cloned();
     view.warnings.clone_from(&value.warnings);
+    view.device_id.clone_from(&value.device_id);
+    view.devices.clone_from(&value.devices);
     // Voice input is the daemon's microphone. Whether the hub's voice can
     // read an answer aloud (`value.voice`, unknown until something is read)
     // says nothing about it; the call says that (`voice_unavailable`).
@@ -113,6 +115,8 @@ fn unobserved(input: &FeatureInput<'_>) -> View {
         speaking: None,
         work: None,
         warnings: Vec::new(),
+        device_id: None,
+        devices: None,
     }
 }
 

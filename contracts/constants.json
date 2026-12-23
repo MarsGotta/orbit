@@ -5,7 +5,7 @@
     "resource": "largest topic transport page",
     "source": "rust",
     "unit": "bytes",
-    "value": 430080
+    "value": 446464
   },
   {
     "copies": [],
@@ -2049,6 +2049,51 @@
     "source": "python",
     "unit": "subjects",
     "value": 8
+  },
+  {
+    "copies": [
+      {
+        "file": "crates/orbit-core/src/hub_devices.rs",
+        "name": "DEVICES_EVENT_LIMIT",
+        "unit": "devices"
+      }
+    ],
+    "name": "DEVICES_EVENT_LIMIT",
+    "resource": "Macs one hub-v1 devices event lists, and the Mac keeps for the assistant topic; past it a Mac is unknown, never disconnected. Not a pairing limit",
+    "source": "python",
+    "unit": "devices",
+    "value": 64
+  },
+  {
+    "copies": [
+      {
+        "file": "crates/orbit-core/src/hub_devices.rs",
+        "name": "MAX_DEVICE_NAME_CHARS",
+        "unit": "characters"
+      },
+      {
+        "file": "crates/orbit-daemon/src/daemon/hub_account.rs",
+        "name": "MAX_DEVICE_NAME_CHARS",
+        "unit": "characters"
+      },
+      {
+        "file": "server/orbit_hub/protocol.py",
+        "name": "PairRequest.name",
+        "pattern": "name: str = Field\\(min_length=1, max_length=(\\d+)\\)",
+        "unit": "characters"
+      },
+      {
+        "file": "server/orbit_hub/assistant/hermes.py",
+        "name": "HermesConnection device_name",
+        "pattern": "not 1 <= len\\(device_name\\) <= (\\d+)",
+        "unit": "characters"
+      }
+    ],
+    "name": "MAX_DEVICE_NAME_CHARS",
+    "resource": "a paired device's name: what pairing admits, and what the Mac shows of a step's Mac",
+    "source": "python",
+    "unit": "characters",
+    "value": 80
   },
   {
     "copies": [

@@ -9,6 +9,10 @@
     "phase": "failed",
     "label": "Leyendo el calendario",
     "subject": "el calendario",
-    "cause": "Sin permiso de calendario"
+    "cause": "Sin permiso de calendario",
+    "device": {
+      "id": "00000000-0000-4000-8000-000000000a02",
+      "name": "Mac de prueba B"
+    }
   }
 }

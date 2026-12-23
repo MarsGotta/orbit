@@ -366,6 +366,7 @@ async fn opening_a_previous_conversation_shows_its_messages() -> Result<()> {
             tools: 2,
             subjects: vec!["el calendario".into()],
             subject_codes: Default::default(),
+            devices: Vec::new(),
         })
     );
     assert_eq!(value.total, 2);

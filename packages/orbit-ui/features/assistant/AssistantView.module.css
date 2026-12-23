@@ -325,6 +325,36 @@
   list-style: none;
 }
 
+/* A step and, after it, the mark of a Mac that is not connected. */
+.step {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.step > ki-tool-call {
+  flex: 1;
+  min-width: 0;
+}
+
+.storedWork {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.macOffline {
+  display: inline-flex;
+  color: var(--o-ink3);
+}
+
+.macOfflineIcon {
+  display: block;
+  width: 14px;
+  height: 14px;
+  --ki-icon-stroke-width: 1.8;
+}
+
 .plan,
 .reasoning {
   margin-top: 8px;

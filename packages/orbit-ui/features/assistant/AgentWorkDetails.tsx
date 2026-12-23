@@ -10,6 +10,7 @@ import "@kimen/tokens/css/ki-reasoning";
 import { KiToolCall } from "@kimen/react/ki-tool-call";
 import type { WorkItem } from "../../bridge/generated/WorkItem";
 import { useCopy } from "../../i18n/CopyProvider";
+import { MacOffline, otherMac, type Macs } from "./WorkMacs";
 import styles from "./AssistantView.module.css";
 
 const isStep = (item: WorkItem) => item.kind === "tool" || item.kind === "subagent";
@@ -23,9 +24,12 @@ const toolStatus = {
   failed: "failed",
 } as const satisfies Record<WorkItem["phase"], string>;
 
-function ToolStep({ item, wait }: { item: WorkItem; wait: StepWait }) {
+/** A step: its label and, when it used another Mac, that Mac's name. */
+function ToolStep({ item, macs, wait }: { item: WorkItem; macs?: Macs; wait: StepWait }) {
   const es = useCopy();
   const copy = es.assistant.work;
+  const label = es.agentActivity.label(item.label_copy, item.label);
+  const mac = otherMac(macs, item.device);
   const phase = toolStatus[item.phase];
   const waiting = phase === "running" ? wait : null;
   const status = waiting === "approval" ? "approval" : waiting === "denied" ? "failed" : phase;
@@ -37,7 +41,7 @@ function ToolStep({ item, wait }: { item: WorkItem; wait: StepWait }) {
       doneLabel={copy.stepStatus.completed}
       errorLabel={copy.toolFailed}
       failedLabel={waiting === "denied" ? es.assistant.stepDenied : copy.toolFailed}
-      name={es.agentActivity.label(item.label_copy, item.label)}
+      name={mac === null ? label : `${label} · ${copy.onMac(mac.name)}`}
       runningLabel={copy.stepStatus.in_progress}
       status={status}
     >
@@ -46,17 +50,21 @@ function ToolStep({ item, wait }: { item: WorkItem; wait: StepWait }) {
   );
 }
 
-function Steps({ items, wait }: { items: WorkItem[]; wait: StepWait }) {
+function Steps({ items, macs, wait }: { items: WorkItem[]; macs?: Macs; wait: StepWait }) {
   const copy = useCopy().assistant.work;
   const steps = items.filter(isStep);
   if (steps.length === 0) return null;
   return (
     <ol aria-label={copy.label} className={styles.steps} role="list">
-      {steps.map((item) => (
-        <li key={item.id}>
-          <ToolStep item={item} wait={wait} />
-        </li>
-      ))}
+      {steps.map((item) => {
+        const mac = otherMac(macs, item.device);
+        return (
+          <li className={styles.step} key={item.id}>
+            <ToolStep item={item} macs={macs} wait={wait} />
+            {mac !== null && <MacOffline device={mac} macs={macs} />}
+          </li>
+        );
+      })}
     </ol>
   );
 }
@@ -109,11 +117,19 @@ function Reasoning({ items }: { items: WorkItem[] }) {
   );
 }
 
-export function AgentWorkDetails({ items, wait }: { items: WorkItem[]; wait: StepWait }) {
+export function AgentWorkDetails({
+  items,
+  macs,
+  wait,
+}: {
+  items: WorkItem[];
+  macs?: Macs;
+  wait: StepWait;
+}) {
   const plan = [...items].reverse().find((item) => item.kind === "plan");
   return (
     <>
-      <Steps items={items} wait={wait} />
+      <Steps items={items} macs={macs} wait={wait} />
       {plan && <Plan plan={plan} />}
       <Reasoning items={items} />
     </>

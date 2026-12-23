@@ -1,0 +1,22 @@
+{
+  "v": 1,
+  "id": null,
+  "event": "devices",
+  "data": {
+    "devices": [
+      {
+        "id": "00000000-0000-4000-8000-000000000a01",
+        "name": "Mac de prueba A",
+        "connected": true,
+        "last_seen_ms": null
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000a02",
+        "name": "Mac de prueba B",
+        "connected": false,
+        "last_seen_ms": 1798000000000
+      }
+    ],
+    "omitted": 1
+  }
+}

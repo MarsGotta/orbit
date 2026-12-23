@@ -39,6 +39,10 @@ pub(super) struct AssistantHandle {
     /// What the agent did in the turn in progress, or the last one
     /// (`chat.item`). Live only: a restart starts without it.
     pub(super) work: Option<orbit_core::agent_work::AgentWork>,
+    /// Whether each of the hub's Macs is connected, from the last `devices`
+    /// on this link; `None` (every Mac unknown) before it and once the link
+    /// is lost. At most `DEVICES_EVENT_LIMIT` entries.
+    pub(super) hub_devices: Option<BTreeMap<String, orbit_core::hub_devices::DeviceLink>>,
     /// The connected hub's attachment ceilings, from its last `ready`;
     /// `None` before one arrives and for a 0.9.0 hub, which has none.
     pub(super) hub_attachments: Option<orbit_core::attachments::AttachmentLimits>,
@@ -244,6 +248,21 @@ impl AssistantHandle {
         self.speak_next = false;
     }
 
+    /// The hub's Macs and their links (`devices`), kept for the steps that
+    /// name them; those past this Mac's ceiling stay unknown.
+    pub(super) fn keep_hub_devices(&mut self, data: &orbit_core::wire::hub::DevicesData) {
+        self.hub_devices = Some(orbit_core::hub_devices::device_links(&data.devices));
+    }
+
+    /// A `devices` this Mac could not read leaves every Mac unknown: what an
+    /// earlier one said may no longer be so. `reason` is the decoder's, which
+    /// starts with the event's name (`devices.data…`).
+    pub(super) fn forget_hub_devices_on_invalid(&mut self, reason: &str) {
+        if reason.starts_with("devices.") {
+            self.hub_devices = None;
+        }
+    }
+
     /// Keeps one of the hub's warnings, cut to its ceiling; a text already
     /// shown is not shown twice.
     pub(super) fn keep_warning(&mut self, text: &str) {
@@ -286,6 +305,7 @@ impl AssistantHandle {
             speech_notice_call_id: None,
             presence_locale: None,
             work: None,
+            hub_devices: None,
         }
     }
 }
