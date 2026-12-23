@@ -61,6 +61,8 @@ def test_external_echo_reaches_the_mac_and_history(external_hub):
     ) as mac:
         ready = json.loads(mac.recv(timeout=TURN_SECONDS))
         assert ready["event"] == "ready"
+        # The person's Macs come right after `ready` (hub-v1 «devices»).
+        assert json.loads(mac.recv(timeout=TURN_SECONDS))["event"] == "devices"
         token = run(
             configuration, "agents", "add-external", "--id", "birch", "--name", "Birch"
         ).strip()

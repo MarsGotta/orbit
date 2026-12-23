@@ -361,7 +361,7 @@ class OpenAIConnection:
         self.epoch = ""
         self.live_sessions: set[str] = set()
         self._sessions: dict[str, _Session] = {}
-        self._tools = OrbitTools(backend.agent)
+        self._tools = OrbitTools(backend.agent, device)
         self._closing = False
 
     @property

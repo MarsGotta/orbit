@@ -384,11 +384,18 @@ typed `content` blocks. A result can contain text, structured data or images.
 Tool-level failures may return HTTP 200 with `isError: true` and a diagnostic
 code. HTTP refusals use the usual agents-v1 error envelope.
 
-The hub binds a device tool to the Mac or other paired device that owns the
-turn. Omit the optional `device` argument to use it. If supplied, use that
-device's ID or exact name. The device must support the requested capability.
-Device discovery only describes the turn's device. Attachments are limited
-to the assigned conversation, and skills are the agent's own enabled skills.
+A device tool uses the Mac or other paired device of the turn, the one the
+person wrote from; omit the optional `device` argument for it. To use another
+of the hub's paired devices, supply its ID or name. The device must support
+the requested capability and be connected: one that is not answers
+`isError: true` with `structuredContent` `{"code":"device_unavailable",
+"device_name","last_seen_ms","connected"}` (the names connected now); a name
+the hub does not have answers `unknown_device`. Device discovery
+(`orbit_devices`) lists every paired device. Each result of a tool that
+reaches a device ends with a text block `From the Mac «<name>».`
+`orbit_action_result` reads an action on the device that ran it. Attachments
+are limited to the assigned conversation, and skills are the agent's own
+enabled skills.
 Meeting and vault tools use the hub's existing personal meeting and Notes
 collections. To include a Kimen surface in an answer, call `emit_ui` before
 sending the final text. The surface and the final text share one history row.
@@ -408,6 +415,5 @@ before deciding whether to request any new action.
 
 An unknown tool returns `tool_not_found` (404), a missing scope
 `permission_missing` (403), and a disabled Orbit group
-`agent_access_disabled` (403). A device outside the turn returns
-`device_outside_turn` (403). New work requires an open, uncancelled attempt.
+`agent_access_disabled` (403). New work requires an open, uncancelled attempt.
 Credential rotation or revocation also fences receipt reads.

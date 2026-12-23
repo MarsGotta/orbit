@@ -45,6 +45,8 @@ async def test_a_hermes_tool_is_one_item_from_its_start_to_its_end(reviewed):
         "label_copy": {"code": "orbit_look"},
         "subject": "the screen",
         "subject_code": "screen",
+        # The Mac it reaches: the turn's, as the call names none (SES-hub).
+        "device": {"id": runtime.device, "name": runtime.device_name},
     }
     assert completed["data"] == {**started["data"], "phase": "completed"}
     await runtime.close()
@@ -76,6 +78,8 @@ async def test_each_answer_keeps_what_its_turn_did_and_the_next_turn_does_not_ta
         "tools": 2,
         "subjects": ["the screen", "the calendar"],
         "subject_codes": {"the screen": "screen", "the calendar": "calendar"},
+        # Both steps reached the turn's Mac (SES-hub).
+        "devices": [{"id": runtime.device, "name": runtime.device_name}],
     }
     # The next turn, without tools: only how long it worked; the first keeps its own.
     await runtime.handle("chat.send", SendParams(text="otra", session_id=session), str(uuid4()))

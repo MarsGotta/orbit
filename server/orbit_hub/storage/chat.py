@@ -155,6 +155,21 @@ class ChatRepository:
         # The foreign key drops the encrypted instructions with the draft.
         db.execute("DELETE FROM sessions WHERE id=?", (session_id,))
 
+    def move(self, session_id: str, device: str, read: dict, status: str) -> None:
+        """The conversation becomes `device`'s, from the owner and status the
+        caller `read`, now `status`, in one transaction (`runtime.ownership`).
+        A conversation that changed since that read is not moved."""
+        with self.store.transaction() as db:
+            moved = db.execute(
+                "UPDATE sessions SET device_id=?, status=? WHERE id=? AND device_id=? AND status=?",
+                (device, status, session_id, read["device_id"], read["status"]),
+            ).rowcount
+        if moved != 1:
+            raise HubError(
+                "session_busy",
+                "The conversation changed while another Mac was taking it; send again",
+            )
+
     def set_status(self, session_id: str, status: str) -> None:
         with self.store.transaction() as db:
             db.execute("UPDATE sessions SET status=? WHERE id=?", (status, session_id))

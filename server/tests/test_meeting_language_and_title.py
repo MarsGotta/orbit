@@ -467,6 +467,7 @@ async def test_a_rename_and_a_language_change_are_announced_to_the_owner(environ
         ws_url = url.replace("http://", "ws://") + "/v1/ws"
         async with connect(ws_url, additional_headers=bearer(paired)) as mine:
             assert json.loads(await mine.recv())["event"] == "ready"
+            assert json.loads(await mine.recv())["event"] == "devices"
             for path, body in (
                 ("title", {"title": "Otro nombre"}),
                 ("language", {"language": "en"}),

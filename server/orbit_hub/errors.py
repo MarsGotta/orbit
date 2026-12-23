@@ -139,10 +139,15 @@ def _family(code: str | None, numbers: dict) -> tuple[str | None, dict]:
             return code, {"resource": resource, "count": count, "max": maximum}
     if code == "busy" or code.endswith(("_busy", "_capacity")):
         prefix = code.removesuffix("_busy").removesuffix("_capacity")
-        return "busy", {
+        fields = {
             "operation": _OPERATIONS.get(prefix, "interaction"),
             "retry_after_ms": numbers.get("retry_after_ms"),
         }
+        # The Mac whose turn holds a conversation another Mac wrote to
+        # (`runtime.ownership`): the person waits for that Mac, not this one.
+        if isinstance(numbers.get("device_name"), str):
+            fields["device_name"] = numbers["device_name"]
+        return "busy", fields
     if code == "too_large" or code.endswith("_too_large"):
         prefix = code.removesuffix("_too_large")
         size = numbers.get("bytes", numbers.get("received_bytes"))

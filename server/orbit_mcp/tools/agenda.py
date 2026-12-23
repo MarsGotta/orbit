@@ -7,7 +7,7 @@ from mcp.types import CallToolResult
 
 from .. import calendar as agenda
 from ..hub import HubClientError
-from .runner import ToolRunner, ok, text
+from .runner import MacName, ToolRunner, ok, text
 
 
 def register(server: MCPServer, runner: ToolRunner) -> None:
@@ -22,7 +22,7 @@ def register(server: MCPServer, runner: ToolRunner) -> None:
     async def orbit_calendar(
         start_ms: int,
         end_ms: int,
-        device: str | None = None,
+        device: MacName = None,
     ) -> CallToolResult:
         async def operation(select):
             if not isinstance(start_ms, int) or not isinstance(end_ms, int):
@@ -37,4 +37,4 @@ def register(server: MCPServer, runner: ToolRunner) -> None:
             reading = await hub_client.calendar_read(selection.device_id, start_ms, end_ms)
             return ok(text(agenda.render(reading)))
 
-        return await runner.invoke(operation, device)
+        return await runner.invoke(operation, device, reaches_mac=True)

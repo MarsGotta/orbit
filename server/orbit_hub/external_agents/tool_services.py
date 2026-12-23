@@ -32,7 +32,7 @@ class ToolServices:
             receipt_only=self.attempt.name in {"orbit_action_result", "orbit_perform_action"}
         )
         if path == bridge.DEVICES_PATH:
-            return json_response({"devices": self.bridge.device_inventory(device)})
+            return json_response({"devices": self.bridge.device_inventory()})
         if path == bridge.ACCESS_PATH:
             return json_response(self.bridge.describe_access(caller.agent_id))
         if path == bridge.PATH:
@@ -96,8 +96,6 @@ class ToolServices:
 
     async def device_call(self, body, device):
         request = self.bridge.parse_request(body)
-        if request.device_id != device:
-            raise HubError("device_outside_turn", "The tool must use the turn's device", 403)
         if request.capability != "perform_action":
             return await self.dispatch(request)
         operation_id = self.attempt.operation_id(self.key)

@@ -30,7 +30,9 @@ def set_preview(previews: dict[str, str], session_id: str, text: str) -> None:
 
 
 def observe(runtime, session_id: str) -> dict:
-    binding = runtime.store.chat.session(runtime.device, session_id)
+    """The conversation's turn as `runtime` holds it: the runtime of the Mac
+    whose conversation it is, or another one, which holds no turn of it."""
+    binding = runtime.store.chat.session(None, session_id)
     turn_id = runtime.turn_ids.get(session_id)
     pending = []
     for request_id, (owner, kind, request) in runtime.pending.items():
@@ -49,7 +51,7 @@ def observe(runtime, session_id: str) -> dict:
     }
     if turn_id and binding["status"] in {"submitting", "streaming"}:
         limit = 2 if runtime.external_session(session_id) else 1
-        page = runtime.store.chat.session_messages(runtime.device, session_id, None, limit)
+        page = runtime.store.chat.session_messages(None, session_id, None, limit)
         message = next((row for row in reversed(page["messages"]) if row["role"] == "user"), None)
         if message is not None:
             user = {

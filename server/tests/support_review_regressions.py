@@ -54,7 +54,7 @@ def reviewed(environment, monkeypatch):
 def receive_event(ws):
     while True:
         frame = ws.receive_json()
-        if frame["event"] != "state.snapshot":
+        if frame["event"] not in {"state.snapshot", "devices"}:
             return frame
 
 

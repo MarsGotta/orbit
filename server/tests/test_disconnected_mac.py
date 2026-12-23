@@ -29,6 +29,8 @@ from orbit_mcp.server import build_server
 
 DISCONNECTED = "device_unavailable: The Mac is not connected to Orbit. "
 LAST_SEEN = f"{DEFAULT_DEVICE} was last seen 2 min ago."
+# The Macs connected now, so the agent can say where else to look (SES-hub).
+NONE_CONNECTED = " No Mac is connected now."
 START_MS = 1_789_000_000_000
 END_MS = START_MS + 3_600_000
 
@@ -58,7 +60,7 @@ async def test_orbit_calendar_says_the_mac_is_not_connected(tmp_path):
         )
 
     assert result.is_error
-    assert text_of(result) == DISCONNECTED + LAST_SEEN
+    assert text_of(result) == DISCONNECTED + LAST_SEEN + NONE_CONNECTED
     assert [request["capability"] for request in hub.device_requests] == ["calendar_read"]
 
 
@@ -153,5 +155,5 @@ async def test_every_tool_says_the_mac_is_not_connected(tmp_path, tool):
     result = await server.call_tool(tool, {**ARGUMENTS[tool], "device": DEFAULT_DEVICE})
 
     assert result.is_error, text_of(result)
-    assert text_of(result) == DISCONNECTED + LAST_SEEN
+    assert text_of(result) == DISCONNECTED + LAST_SEEN + NONE_CONNECTED
     assert hub.calls, "the tool reached the hub before refusing"

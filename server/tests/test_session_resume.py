@@ -922,8 +922,14 @@ async def test_disconnected_session_names_its_retry(environment):
     assert "will attempt to resume" in error.value.message
 
 
-async def test_foreign_device_does_not_connect_or_resume(environment):
-    _, store, adapter = environment
+async def test_another_macs_conversation_resumes_here_and_an_unknown_one_never_connects(
+    environment,
+):
+    # Before SES-hub a conversation was its Mac's alone and another Mac's send
+    # was refused here; now the Mac that writes carries it on (`ownership`).
+    _, store, _ = environment
+    adapter = ResumableAdapter()
+    adapter.stored_sessions["stored"] = []
     owner = device(store, "propietaria")["device_id"]
     other = device(store, "otro dispositivo")["device_id"]
     session_id = store.chat.create_session(
@@ -931,10 +937,12 @@ async def test_foreign_device_does_not_connect_or_resume(environment):
     )
     runtime = DeviceRuntime(other, store, only(adapter), lambda: 1001)
     with pytest.raises(HubError) as error:
-        await sent(runtime, "intento ajeno", session_id)
+        await sent(runtime, "intento ajeno", str(uuid4()))
     assert error.value.code == "session_not_found"
     assert adapter.connections == []
-    assert store.chat.session(owner, session_id)["status"] == "idle"
+    assert await sent(runtime, "sigo desde aquí", session_id) == session_id
+    assert store.chat.session(None, session_id)["device_id"] == other
+    assert adapter.connections[0].calls[0][0] == "session.resume"
 
 
 async def test_one_hermes_connection_reopens_one_conversation_at_a_time(environment, monkeypatch):

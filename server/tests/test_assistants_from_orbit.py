@@ -199,6 +199,7 @@ def test_a_profile_changes_how_orbit_shows_and_calls_the_agent(environment, tmp_
     paired = device(store)
     with hub(settings, store, adapter) as http, socket(http, paired) as ws:
         ws.receive_json()
+        assert ws.receive_json()["event"] == "devices"
         answer = http.put(
             "/v1/agents/deimos/profile",
             json=profile("  Eris ", "Tu asistente de siempre", "c3", primary=True),
@@ -233,6 +234,7 @@ def test_an_agent_added_from_orbit_runs_the_hubs_adapter(environment, tmp_path):
     paired = device(store)
     with hub(settings, store, adapter) as http, socket(http, paired) as ws:
         ws.receive_json()
+        assert ws.receive_json()["event"] == "devices"
         answer = http.post(
             "/v1/agents",
             json=new_agent(access={**ALL_ON, "control": False}),

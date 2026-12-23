@@ -45,6 +45,7 @@ def test_ping_is_answered_while_an_8mib_chunk_persist_waits_for_release(environm
         http.websocket_connect("wss://localhost/v1/ws", headers=headers) as ws,
     ):
         assert ws.receive_json()["event"] == "ready"
+        assert ws.receive_json()["event"] == "devices"
         outcome = {}
 
         def upload():

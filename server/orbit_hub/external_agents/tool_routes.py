@@ -24,7 +24,10 @@ from .tool_services import ToolServices
 
 
 def _server(clock, agent_id=None, device="", *, local_request=None):
-    config = Config("", None, None, device, {device: device}, agent_id=agent_id)
+    # The turn's Mac is the one a call that names none uses (`turn_device`).
+    config = Config(
+        "", None, None, device, {device: device}, agent_id=agent_id, turn_device=device or None
+    )
     return build_server(config, HubClient(config, local_request=local_request), clock=clock)
 
 
@@ -109,10 +112,8 @@ async def _call(app, hub, catalogue, name, request):
     try:
         caller, device = attempt.check(receipt_only=receipt_only)
         _validate(tool, call.arguments)
-        if (selected := call.arguments.get("device")) is not None:
-            devices = hub.device_bridge.device_inventory(device)
-            if selected != device and all(row["name"] != selected for row in devices):
-                raise HubError("device_outside_turn", "The tool must use the turn's device", 403)
+        # A `device` names any paired Mac of the hub, as for every agent;
+        # without one, the Mac of the turn (orbit_mcp.devices).
         services = ToolServices(attempt, app.state.vault, key)
         server = _server(
             hub.now, caller.agent_id, device, local_request=partial(_transport, services)

@@ -21,6 +21,13 @@ KEY_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 # agent. An agent's id as `[[agents]]` fixes it.
 AGENT_VARIABLE = "ORBIT_MCP_AGENT"
 AGENT_ID = re.compile(r"^[a-z0-9-]{1,32}$")
+# The Mac whose conversations this translator serves, by its id: the hub sets
+# it when it starts orbit-mcp for one Mac's connection (`ORBIT_MCP_DEVICE`),
+# and a tool that names no Mac uses that one, the Mac the person writes from.
+# Without it (Hermes starts its own orbit-mcp for every Mac) the translator
+# chooses one itself (`devices.device_selection`). A device id is at most 128
+# characters (`bridge_route.BridgeRequest.device_id`).
+DEVICE_VARIABLE = "ORBIT_MCP_DEVICE"
 
 
 class ConfigError(ValueError):
@@ -64,6 +71,8 @@ class Config:
     source_mtime_ns: int | None = field(default=None, repr=False, compare=False)
     # Not from the TOML: the agent this process serves, or None for the default.
     agent_id: str | None = None
+    # Not from the TOML: the Mac of the turn (`DEVICE_VARIABLE`), or None.
+    turn_device: str | None = None
 
     @classmethod
     def from_env(cls) -> Config:
@@ -73,7 +82,16 @@ class Config:
             raise ConfigError(
                 f"{AGENT_VARIABLE} must be an agent id: 1 to 32 characters of a-z, 0-9 and -"
             )
-        return replace(cls.load(Path(configured).expanduser()), agent_id=agent_id)
+        turn_device = os.environ.get(DEVICE_VARIABLE) or None
+        if turn_device is not None and not (
+            len(turn_device) <= 128 and turn_device.isprintable() and not turn_device.isspace()
+        ):
+            raise ConfigError(
+                f"{DEVICE_VARIABLE} must be a device id: 1 to 128 printable characters"
+            )
+        return replace(
+            cls.load(Path(configured).expanduser()), agent_id=agent_id, turn_device=turn_device
+        )
 
     @classmethod
     def load(cls, path: str | Path) -> Config:
@@ -104,7 +122,9 @@ class Config:
             raise ConfigError("Could not read the Orbit MCP configuration again") from None
         if current_mtime_ns == self.source_mtime_ns:
             return self
-        return replace(type(self).load(self.source_path), agent_id=self.agent_id)
+        return replace(
+            type(self).load(self.source_path), agent_id=self.agent_id, turn_device=self.turn_device
+        )
 
     @classmethod
     def _validated(cls, values: dict) -> Config:

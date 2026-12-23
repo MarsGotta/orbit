@@ -43,8 +43,14 @@ def test_preferences_belong_to_the_hub_and_instructions_to_the_conversation(sett
     assert http.get(PREFERENCES, headers=other).json()["preferences"] == current
     path = instructions(session)
     assert http.get(path, headers=owner).json()["text"] == ""
-    assert http.get(path, headers=other).status_code == 404
-    assert http.put(path, headers=other, json={"text": "No access"}).status_code == 404
+    # A conversation's instructions are the conversation's, on every paired
+    # Mac (SES-hub); only one the hub does not have is not found.
+    assert http.get(path, headers=other).json()["text"] == ""
+    assert http.put(path, headers=other, json={"text": "From the other Mac"}).status_code == 200
+    assert http.get(path, headers=owner).json()["text"] == "From the other Mac"
+    missing = instructions("00000000-0000-4000-8000-000000000000")
+    assert http.get(missing, headers=other).status_code == 404
+    assert http.put(missing, headers=other, json={"text": "No access"}).status_code == 404
     text = "Use metric units for Birch Workshop."
     assert http.put(path, headers=owner, json={"text": text}).json()["text"] == text
     assert http.get(path, headers=owner).json()["text"] == text

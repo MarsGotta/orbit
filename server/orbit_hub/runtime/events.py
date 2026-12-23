@@ -9,7 +9,7 @@ the hub had recorded.
 import asyncio
 from dataclasses import replace
 
-from ..assistant.activity import public_item
+from ..assistant.activity import mac_step, public_item
 from ..assistant.backend import (
     ActivityItem,
     AssistantConnection,
@@ -34,6 +34,7 @@ from ..interactions import pending_data
 from ..log import logger, report
 from ..protocol import HubError, emit
 from ..turns import TurnState
+from .macs import named_device
 from .observation import observe, remember_preview, set_preview
 
 _IN_FLIGHT = {TurnState.SUBMITTING, TurnState.STREAMING, TurnState.INTERRUPTING}
@@ -96,10 +97,25 @@ class TurnEvents:
             # reconnects mid-turn sees the steps that follow. Their count
             # and what they used stay with the answer (`runtime.work`).
             item = public_item(event)
+            if (device := self._item_device(event)) is not None:
+                item["device"] = device
             if (work := runtime.work.get(session_id)) is not None:
                 work.record(item)
             await runtime.publish(emit("chat.item", {"session_id": session_id, **item}, turn_id))
         return False
+
+    def _item_device(self, event: ActivityItem) -> dict | None:
+        """The Mac a tool step reaches: the one its call names, as orbit-mcp
+        resolves the name, or else this runtime's, the Mac of the turn. None
+        for a step that reaches no Mac, or names one the hub does not have
+        (its tool refuses it as `unknown_device`)."""
+        reaches, named = mac_step(event.tool or "", event.arguments)
+        if not reaches:
+            return None
+        runtime = self.runtime
+        if named is None:
+            return {"id": runtime.device, "name": runtime.device_name}
+        return named_device(runtime.store, runtime.peers, named)
 
     async def external_text(self, session_id: str, turn_id: str, text: str, *, first: bool) -> None:
         runtime = self.runtime

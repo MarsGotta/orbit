@@ -12,7 +12,7 @@ from orbit_hub.identifiers import canonical_uuid
 from ..bridge import ToolAction as GeneralAction
 from ..hub import HubClientError, validate_parameters
 from ..refusals import error_result, mac_sentence
-from .runner import ToolRunner, ok, text
+from .runner import MacName, ToolRunner, ok, text
 
 
 def general_action(value: object) -> dict:
@@ -48,6 +48,12 @@ def _described_outcome(result: dict) -> dict:
     return result
 
 
+async def _ran_on(select, selection, device_id) -> None:
+    """Choose the Mac the hub found an action on, when it is another one."""
+    if isinstance(device_id, str) and device_id != selection.device_id:
+        await select(device_id)
+
+
 def register(server: MCPServer, runner: ToolRunner) -> None:
     hub_client = runner.hub_client
 
@@ -57,7 +63,7 @@ def register(server: MCPServer, runner: ToolRunner) -> None:
         ),
         structured_output=False,
     )
-    async def orbit_control_tools(device: str | None = None) -> CallToolResult:
+    async def orbit_control_tools(device: MacName = None) -> CallToolResult:
         async def operation(select):
             selection = await select()
             # The Mac answers in pages; the walk happens inside the client so
@@ -71,7 +77,7 @@ def register(server: MCPServer, runner: ToolRunner) -> None:
                 return ok(text("That Mac's engine declares no tools."))
             return ok(text(json.dumps(tools, ensure_ascii=False)))
 
-        return await runner.invoke(operation, device)
+        return await runner.invoke(operation, device, reaches_mac=True)
 
     @server.tool(
         description=(
@@ -81,7 +87,7 @@ def register(server: MCPServer, runner: ToolRunner) -> None:
     )
     async def orbit_perform_action(
         action: GeneralAction,
-        device: str | None = None,
+        device: MacName = None,
     ) -> CallToolResult:
         async def operation(select):
             parameters = {"action": action.model_dump()}
@@ -91,7 +97,7 @@ def register(server: MCPServer, runner: ToolRunner) -> None:
             )
             return ok(text(json.dumps(_described_outcome(result), ensure_ascii=False)))
 
-        return await runner.invoke(operation, device)
+        return await runner.invoke(operation, device, reaches_mac=True)
 
     @server.tool(
         description=(
@@ -101,12 +107,19 @@ def register(server: MCPServer, runner: ToolRunner) -> None:
     )
     async def orbit_action_result(
         operation_id: str,
-        device: str | None = None,
+        device: MacName = None,
     ) -> CallToolResult:
         async def operation(select):
             identity = _operation_id(operation_id)
             selection = await select()
-            result = await hub_client.action_result(selection.device_id, identity)
+            # The hub reads the action on the Mac that ran it and says which
+            # when it is not the one asked: the result names that Mac.
+            try:
+                result = await hub_client.action_result(selection.device_id, identity)
+            except HubClientError as exc:
+                await _ran_on(select, selection, exc.detail.get("device_id"))
+                raise
+            await _ran_on(select, selection, result.pop("device_id", None))
             return ok(text(json.dumps(_described_outcome(result), ensure_ascii=False)))
 
-        return await runner.invoke(operation, device)
+        return await runner.invoke(operation, device, reaches_mac=True)

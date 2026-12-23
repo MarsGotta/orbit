@@ -361,6 +361,7 @@ def test_http_and_websocket_refusals_are_additive(environment):
             "wss://localhost/v1/ws", headers={"Authorization": "Bearer " + paired["token"]}
         ) as ws:
             ws.receive_json()
+            assert ws.receive_json()["event"] == "devices"
             ws.send_json({"v": 1, "id": str(uuid4()), "method": "chat.send", "params": {"text": 1}})
             error = ws.receive_json()
             assert error["event"] == "error"

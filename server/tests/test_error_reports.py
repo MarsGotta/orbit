@@ -175,6 +175,7 @@ def test_websocket_error_carries_the_frame_op_or_its_id(environment, monkeypatch
         ) as ws,
     ):
         assert ws.receive_json()["event"] == "ready"
+        assert ws.receive_json()["event"] == "devices"
         with_op, without_op, invalid_op = (str(uuid4()) for _ in range(3))
         ping = {"v": 1, "method": "ping", "params": {}}
         frames = (
@@ -208,6 +209,7 @@ def test_op_is_not_part_of_an_operation_fingerprint(environment):
         ) as ws,
     ):
         assert ws.receive_json()["event"] == "ready"
+        assert ws.receive_json()["event"] == "devices"
         ws.send_json(sent | {"op": OP})
         # The answer to the request itself, its receipt, says the turn's status.
         receipt = ws.receive_json()
@@ -264,6 +266,7 @@ def test_a_background_task_failure_leaves_its_line_and_reaches_report(
         headers = {"Authorization": "Bearer " + paired["token"]}
         with http.websocket_connect("wss://localhost/v1/ws", headers=headers) as ws:
             assert ws.receive_json()["event"] == "ready"
+            assert ws.receive_json()["event"] == "devices"
         assert crashed.wait(5)
         deadline = time.monotonic() + 5
         while not lines.with_event("task_crashed") and time.monotonic() < deadline:
@@ -366,6 +369,7 @@ def test_privacy_nothing_but_codes_reaches_sentry(environment, monkeypatch):
             assert response.status_code == 500
             with http.websocket_connect("wss://localhost/v1/ws", headers=headers) as ws:
                 assert ws.receive_json()["event"] == "ready"
+                assert ws.receive_json()["event"] == "devices"
                 ws.send_json(
                     {
                         "v": 1,

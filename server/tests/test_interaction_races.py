@@ -322,6 +322,7 @@ def test_websocket_stale_ack_precedes_current_snapshot_and_stays_marked_on_cache
         http.websocket_connect("wss://localhost/v1/ws", headers=headers) as ws,
     ):
         assert ws.receive_json()["event"] == "ready"
+        assert ws.receive_json()["event"] == "devices"
         session, turn = submit(ws)
         connection = adapter.connections[0]
         runtime = http.app.state.device_bridge.runtimes[paired["device_id"]]

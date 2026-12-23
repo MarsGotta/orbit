@@ -393,7 +393,15 @@ class HubClient:
         payload = self._json_payload(response)
         if response.status_code >= 400 or payload.get("state") != "answered":
             raise _failure(payload, response.status_code)
-        return self._action_payload(payload, response.status_code)
+        # The Mac the hub found the action on, when not the one asked: its
+        # result, even one that cannot be read, is that Mac's (`tools.control`).
+        ran_on = payload.pop("device_id", None)
+        try:
+            answer = self._action_payload(payload, response.status_code)
+        except HubClientError as exc:
+            exc.detail["device_id"] = ran_on
+            raise
+        return answer if ran_on is None else {**answer, "device_id": ran_on}
 
     def _action_payload(self, payload: dict, status_code: int) -> dict:
         if "result" in payload or "refusal" in payload:

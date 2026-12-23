@@ -101,7 +101,7 @@ def orbit_hub_for_tools(tmp_path):
 def next_event(ws):
     while True:
         frame = ws.receive_json()
-        if frame["event"] != "state.snapshot":
+        if frame["event"] not in {"state.snapshot", "devices"}:
             return frame
 
 
@@ -286,11 +286,13 @@ def test_a_resumed_session_counts_what_the_hub_page_left_out():
 
 def test_orbit_mcp_is_launched_with_the_agent_identity_and_nothing_of_the_hub(mcp_toml):
     agent = configured(entry("https://ia.example", mcp_toml))
-    parameters = OrbitTools(agent).parameters()
+    parameters = OrbitTools(agent, "dispositivo").parameters()
     assert parameters.args == ["-m", "orbit_mcp.cli"]
     assert parameters.env == {
         "ORBIT_MCP_CONFIG": str(mcp_toml),
         "ORBIT_MCP_AGENT": "lyra",
+        # The Mac whose connection it serves (SES-hub).
+        "ORBIT_MCP_DEVICE": "dispositivo",
     }
 
 

@@ -385,10 +385,9 @@ def test_websocket_chat_rejections_are_logged_once_before_or_during_dispatch(env
     elif cause == "invalid_id":
         frame["id"] = "not-a-uuid"
     else:
-        other = device(store, "Otro Mac")
-        frame["params"]["session_id"] = store.chat.create_session(
-            other["device_id"], "default", "runtime", "stored", "epoch", 1000
-        )
+        # A conversation the hub does not have: another Mac's is no longer
+        # refused (SES-hub), it moves to the Mac that writes.
+        frame["params"]["session_id"] = str(uuid4())
     records = []
 
     class Capture(logging.Handler):
@@ -405,6 +404,7 @@ def test_websocket_chat_rejections_are_logged_once_before_or_during_dispatch(env
             ) as ws,
         ):
             assert ws.receive_json()["event"] == "ready"
+            assert ws.receive_json()["event"] == "devices"
             ws.send_json(frame)
             response = ws.receive_json()
             assert response["event"] == "error"

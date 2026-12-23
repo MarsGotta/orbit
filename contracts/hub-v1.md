@@ -51,9 +51,9 @@ it to check which version answers, because `/health` does not say.
 "message_count":integer}],"total":integer,"next":string|null}`, newest first,
 at most 128 rows per page. `next` is the next page's `before`. `last_at_ms` is
 the last message's creation time, or the session's if empty. The app renders
-the date as the visible title. Every paired Mac can list the owner's conversations
-across devices. These authenticated reads do not grant another device's live
-runtime binding.
+the date as the visible title. Every paired Mac lists and reads the person's
+conversations, whichever Mac started them, and carries any of them on: see
+[Conversations across Macs](#conversations-across-macs).
 
 Codex drafts whose thread has yet to start are excluded from `sessions` and
 `total`. A draft ID is not a valid `before` cursor and returns `404 session_not_found`.
@@ -67,6 +67,10 @@ Codex drafts whose thread has yet to start are excluded from `sessions` and
 [Attachments](#attachments). `work` is an answer's summary of its turn, kept
 with it when the turn ends: tool steps that ended (each once) and what they
 used (each once, at most 8, `MAX_WORK_SUBJECTS`), from the turn's `chat.item`s.
+`devices`, only when the turn used a Mac, is `[{"id","name"}]`: the Macs its
+steps reached (`chat.item.device`), each once, in the order first used, at
+most the same 8 (`runtime.work.MAX_WORK_DEVICES`: a line read at a glance;
+it bounds the stored summary, not which Macs a turn may use).
 The Mac folds it into «Trabajó…» after later turns and when the conversation
 is opened again. Answers stored before it, and user messages, have none.
 
@@ -84,8 +88,47 @@ routes answers 404; the Mac keeps its own copy and sends it again later.
 `agent_id` is the session's agent; see [Agents](#agents).
 Pages allow 200 messages and 512 KiB of JSON without cutting a message; `next`
 reads older messages. A message unable to fit alone yields
-`413 session_message_too_large` with `bytes`/`max_bytes`; another device's
-session yields `404 session_not_found`.
+`413 session_message_too_large` with `bytes`/`max_bytes`; a conversation the
+hub does not have yields `404 session_not_found`.
+
+### Conversations across Macs
+
+A conversation lives in the hub, and any paired Mac of the person carries it
+on: the agent runs on the hub or on its own server, never on the Mac, which
+only lends its tools. The hub keeps one owner per conversation, the Mac that
+sent its last turn. A `chat.send` with the `session_id` of another Mac's
+conversation, revoked Macs' included, moves the conversation to the Mac that
+writes, in one transaction, and reopens the agent's session there the way a
+hub restart does (its history is the hub's or the agent's own); the Mac it
+came from keeps no live state of it. Its answer, its `chat.item`s and its
+questions go to the Mac that wrote. Writing again from the first Mac moves
+it back.
+
+- While a turn is under way (`submitting`, `streaming` or `interrupting`, or
+  a send of the owner still being admitted), the other Mac's `chat.send` is
+  refused with `session_busy`, whose `refusal` adds `device_name`, the Mac
+  that has the turn: `{"code":"busy","operation":"chat","retry_after_ms":null,
+  "device_name":"…","retry":{"kind":"after_fix"}}`. That turn goes on.
+- A turn of this run of the hub whose outcome is unknown is refused as
+  `turn_outcome_unknown` with `device_name`, as it is on its own Mac. One a
+  restart cut, or one left in flight by a Mac since revoked (revoking cancels
+  its turns), does not hold the conversation: the next turn is told the
+  previous answer was cut.
+- A Codex draft (no first message yet) stays its Mac's: another Mac gets
+  `404 session_not_found`.
+- What belongs to the turn stays with the Mac of the turn: `chat.interrupt`,
+  `approval.respond`, `clarify.respond` and `chat.ui.action` from another Mac
+  are refused (`404 session_not_found`).
+- `chat.observe` reads any Mac's conversation: its live turn as the owner
+  holds it (status, turn, preview and pending questions, read only).
+- `handover_from` may name any Mac's conversation; the conversation handed
+  over stays where it is.
+- The conversation's instructions (`/v1/sessions/{id}/instructions`) are read
+  and written from any paired Mac.
+- A file attached from one Mac is read with `orbit_attachment` in a turn of
+  another: it belongs to the conversation.
+
+A Mac from before this ignores the `device_name` it does not know.
 
 `POST /v1/recordings/{uuid}/transcript/retry` uses the same authentication and
 returns `{"requeued":nonnegative-integer}`. The recording ID is a canonical UUID.
@@ -286,7 +329,8 @@ Events: `ready` (`device_id`, `hub_id`, `assistant_name`, `agents`, `default_age
 `persisted`,`warning`), `chat.ui.action.accepted` (see [Generated chat UI](#generated-chat-ui)), `approval.required`
 (`session_id`,`request_id`,`description`), `clarify.required`
 (`session_id`,`request_id`,`question`), `chat.item` (see
-[What the agent does](#what-the-agent-does-chatitem)), `error` (`code`,`message`), `pong`,
+[What the agent does](#what-the-agent-does-chatitem)), `devices` (see
+[The person's Macs](#the-persons-macs-devices)), `error` (`code`,`message`), `pong`,
 `revoked`. Unknown fields/methods and oversized messages are rejected.
 
 Asynchronous turn events carry the original `chat.send` or `chat.ui.action` UUID in `id`. A command
@@ -334,7 +378,8 @@ reader, and leaves the session in its current state.
 `ready.chat_observe:true` advertises `chat.observe`. Opening a conversation reads
 its turn without starting, resuming or interrupting a vendor session. This read
 is answered directly in the socket reader, bypassing mutation receipts and
-conversation lanes. Ownership is checked against the authenticated device. Older
+conversation lanes. Any paired Mac reads any conversation this way; its turn
+is read from the runtime of the Mac whose conversation it is. Older
 hubs omit the flag; Macs keep reading their stored history without this method.
 
 `chat.observe` returns `state.snapshot` with the read's UUID, one session and
@@ -381,6 +426,22 @@ per session, approximately 100 KiB combined data; `omitted:true` exposes bounds.
 Unknown expiry stays null. Clarify items use `question`, `choices`, and optionally
 bounded `questions` with qids; answered qids leave the next snapshot.
 
+### The person's Macs: `devices`
+
+```json
+{"v":1,"id":null,"event":"devices","data":{"devices":[{"id":"…","name":"Mac de prueba A","connected":true,"last_seen_ms":1798000000000}]}}
+```
+
+The paired devices not revoked, the receiving Mac included, in pairing order:
+`connected` is whether a socket of it is open now, `last_seen_ms` when the hub
+last heard it (null when unknown). The hub sends it right after `ready`, and
+to every connected Mac whenever a Mac connects (its first socket), disconnects
+(its last), pairs or is revoked. The hub has no rename: a renamed Mac pairs
+again. At most 64 devices (`DEVICES_EVENT_LIMIT`, `runtime.macs`): the frame
+reaches every connected Mac on each change, and 64 entries stay under 16 KiB,
+far below the Mac's 1 MiB frame; it does not limit pairing. More are counted in
+`"omitted":<count>`. A Mac from before it ignores the event.
+
 ### What the agent does: `chat.item`
 
 Each step of the agent's work in a turn is an item. It travels as `chat.item`
@@ -409,6 +470,11 @@ the middle of a turn sees the steps that follow.
   subagent its goal; for a plan «Plan · N de M pasos».
 - `subject` (tools): what the step used, at most 80 characters («la
   pantalla», or the tool's own name), for the summary of the turn's work.
+- `device` (tools that reach a Mac: windows, screenshots, a look, the selected
+  text, control and actions, the calendar and the folders), optional:
+  `{"id","name"}` of the Mac the call names in its `device` argument, resolved
+  as orbit-mcp resolves it, or else the Mac of the turn. Absent for any other
+  step and for a name the hub does not have. A Mac from before it ignores it.
 - `steps` (plans): the whole plan on each update, at most 20 steps of
   `{text,status}`, `status` one of `pending`, `in_progress`, `completed`,
   `cancelled`; the label counts every step.
@@ -616,6 +682,35 @@ default). Both return updated AI settings.
 and returns `204`. The agent's config includes the selection and available
 voices. `ready` and `agents.changed` include `voice` when the agent has an
 effective Orbit voice.
+
+### Which Mac a tool uses
+
+The rule is the same for every kind of agent. A tool that names no Mac (its
+optional `device` argument) uses the Mac of the turn, the one the person writes
+from. A named Mac is used when it is one of the hub's paired, unrevoked
+devices, by name (case and accents aside, or a unique prefix) or by id. A named
+device that is not connected is refused as `device_unavailable` with
+`device_name`, `last_seen_ms` and `connected`, the names of the devices
+connected now; a name the hub does not have is `unknown_device`, naming the
+known Macs. Every result of a tool that reaches a Mac, refusals included, ends
+with the line `From the Mac «<name>».` (`From the device` for a device that is
+not a Mac), so the agent's own history keeps where a screen, a file or an
+action came from; a `device_unavailable` refusal names its Mac instead.
+
+How each agent knows the Mac of the turn:
+
+- The hub's own agents (`openai`, `claude-code`, `codex`) start orbit-mcp for
+  one Mac's connection and tell it that Mac's id (`ORBIT_MCP_DEVICE`).
+- An agents-v1 agent (Hermes by plugin included) calls the tool route for a
+  claimed turn, whose Mac the hub knows; `GET /internal/v1/devices` through it
+  lists every paired device.
+- Hermes over its WebSocket runs one orbit-mcp for its whole profile, which
+  knows no turn: without `device` it still uses the Mac with an assistant turn
+  in progress, else the only connected one, else `default_device`.
+
+`POST /internal/v1/device/action-result` reads an operation where it ran: one
+the named device's journal does not hold is read on the device whose journal
+does, and the answer adds that device's `device_id`.
 
 ### Device groups
 
@@ -2192,7 +2287,7 @@ Mac or a log but the address, the code and the cause.
 
 ### Handing a conversation over
 
-`chat.send` takes `handover_from`, a conversation of this device, beside
+`chat.send` takes `handover_from`, a conversation of any of the person's Macs, beside
 `agent_id` and without `session_id` or `meeting`: the turn opens a new
 conversation with `agent_id` whose first message to the agent carries what
 was said in the old one (its newest messages that fit in 32,768 characters,
@@ -2204,9 +2299,9 @@ only the question as the user's message. Its message pages
 (`GET /v1/sessions/{id}/messages`) carry
 `"handed_over_from":{"session_id":"…","agent_id":"…"}`. The old one stays as
 it was. The session list omits this origin to stay within its 32 KiB Mac read;
-the Mac restores it when opening the conversation. Authenticated paired Macs
-can list and read the owner's conversations across devices; live runtime
-session bindings and writes remain scoped to their originating device.
+the Mac restores it when opening the conversation. Any paired Mac lists, reads
+and carries on the person's conversations ([Conversations across
+Macs](#conversations-across-macs)).
 Nothing to carry is
 `handover_no_question` (`messages`).
 
@@ -2286,9 +2381,10 @@ them to the message, and so to its session, in the message's own transaction.
   `application/zip`, `image/heic`, `application/octet-stream`…) at upload;
 - `422 attachment_unreadable` `{name,cause}` (`pdf_locked`, `pdf_damaged`) at
   upload, or `{cause:"render_failed"}` at `chat.send`;
-- `404 attachment_not_found` `{attachment_id}`: another device's, expired, or
-  already sent with another message; for `orbit_attachment`, also one that is
-  not in a conversation of the asking agent;
+- `404 attachment_not_found` `{attachment_id}`: at `chat.send`, another
+  device's upload, expired, or already sent with another message; for
+  `orbit_attachment`, one that is not in a conversation of the asking agent
+  (a sent file is the conversation's, read in a turn of any of its Macs);
 - `attachment_refused` `{name,upstream_code}`: the agent refused an image
   (Hermes `image.attach_bytes` 4016, 4017, 4018); the prompt is not sent.
   From an `openai` agent it is the turn's `error` event, `{name,provider_status}`:

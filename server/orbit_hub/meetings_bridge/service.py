@@ -115,10 +115,11 @@ class MeetingsBridgeService:
         return self.read_attachment(request)
 
     def read_attachment(self, request: AttachmentRequest, *, conversation_id=None) -> dict:
+        device = request.device_id
         if self.access is not None:
-            self._require_own(request, conversation_id)
+            device = self._require_own(request, conversation_id)
         try:
-            stored = self.store.attachments.read(request.device_id, request.attachment_id)
+            stored = self.store.attachments.read(device, request.attachment_id)
         except HubError as exc:
             raise MeetingsBridgeError(404, exc.code, exc.numbers) from None
         answer = {"attachment": stored.public()}
@@ -146,16 +147,18 @@ class MeetingsBridgeService:
         )
         return answer
 
-    def _require_own(self, request: AttachmentRequest, conversation_id) -> None:
-        """The file belongs to a message of a conversation of the asking agent
-        (no id: the default one), or it is not found, as another Mac's is:
-        an agent learns nothing of another agent's conversations."""
+    def _require_own(self, request: AttachmentRequest, conversation_id) -> str:
+        """The Mac that uploaded a file of a message of a conversation of the
+        asking agent (no id: the default one); not found otherwise: an agent
+        learns nothing of another agent's conversations. A conversation is
+        followed from any of the person's Macs, so its files are read in a
+        turn of any of them, whichever Mac sent them."""
         agent = self.access.agent(request.agent_id)
         with self.store.read_snapshot() as db:
             session = db.execute(
-                "SELECT s.id, s.agent_id FROM attachments a JOIN sessions s ON s.id=a.session_id"
-                " WHERE a.id=? AND a.device_id=?",
-                (request.attachment_id, request.device_id),
+                "SELECT s.id, s.agent_id, a.device_id FROM attachments a"
+                " JOIN sessions s ON s.id=a.session_id WHERE a.id=?",
+                (request.attachment_id,),
             ).fetchone()
         if (
             session is None
@@ -165,6 +168,7 @@ class MeetingsBridgeService:
             raise MeetingsBridgeError(
                 404, "attachment_not_found", {"attachment_id": request.attachment_id}
             )
+        return session["device_id"]
 
     def list_meetings(self, headers, body: bytes) -> dict:
         """Newest first by start, the open ones included, `limit` at a time.

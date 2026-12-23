@@ -89,6 +89,15 @@ class OperationRepository:
                 (body, device, operation_id),
             )
 
+    def device_of(self, operation_id: str) -> str | None:
+        """The device whose journal holds this id; None when none does, or
+        when two devices happened to use it."""
+        with self.store.reading() as db:
+            rows = db.execute(
+                "SELECT device_id FROM operations WHERE id=? LIMIT 2", (operation_id,)
+            ).fetchall()
+        return rows[0]["device_id"] if len(rows) == 1 else None
+
     def get(self, device: str, operation_id: str) -> dict | None:
         with self.store.reading() as db:
             row = db.execute(

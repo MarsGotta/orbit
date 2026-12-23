@@ -18,6 +18,7 @@ from .errors import HubError
 from .genui import CAPABILITY_HEADER
 from .log import report
 from .protocol import HUB_PROTOCOL, emit
+from .runtime import macs
 from .ws_frames import DISCONNECTED, MAX_DEVICE_VERSION_LENGTH, Socket
 from .ws_reader import read_frames
 
@@ -110,6 +111,9 @@ async def accept(services: Services, ws: WebSocket) -> Socket | None:
         return None
     queue = runtime.subscribe()
     services.store.devices.mark_seen(device, services.now())
+    if len(runtime.listeners) == 1:
+        # This Mac just connected: the others hear it (`runtime.macs`).
+        macs.announce(services.store, runtime.peers, but=device)
     return Socket(
         ws,
         device,
@@ -162,7 +166,13 @@ def ready(services: Services, socket: Socket) -> dict:
 async def serve(services: Services, socket: Socket) -> None:
     tasks = [
         asyncio.create_task(read_frames(socket)),
-        asyncio.create_task(outgoing(socket, ready(services, socket))),
+        asyncio.create_task(
+            outgoing(
+                socket,
+                ready(services, socket),
+                macs.devices_event(services.store, socket.runtime.peers),
+            )
+        ),
     ]
     try:
         with suppress(asyncio.CancelledError):
@@ -172,6 +182,7 @@ async def serve(services: Services, socket: Socket) -> None:
         services.store.devices.mark_seen(socket.device, services.now())
         if not socket.runtime.listeners:
             abandon(socket)
+            macs.announce(services.store, socket.runtime.peers)
         await finish(socket, tasks)
 
 
@@ -207,8 +218,10 @@ def device_version(ws: WebSocket, device: str) -> str | None:
     return version
 
 
-async def outgoing(socket: Socket, ready: dict) -> None:
+async def outgoing(socket: Socket, ready: dict, devices: dict) -> None:
     await send_or_evict(socket, ready)
+    # Right after `ready`: the person's Macs as they are now (`runtime.macs`).
+    await send_or_evict(socket, devices)
     chat_ui = socket.ws.headers.get(CAPABILITY_HEADER) == "1"
     while True:
         frame = await socket.queue.get()
