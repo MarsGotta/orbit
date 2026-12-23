@@ -7,6 +7,20 @@ English and Spanish; labels quoted below may use either language.
 
 ## [Unreleased]
 
+### Changed
+
+- The hub keeps the audio of your voice notes, for good, with their message,
+  so any of your Macs plays a note recorded on another, also after the Mac
+  that recorded it is formatted. It is never a meeting and nothing
+  transcribes it again.
+
+### Compatibility
+
+- Upgrade the hub first, then the Mac. A Mac from before this does not send
+  its voice notes' audio to the hub: their audio stays on that Mac, and plays
+  only there. The hub's database gains a table, `voice_note_audio`, that an
+  earlier hub (0.18.3) ignores when it opens the database.
+
 ## [0.18.3] - 2026-12-23
 
 ### Changed

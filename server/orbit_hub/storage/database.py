@@ -3,7 +3,8 @@
 `Store` owns the connection and the cipher, and nothing of any domain: each
 domain reads and writes its rows through its own repository, built here over
 this one connection (`store.devices`, `store.chat`, `store.operations`,
-`store.recordings`, `store.space`, `store.groups`, `store.attachments`).
+`store.recordings`, `store.space`, `store.groups`, `store.attachments`,
+`store.voice_notes`).
 """
 
 import hmac
@@ -31,6 +32,7 @@ from .operations import OperationRepository
 from .recordings import RecordingRepository
 from .reminders import ReminderRepository
 from .space import SpaceRepository, is_storage_full
+from .voice_notes import VoiceNoteRepository
 
 # A sealed value may begin with the mark of the key that sealed it: "OHK1",
 # then the key id (the first 8 bytes of an HMAC of the key, so it is derived,
@@ -132,6 +134,7 @@ class Store:
         self.reminders = ReminderRepository(
             self, hmac.digest(key, b"orbit.reminder.key.v1", "sha256")
         )
+        self.voice_notes = VoiceNoteRepository(self)
 
     def recover_interrupted(self) -> None:
         """Only hub startup calls this; opening the admin CLI must not alter live turns."""

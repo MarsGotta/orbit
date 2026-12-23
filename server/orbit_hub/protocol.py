@@ -118,7 +118,8 @@ class InterruptParams(SessionParams):
 
 
 class VoiceParams(StrictModel):
-    """The turn is a voice note of this length; its audio stays on the Mac."""
+    """The turn is a voice note of this length; its Mac sends the audio apart
+    (`PUT /v1/voice-notes/{client_id}`, `storage/voice_notes.py`)."""
 
     duration_ms: int = Field(ge=0, le=2**63 - 1)
 

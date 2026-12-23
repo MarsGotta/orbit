@@ -371,8 +371,11 @@ class ChatRepository:
             total = db.execute(
                 "SELECT COUNT(*) FROM messages WHERE session_id=?", (session_id,)
             ).fetchone()[0]
+            # Whether the hub keeps a voice note's audio (`voice_notes.py`).
             rows = db.execute(
-                "SELECT id,role,length(body) AS size,created_at_ms,kind,duration_ms,client_id"
+                "SELECT id,role,length(body) AS size,created_at_ms,kind,duration_ms,client_id,"
+                " EXISTS(SELECT 1 FROM voice_note_audio a WHERE a.message_id=messages.id)"
+                " AS audio_stored"
                 " FROM messages WHERE session_id=? AND (? IS NULL OR id < ?)"
                 " ORDER BY id DESC LIMIT ?",
                 (session_id, before, before, limit + 1),
@@ -421,6 +424,8 @@ class ChatRepository:
         }
         if row["duration_ms"] is not None:
             message["duration_ms"] = row["duration_ms"]
+        if row["kind"] == "voice":
+            message["audio_stored"] = bool(row["audio_stored"])
         if row["client_id"] is not None:
             message["client_id"] = row["client_id"]
         if row["id"] in attached:

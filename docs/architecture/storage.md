@@ -9,6 +9,12 @@ Conversations are too: any paired Mac reads one and carries it on, and the hub
 records the Mac of its last turn as its owner (`sessions.device_id`); a Mac
 keeps no conversation of its own.
 
+The hub keeps each voice note's audio with its message, for good and sealed
+like a meeting's audio (`voice_note_audio` in the
+[hub's storage](../../contracts/hub-storage-v1.md#voice_note_audio)); any
+paired Mac reads it back (`GET /v1/voice-notes/{message_id}`, see the
+[protocol](../../contracts/hub-v1.md#voice-notes)).
+
 `orbit-store` is an effects adapter. It receives a 32-byte key from the daemon;
 it does not open Keychain, read clocks, decide permissions or use the network.
 Only the daemon opens it: the storage actor has the sole write connection and
