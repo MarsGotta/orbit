@@ -285,7 +285,7 @@ async fn a_failed_voice_note_survives_the_next_message() -> Result<()> {
         .turn
         .as_ref()
         .is_some_and(|turn| turn.user.id == message_id);
-    let audio_kept = runtime.voice_note_audio(&message_id).is_ok();
+    let audio_kept = runtime.voice_note_audio(&message_id).await.is_ok();
     assert!(
         retry.is_ok() || still_named,
         "the failed voice note can no longer be retried nor seen (its WAV still on the Mac: {audio_kept}): {retry:?}"
@@ -475,7 +475,7 @@ async fn discarding_a_failed_note_removes_it_and_its_audio() -> Result<()> {
         0,
         "its audio is still on the Mac"
     );
-    assert!(runtime.voice_note_audio(&note).is_err());
+    assert!(runtime.voice_note_audio(&note).await.is_err());
     Ok(())
 }
 

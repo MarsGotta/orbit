@@ -1,28 +1,52 @@
 //! Voice notes kept on this Mac: their audio for playback and «Reintentar»,
 //! the ones waiting for the hub, «Descartar», and the ones in which nothing
-//! was heard, which leave without a trace.
+//! was heard, which leave without a trace. A note this Mac does not keep
+//! plays from the hub's copy (`voice_uploads` sends it there).
 use super::audio::VoiceSource;
 use super::{Runtime, now};
-use anyhow::{Result, bail};
+use anyhow::Result;
 use base64::{Engine, engine::general_purpose::STANDARD};
+use orbit_core::refusal::{Refusal, Resource};
 use orbit_core::{Event, MAX_VOICE_NOTE_BYTES, decide, protocol::VoiceNoteAudio};
 
 impl Runtime {
-    /// A voice note of any conversation, by its message's id, which
-    /// is its recording's; the conversation itself is read from the hub.
-    pub(super) fn voice_note_audio(&self, message_id: &str) -> Result<VoiceNoteAudio> {
-        let Some((_, wav)) = self.stored_voice_note(message_id)? else {
-            bail!("voice_note_missing");
-        };
-        Ok(VoiceNoteAudio {
-            message_id: message_id.to_owned(),
-            format: "wav".into(),
-            bytes_base64: STANDARD.encode(wav),
-        })
+    /// «Reproducir» a voice note of any conversation, by its message's id,
+    /// which is its recording's: this Mac's copy if it keeps one, or else
+    /// the hub's, which is not kept here. Read off the loop and off the
+    /// writer, since the hub's copy can take seconds to come; a privacy
+    /// stop meanwhile refuses it.
+    pub(super) fn voice_note_audio(
+        &self,
+        message_id: &str,
+    ) -> impl std::future::Future<Output = Result<VoiceNoteAudio, Refusal>> + Send + 'static {
+        let reader = self.voice_audio_reader.clone();
+        let hub = super::reads::HubReadContext::capture(self, 0);
+        let mut privacy_epoch = self.reads.privacy_epoch_rx.clone();
+        let started_at_epoch = *privacy_epoch.borrow_and_update();
+        let message_id = message_id.to_owned();
+        async move {
+            let wav = match local_voice_note(reader, message_id.clone()).await? {
+                Some(wav) => wav,
+                None => tokio::select! {
+                    _ = privacy_epoch.changed() => {
+                        return Err(Refusal::PrivacyStopped { since_ms: None });
+                    }
+                    wav = hub.voice_note(&message_id) => wav?,
+                },
+            };
+            if *privacy_epoch.borrow() != started_at_epoch {
+                return Err(Refusal::PrivacyStopped { since_ms: None });
+            }
+            Ok(VoiceNoteAudio {
+                message_id,
+                format: "wav".into(),
+                bytes_base64: STANDARD.encode(wav),
+            })
+        }
     }
 
     /// The chunk id and WAV of the voice note `message_id`, while this Mac
-    /// still holds them; what playback and «Reintentar transcripción» read.
+    /// still holds them; what «Reintentar transcripción» reads.
     pub(super) fn stored_voice_note(&self, message_id: &str) -> Result<Option<(String, Vec<u8>)>> {
         let Ok(chunks) = self.reader.list_chunks(message_id, None, 2) else {
             return Ok(None);
@@ -30,13 +54,7 @@ impl Runtime {
         let Some(chunk) = voice_note_chunk(chunks) else {
             return Ok(None);
         };
-        if chunk.bytes > MAX_VOICE_NOTE_BYTES as u64 {
-            bail!("voice_note_too_large");
-        }
-        let wav = self.reader.read_chunk(&chunk.metadata.id)?;
-        if wav.len() > MAX_VOICE_NOTE_BYTES {
-            bail!("voice_note_too_large");
-        }
+        let wav = voice_note_wav(&chunk, |id| self.reader.read_chunk(id))?;
         Ok(Some((chunk.metadata.id, wav)))
     }
 
@@ -224,6 +242,82 @@ impl Runtime {
         }
         Ok(())
     }
+}
+
+/// The app's «Reproducir», answered off the loop with the audio or the
+/// refusal that names why there is none: `read` is the order's own read,
+/// or why it was not admitted (a closing daemon refuses it).
+pub(super) async fn answer_voice_note_audio(
+    read: Result<impl std::future::Future<Output = Result<VoiceNoteAudio, Refusal>>>,
+    request_id: String,
+    reply: orbit_ipc::ReplySender,
+    log_root: std::path::PathBuf,
+) {
+    let audio = match read {
+        Ok(read) => read.await,
+        Err(error) => Err(super::refusal_from_error(&error)),
+    };
+    let response = orbit_core::protocol::VoiceNoteAudioResponse {
+        v: 1,
+        id: request_id,
+        ok: audio.is_ok(),
+        error: audio.as_ref().err().map(ToString::to_string),
+        refusal: audio.as_ref().err().cloned(),
+        audio: audio.ok(),
+    };
+    if reply.send(response).is_err() {
+        crate::diagnostics::DiagnosticLog::in_root(&log_root).record(
+            "ipc_reply_receiver_gone",
+            &[("command", "voice_note_audio")],
+        );
+    }
+}
+
+/// This Mac's copy of the voice note `message_id`, read with the readers'
+/// own connection on a blocking thread; `None` when it keeps none.
+async fn local_voice_note(
+    reader: super::reads::VoiceAudioReader,
+    message_id: String,
+) -> Result<Option<Vec<u8>>, Refusal> {
+    tokio::task::spawn_blocking(move || {
+        let store = reader
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let Ok(chunks) = store.list_chunks(&message_id, None, 2) else {
+            return Ok(None);
+        };
+        let Some(chunk) = voice_note_chunk(chunks) else {
+            return Ok(None);
+        };
+        voice_note_wav(&chunk, |id| store.read_chunk(id)).map(Some)
+    })
+    .await
+    .map_err(|error| Refusal::StorageFailed {
+        operation: orbit_core::refusal::Operation::Storage,
+        cause: Some(format!("The local read ended without a response: {error}").into()),
+    })?
+    .map_err(|error| super::refusal_from_error(&error))
+}
+
+/// A voice note's WAV, read with `read`, and refused with its size when it
+/// is larger than a voice note can be (`MAX_VOICE_NOTE_BYTES`).
+fn voice_note_wav(
+    chunk: &orbit_store::ChunkReceipt,
+    read: impl FnOnce(&str) -> orbit_store::Result<Vec<u8>>,
+) -> Result<Vec<u8>> {
+    let too_large = |bytes: u64| Refusal::TooLarge {
+        resource: Resource::Audio,
+        bytes,
+        max_bytes: MAX_VOICE_NOTE_BYTES as u64,
+    };
+    if chunk.bytes > MAX_VOICE_NOTE_BYTES as u64 {
+        return Err(too_large(chunk.bytes).into());
+    }
+    let wav = read(&chunk.metadata.id)?;
+    if wav.len() > MAX_VOICE_NOTE_BYTES {
+        return Err(too_large(wav.len() as u64).into());
+    }
+    Ok(wav)
 }
 
 /// The one mono chunk a voice note's recording holds, while this Mac still

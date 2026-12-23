@@ -1,10 +1,15 @@
-//! The loop's transfers: a recording's closure and the cleanup of audio the
-//! hub confirmed. Its chunks go up from the capture task (`capture_lane`),
-//! which a held loop cannot hold; both share the retry gate and the rule
+//! The loop's transfers: a recording's closure, a voice note's audio
+//! (`voice_uploads`) and the cleanup of audio the hub confirmed. A meeting's
+//! chunks go up from the capture task (`capture_lane`), which a held loop
+//! cannot hold; all share the retry gate, and chunks and closures the rule
 //! that settles a transfer (`upload_outcome`).
 use super::upload_outcome::{HUB_FULL_RETRY, Settlement, prune_uploaded_audio, settle};
 use super::*;
+
+#[path = "voice_uploads.rs"]
+mod voice;
 use orbit_core::notice::{Notice, NoticeCode};
+pub(super) use voice::{LogTo, VoiceUploaded};
 
 /// The transfers' handle: the one durable transfer worker and what decides
 /// when the next closure may go.
@@ -15,6 +20,61 @@ pub(super) struct TransfersHandle {
     pub(super) retry_gate: upload_outcome::SharedGate,
     pub(super) finalize_cursor: Option<String>,
     pub(super) finalize_ready: BTreeMap<String, bool>,
+    pub(super) voice: VoiceUploads,
+}
+
+/// What this run knows of the voice notes' uploads (`voice_uploads`).
+#[derive(Default)]
+pub(super) struct VoiceUploads {
+    /// The start pass has read every job: each note this Mac keeps has its
+    /// upload job. Once per run.
+    pub(super) passed: bool,
+    /// The last job the pass read, where its next page begins.
+    pub(super) pass_cursor: Option<String>,
+    /// What the pass has counted so far.
+    pub(super) pass_counts: VoicePassCounts,
+    /// The hub has no voice-note route (up to 0.18.3): nothing more goes
+    /// until the next start.
+    pub(super) route_missing: bool,
+    /// The note whose upload is in flight, and whether its message reached
+    /// the hub meanwhile.
+    pub(super) in_flight: Option<(String, bool)>,
+}
+
+/// The notes the start pass found, by their upload: queued by it, already
+/// on the hub, refused because the hub did not have their message, refused
+/// for good, and waiting for a retry.
+#[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct VoicePassCounts {
+    pub(super) queued: u64,
+    pub(super) uploaded: u64,
+    pub(super) unknown: u64,
+    pub(super) failed: u64,
+    pub(super) waiting: u64,
+}
+
+impl VoicePassCounts {
+    pub(super) fn add(&mut self, other: Self) {
+        self.queued += other.queued;
+        self.uploaded += other.uploaded;
+        self.unknown += other.unknown;
+        self.failed += other.failed;
+        self.waiting += other.waiting;
+    }
+
+    /// A note that already had its upload, counted by its state.
+    pub(super) fn count(&mut self, upload: &Job) {
+        match upload.state {
+            JobState::Succeeded => self.uploaded += 1,
+            JobState::Blocked if upload.payload["blocked"] == orbit_store::VOICE_NOTE_UNKNOWN => {
+                self.unknown += 1;
+            }
+            JobState::Blocked | JobState::Cancelled => self.failed += 1,
+            JobState::Queued | JobState::Running | JobState::RetryWait | JobState::Unknown => {
+                self.waiting += 1;
+            }
+        }
+    }
 }
 
 impl Default for TransfersHandle {
@@ -24,6 +84,7 @@ impl Default for TransfersHandle {
             retry_gate: upload_outcome::SharedGate::default(),
             finalize_cursor: None,
             finalize_ready: BTreeMap::new(),
+            voice: VoiceUploads::default(),
         }
     }
 }
@@ -50,10 +111,29 @@ impl Runtime {
         {
             return Ok(());
         }
-        if !self.schedule_finalize().await? {
-            self.schedule_chunk_cleanup()?;
+        if self.schedule_finalize().await? {
+            return Ok(());
         }
-        Ok(())
+        // A voice note's audio waits for a meeting's closure, and never goes
+        // while one records.
+        if !self.recording_active()
+            && let Some(hub) = self.note_hub()
+        {
+            let log = LogTo::new(self.diagnostics.as_ref(), &self.turn.op);
+            self.transfers
+                .voice_pass_page(&self.store_actor, log)
+                .await?;
+            let worker = voice::VoiceWorker {
+                hub,
+                voice_audio: self.voice_audio_reader.clone(),
+                events: self.work_events.clone(),
+                generation: self.state.generation(),
+            };
+            if self.transfers.start_voice_upload(&self.reader, worker)? {
+                return Ok(());
+            }
+        }
+        self.schedule_chunk_cleanup()
     }
 
     fn schedule_chunk_cleanup(&mut self) -> Result<()> {
@@ -141,6 +221,17 @@ impl Runtime {
                 {
                     self.on_work_upload_settled(succeeded, error, notice, result)
                         .await?;
+                }
+            }
+            StoreWork::VoiceUploaded(upload) => {
+                let log = LogTo::new(self.diagnostics.as_ref(), &self.turn.op);
+                let state = (self.state.generation(), self.state.privacy_stopped());
+                if self
+                    .transfers
+                    .voice_uploaded(upload, state, &self.store_actor, log)
+                    .await
+                {
+                    self.schedule_upload().await?;
                 }
             }
             StoreWork::Sealed { .. } => self.on_work_sealed().await?,

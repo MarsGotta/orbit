@@ -1,7 +1,8 @@
 # Encrypted local storage
 
 The Mac keeps no copy of hub conversations, meetings or notes. It stores what it
-produces and still needs to deliver, plus local voice-note audio. See the
+produces and still needs to deliver, plus local voice-note audio, which it also
+uploads to the hub (see [voice-note audio](#voice-note-audio)). See the
 [overview](README.md) for the hub's ownership. Meeting history is shared across
 all paired Macs; [personal meetings](personal-meetings.md) records the read-scope
 decisions and how the original recording device remains the storage key.
@@ -43,7 +44,7 @@ non-macOS development requires that mode. There is no production fallback.
 |---|---|---|---|
 | `DurableState`: privacy latch/requester, generation, connection, selected session ID, current turn, recording/call, pending approval and notices | `settings`, `snapshot` | Actor writes/coalesces; startup reads | Replaced on change |
 | Durable queue and receipts | `jobs` | Daemon | Rows remain; terminal states do not revert |
-| Audio | `chunks` receipts and `store/chunks/` | Actor seals/prunes; uploader and local playback read | Meeting chunks removed after authenticated durable hub ACK, or when the meeting is deleted or thrown away; unconfirmed audio retained; voice-note audio retained until the note is discarded or nothing was heard in it |
+| Audio | `chunks` receipts and `store/chunks/` | Actor seals/prunes; uploaders and local playback read | Meeting chunks removed after authenticated durable hub ACK, or when the meeting is deleted or thrown away; unconfirmed audio retained; voice-note audio retained until the note is discarded or nothing was heard in it, also after the hub keeps its own copy |
 | Temporary capture receipts without audio | `records`, `uploaded_chunks:<recording>` | Actor writes on audio release; finalization/recovery read | Until hub confirms closure; not added after closure |
 | Private notes awaiting hub | `records`, `recording_notes`, `note-private-<recording>` | Actor writes, hub upload reads | Until the hub confirms that text |
 | Note and library orders awaiting hub (edits, ticked tasks, titles, speaker names, languages, rewrites, templates, series, dictionary orders) | `note_outbox`, one row per lane (`meeting:<recording>` or `library`) and target | Actor writes; the daemon keeps a copy to schedule | Until the hub answers; a newer order on the same target replaces the row |
@@ -70,22 +71,55 @@ already assigned to a hub conversation and all other notes are preserved.
 
 ### Jobs
 
-`orbit_store::QUEUE_KINDS` declares six kinds:
+`orbit_store::QUEUE_KINDS` declares seven kinds:
 
 | Kind | Purpose | Producer |
 |---|---|---|
 | `chunk_upload` | `PUT /v1/chunks/{id}` | `seal_chunk` in the receipt transaction |
 | `recording_finalize` | Hub closure | `daemon/finalize.rs` |
+| `voice_upload` | `PUT /v1/voice-notes/{message_id}`, one per note (`voice-upload-<message_id>`) | `daemon/voice_uploads.rs` |
 | `recording_manifest` | Meeting, `voice_call` or `voice_turn` manifest | Commands/audio/call adapters |
 | `capture_epoch` | Recording capture epoch | Audio/call adapters |
 | `audio_processing_receipt` | Native VoiceProcessing ACK | Call adapter |
 | `call_recovery_boundary` | Call interrupted by restart | `daemon/call_recovery.rs` |
 
-Only upload/finalize are pending work; the other four are written `succeeded`
-and read by identity. Pending states are `queued`, `running`, `retry_wait` and
-`unknown`; terminal states are `succeeded`, `blocked` and `cancelled`.
-`unknown` requires reconciliation, never repetition of the effect.
-`upload_allowed:false` (voice notes) cancels upload instead of sending audio.
+Only the uploads and finalize are pending work; the other four are written
+`succeeded` and read by identity. Pending states are `queued`, `running`,
+`retry_wait` and `unknown`; terminal states are `succeeded`, `blocked` and
+`cancelled`. `unknown` requires reconciliation, never repetition of the effect.
+`upload_allowed:false` (voice notes) cancels their `chunk_upload` instead of
+sending audio: a voice note never goes up as a meeting's chunk.
+
+### Voice-note audio
+
+A voice note's WAV goes to `POST /v1/audio/transcribe` and stays encrypted on
+this Mac. Once the hub keeps the note's message, its audio is uploaded too, so
+any Mac can play it and a Mac that is wiped loses none: the hub's
+`chat.session` for the note's request is that moment (the hub sends it after
+the message's transaction). One `voice_upload` job per note goes on the
+transfers' worker and retry gate, one at a time, after a meeting's closure and
+never while a meeting records; nothing goes while the privacy stop holds.
+
+| Hub answer | Job |
+|---|---|
+| `200` (also when it already had the same sha256) | `succeeded` |
+| `404 voice_note_unknown` | `blocked`, cause kept in its payload; queued again when the note's `chat.session` arrives |
+| `409 voice_note_conflict`, `401 unauthorized` or `403 revoked` (a revoked Mac), `hash_mismatch`, `invalid_audio`, size | `blocked` with the hub's code |
+| Network, timeout, `5xx`, `507` | `retry_wait`, after the gate's backoff (`507`: five minutes) |
+| `404` without a code (a hub up to 0.18.3) | `retry_wait`; no more voice uploads until the next start |
+
+At each start with a paired hub, one pass reads the jobs a page at a time and
+gives each kept note (a `voice_turn` manifest that was not cancelled, with its
+sealed chunk) its upload if it has none; it logs the counts only (`queued`,
+`uploaded`, `unknown`, `failed`, `waiting`). Discarding a note, or one in which
+nothing was heard, deletes its upload job with its audio. The local copy stays
+after the hub confirms: it plays without the network and «Reintentar
+transcripción» reads it. «Reproducir» reads it first; for a note this Mac does
+not keep it asks the hub (`GET`), off the loop, up to `MAX_VOICE_NOTE_BYTES`,
+checks its sha256 and keeps nothing. A conversation's page says a note can play
+when this Mac has it or the hub says `audio_stored`. An Orbit 0.18.3 opening
+this store ignores `voice_upload` jobs: its queue traversals only read the kinds
+it declares.
 
 ### Deleting a meeting
 

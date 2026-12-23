@@ -197,7 +197,7 @@ impl Store {
     }
 
     /// «Descartar», or a voice note in which nothing was heard: its audio,
-    /// receipts and jobs leave this Mac. Only a recording whose manifest says
+    /// receipts and jobs, its upload to the hub included, leave this Mac. Only a recording whose manifest says
     /// it is a voice note that never uploads (`voice_turn`,
     /// `upload_allowed:false`) is deleted; anything else is refused. Returns
     /// the chunks deleted; none left is not an error.
@@ -229,6 +229,11 @@ impl Store {
             transaction.execute("DELETE FROM jobs WHERE id=?1", [format!("upload-{id}")])?;
         }
         transaction.execute("DELETE FROM jobs WHERE id=?1", [&manifest_id])?;
+        // Its upload to the hub, if one waits, goes with it.
+        transaction.execute(
+            "DELETE FROM jobs WHERE id=?1",
+            [crate::voice_upload_id(recording_id)],
+        )?;
         // Unlink before the commit, as a prune does: a crash leaves rows
         // without files, which discarding again removes; never a file no row
         // names, which recovery would take for audio to keep.

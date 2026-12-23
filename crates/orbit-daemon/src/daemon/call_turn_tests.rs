@@ -317,7 +317,7 @@ async fn words_over_deimos_answer_stop_him_and_are_sent() -> Result<()> {
     assert_eq!(turn.user.id, operation);
     assert_eq!(turn.user.text, "Espera un momento");
     assert!(
-        call.runtime.voice_note_audio(&operation).is_ok(),
+        call.runtime.voice_note_audio(&operation).await.is_ok(),
         "its audio is kept"
     );
     assert!(
@@ -955,7 +955,7 @@ async fn joining_a_retired_note_removes_it_and_keeps_its_audio() -> Result<()> {
     );
     let next = call.operation().context("next turn")?;
     assert!(call.voice_pcm(&next)?.starts_with(&pcm));
-    assert!(call.runtime.voice_note_audio(&first).is_err());
+    assert!(call.runtime.voice_note_audio(&first).await.is_err());
     Ok(())
 }
 
@@ -1014,7 +1014,7 @@ async fn short_provider_refusals_are_silent_but_long_ones_can_be_discarded() -> 
                     .is_empty()
             );
             assert!(failed_since(&call.runtime, before).is_empty());
-            assert!(call.runtime.voice_note_audio(&operation).is_err());
+            assert!(call.runtime.voice_note_audio(&operation).await.is_err());
             assert_eq!(call.runtime.assistant.dropped_voice_turns, 1);
             assert_eq!(
                 call.runtime.state.notice_code(),

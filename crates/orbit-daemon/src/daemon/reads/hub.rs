@@ -2,6 +2,8 @@
 //! messages, under their deadline and their page's ceiling.
 use super::*;
 
+mod voice_note;
+
 /// A read the daemon makes of the hub's conversations, captured on
 /// the actor and answered off it, so a slow hub never blocks audio.
 pub(in crate::daemon) struct HubReadContext {
@@ -131,7 +133,7 @@ impl HubReadContext {
     }
 
     /// One page of a conversation, newest first without a cursor.
-    /// Each voice note says whether this Mac still holds its audio.
+    /// Each voice note says whether its audio can play, from here or the hub.
     pub(in crate::daemon) async fn messages(
         self,
         session_id: String,
@@ -269,17 +271,18 @@ async fn held_voice_audio(
 }
 
 /// One of the hub's messages as the app reads it; a voice note says
-/// whether its audio is still here.
+/// whether its audio can play: this Mac still has it, or the hub keeps it.
 fn session_message(
     message: crate::hub::HubMessage,
     held: &std::collections::BTreeSet<String>,
 ) -> orbit_core::SessionMessage {
     let voice = (message.kind == "voice").then(|| orbit_core::SessionVoice {
         duration_ms: message.duration_ms.unwrap_or(0),
-        audio_available: message
-            .client_id
-            .as_ref()
-            .is_some_and(|id| held.contains(id)),
+        audio_available: message.audio_stored
+            || message
+                .client_id
+                .as_ref()
+                .is_some_and(|id| held.contains(id)),
     });
     orbit_core::SessionMessage {
         id: message.client_id.unwrap_or_else(|| message.id.to_string()),

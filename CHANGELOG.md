@@ -7,6 +7,18 @@ English and Spanish; labels quoted below may use either language.
 
 ## [Unreleased]
 
+### Changed
+
+- The Mac uploads the audio of your voice notes to your hub once the hub has
+  the note's message, also the notes it already kept, so formatting a Mac no
+  longer loses them. The copy on the Mac stays, for playing without the network
+  and «Retry transcription». «Play» works from any Mac: a note this Mac does
+  not keep plays from the hub, and when there is no audio it says why: neither
+  this Mac nor the hub has it, the hub is not connected, the audio is over its
+  size with both numbers, or it does not match its sha256. With a hub from
+  before this, the audio stays on the Mac and goes at its next start after the
+  hub is upgraded.
+
 ## [0.18.3] - 2026-12-23
 
 ### Changed

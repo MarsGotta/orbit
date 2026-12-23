@@ -85,7 +85,8 @@ impl WorkResult {
             | Self::Store(
                 StoreWork::Uploaded { ticket, .. }
                 | StoreWork::UploadSettled { ticket, .. }
-                | StoreWork::ChunkPruned { ticket, .. },
+                | StoreWork::ChunkPruned { ticket, .. }
+                | StoreWork::VoiceUploaded(super::transfers::VoiceUploaded { ticket, .. }),
             )
             | Self::Problem { ticket, .. }
             | Self::SpeechClip { ticket, .. }
@@ -115,6 +116,7 @@ impl WorkResult {
             WorkResult::Store(StoreWork::Uploaded { .. }) => "upload",
             WorkResult::Store(StoreWork::UploadSettled { .. }) => "upload_settlement",
             WorkResult::Store(StoreWork::ChunkPruned { .. }) => "chunk_cleanup",
+            WorkResult::Store(StoreWork::VoiceUploaded(_)) => "voice_upload",
             WorkResult::Store(StoreWork::Sealed { .. }) => "seal",
             WorkResult::Store(StoreWork::StoreProblem { .. }) => "store_problem",
             WorkResult::Problem { .. } => "problem",
@@ -164,6 +166,8 @@ pub(super) enum StoreWork {
         notice: Option<orbit_core::notice::Notice>,
         result: Result<()>,
     },
+    /// What became of one voice note's upload.
+    VoiceUploaded(super::transfers::VoiceUploaded),
     /// A seal's receipt is there. The loop collects every receipt the lane
     /// holds, whoever took it from the writer, so the one named here is
     /// only what woke it.

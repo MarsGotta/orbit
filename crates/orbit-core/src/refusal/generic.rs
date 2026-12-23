@@ -97,7 +97,8 @@ impl Resource {
             | Self::ComputerAction
             | Self::Storage
             | Self::Folder
-            | Self::File => Retry::AfterFix,
+            | Self::File
+            | Self::VoiceNote => Retry::AfterFix,
         }
     }
 }

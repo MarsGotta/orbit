@@ -35,8 +35,9 @@ for all audio paths, encrypted credentials, data policy, comparison and acceptan
 
 Voice notes and derived call turns use the hub's interactive
 `POST /v1/audio/transcribe`: the existing default agent STT for Whisper, or MAI
-when selected. Their durable audio stays on the Mac; transcription sends a copy
-to the chosen provider. The continuous call
+when selected. Their durable audio is kept on the Mac and, once the hub keeps
+the note's message, uploaded to `PUT /v1/voice-notes/{message_id}`, never as
+meeting chunks; transcription sends a copy to the chosen provider. The continuous call
 original uploads as `voice_call` without a meeting note.
 
 ## Draft groups
