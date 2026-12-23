@@ -7,6 +7,8 @@ English and Spanish; labels quoted below may use either language.
 
 ## [Unreleased]
 
+## [0.18.3] - 2026-12-23
+
 ### Changed
 
 - Any of your Macs carries on any conversation, also one started on a Mac you
