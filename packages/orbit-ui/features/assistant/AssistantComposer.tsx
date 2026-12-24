@@ -6,6 +6,7 @@ import { Icon } from "../../design/Icon";
 import { useCopy } from "../../i18n/CopyProvider";
 import { mmss } from "../../time-format";
 import { AttachButtons, AttachmentChips } from "./AttachmentChips";
+import { QueuedMessages } from "./QueuedMessages";
 import { useComposer, type ComposerProps, type Controls } from "./use-composer";
 import styles from "./AssistantView.module.css";
 
@@ -94,6 +95,7 @@ function Toolbar({ controls, reasonId }: { controls: Controls; reasonId: string 
           aria-label={es.chat.send}
           className={styles.send}
           disabled={!controls.canSend}
+          disabledReason={controls.full}
           onClick={controls.submit}
           size={32}
           variant="accent"
@@ -106,11 +108,13 @@ function Toolbar({ controls, reasonId }: { controls: Controls; reasonId: string 
 }
 
 /**
- * The composer, fixed under the thread: the files of the next message, the
- * text, «Adjuntar», «Adjuntar ventana», the microphone and «Enviar». While
- * the agent answers or waits, sending waits too and says why; the text stays.
- * While a voice note records, the box becomes its strip: the time, «Cancelar»
- * and «Enviar nota de voz».
+ * The composer, fixed under the thread: what waits «En cola», the files of
+ * the next message, the text, «Adjuntar», «Adjuntar ventana», the microphone
+ * and «Enviar». While the agent answers or a note is transcribed, «Enviar»
+ * queues what is written, and the box says so; while the agent waits for
+ * the person, or the queue is full, sending waits and says why, and the text
+ * stays. While a voice note records, the box becomes its strip: the time,
+ * «Cancelar» and «Enviar nota de voz».
  */
 export function AssistantComposer(props: ComposerProps & { talkingTo?: ReactNode }) {
   const es = useCopy();
@@ -125,6 +129,11 @@ export function AssistantComposer(props: ComposerProps & { talkingTo?: ReactNode
             {controls.reason}
           </p>
         )}
+        <QueuedMessages
+          elsewhere={props.chat.queued_elsewhere ?? []}
+          queued={props.chat.queued ?? []}
+          send={props.send}
+        />
         <TooShort chat={props.chat} />
         {controls.recovered && (
           <p className={styles.blocked} role="status">

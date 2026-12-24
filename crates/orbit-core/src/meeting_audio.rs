@@ -10,6 +10,26 @@
 //! without a Mac, and so that a wrong guess is a visible refusal rather than an
 //! hour of recording the wrong window.
 
+use serde::{Deserialize, Serialize};
+
+/// Which audio a meeting records (`Command::StartMeeting`): the system's,
+/// one application's, or the microphone alone.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(
+    feature = "ts",
+    ts(export_to = "../../packages/orbit-ui/bridge/generated/")
+)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum MeetingAudio {
+    #[default]
+    System,
+    Application {
+        application_pid: i32,
+    },
+    MicrophoneOnly,
+}
+
 /// Applications whose audio is worth recording for a meeting, best first.
 ///
 /// A dedicated conferencing app outranks a browser because a browser is usually

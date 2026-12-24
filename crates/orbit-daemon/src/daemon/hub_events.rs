@@ -45,6 +45,12 @@ impl Runtime {
         }
         // A meeting question's turn may have ended with this event.
         self.follow_meeting_question();
+        // So may any turn, or the link come back: the next queued message
+        // goes once this turn's end has been read aloud and followed.
+        let capturing = self.capture.buffer.voice.is_some();
+        if let Some(next) = self.assistant.queue_moves(&self.state, capturing) {
+            self.apply(next).await?;
+        }
         Ok(())
     }
 
@@ -204,10 +210,12 @@ impl Runtime {
 
     async fn on_hub_decoded_frame(&mut self, frame: WireHubEvent) -> Result<()> {
         // The hub kept the message of this request: a voice note's audio
-        // can follow it, whichever turn the frame is for.
+        // can follow it, whichever turn the frame is for, and a refusal can
+        // no longer send a message from the queue back to it.
         if let (HubEventKind::ChatSession(_), Some(id)) = (&frame.kind, frame.id.as_deref()) {
             let log = LogTo::new(self.diagnostics.as_ref(), &self.turn.op);
             self.transfers.voice_kept(id, &self.store_actor, log).await;
+            self.apply(Event::message_kept(id)).await?;
         }
         if self.settle_detached_voice_frame(&frame) {
             return Ok(());

@@ -132,6 +132,25 @@ impl AssistantHandle {
         }
     }
 
+    /// A voice note or a call turn being captured (`capturing`, the
+    /// capture's buffer) or transcribed on this Mac: a message waits for
+    /// it, and leaves the queue only after it.
+    pub(super) fn voice_in_progress(&self, capturing: bool) -> bool {
+        capturing || self.voice_task.active().is_some()
+    }
+
+    /// The order that moves the queue, when its next message may leave now:
+    /// nothing it waits for is under way, the turn that ended has been read
+    /// aloud and followed by then (each caller asks after its event), and
+    /// the conversation's page is read again for it.
+    pub(super) fn queue_moves(&mut self, state: &State, capturing: bool) -> Option<Event> {
+        if self.voice_in_progress(capturing) || !state.durable.queued_ready() {
+            return None;
+        }
+        self.history_changed();
+        Some(Event::Queue(orbit_core::QueueEvent::SendNext))
+    }
+
     pub(super) fn history_changed(&mut self) {
         self.history_revision = Some(
             self.history_revision

@@ -244,6 +244,14 @@ pub fn cases() -> Vec<(Value, FeatureId)> {
         ),
         (json!({"command":"interrupt"}), FeatureId::Assistant),
         (
+            json!({"command":"chat_queued","id":"queued-1","action":"send_now"}),
+            FeatureId::Assistant,
+        ),
+        (
+            json!({"command":"chat_queued","id":"queued-1","action":"remove"}),
+            FeatureId::Assistant,
+        ),
+        (
             json!({"command":"approval","approved":true}),
             FeatureId::Assistant,
         ),

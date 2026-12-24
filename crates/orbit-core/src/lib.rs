@@ -15,6 +15,7 @@ pub mod calendar;
 pub mod calendar_control;
 pub mod call_detection;
 mod catalogue;
+pub mod chat_queue;
 pub mod computer_control;
 pub mod device;
 pub mod device_bridge;
@@ -50,11 +51,12 @@ pub mod vault;
 pub mod voice;
 pub mod window_text;
 
+pub use chat_queue::{MAX_QUEUED_MESSAGES, QueuedAction, QueuedMessage};
 pub use model::*;
 pub use pending_voice::{
     PendingVoiceNote, SHORT_REFUSED_VOICE_MS, VoiceNoteConversation, omit_voice_failure,
 };
-pub use transition::{Decision, Effect, Event, decide};
+pub use transition::{Decision, Effect, Event, QueueEvent, decide};
 pub use voice::{CallOrigin, CallPhase, CallState};
 
 pub mod wire;

@@ -98,7 +98,8 @@ impl Resource {
             | Self::Storage
             | Self::Folder
             | Self::File
-            | Self::VoiceNote => Retry::AfterFix,
+            | Self::VoiceNote
+            | Self::QueuedMessage => Retry::AfterFix,
         }
     }
 }

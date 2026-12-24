@@ -27,6 +27,7 @@ const commands: Record<AppCommand["command"], string> = {
   call_start: "start the call",
   call_stop: "hang up",
   call_keep: "continue the call",
+  chat_queued: "send or remove the queued message",
   chat_ui_action: "send the interface action",
   chat: "send the message",
   clarify: "send your answer",

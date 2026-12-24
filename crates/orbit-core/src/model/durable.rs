@@ -117,6 +117,12 @@ impl DurableState {
     pub fn open_conversation_pending_voice(&self) -> impl Iterator<Item = &super::Message> {
         self.assistant.open_conversation_pending_voice()
     }
+    /// Whether a queued message would leave now (`Event::SendQueued`): the
+    /// open conversation's first, with nothing under way, the hub online and
+    /// Orbit not stopped. The daemon also waits for its own voice work.
+    pub fn queued_ready(&self) -> bool {
+        crate::transition::next_queued(self).is_some()
+    }
     /// A restart never restarts physical capture or uncertain prompts by
     /// itself, and never invents a stop: an update, a crash or the Mac
     /// booting comes back working unless the user had pressed their stop. A

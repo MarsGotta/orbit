@@ -15,6 +15,7 @@ const resources = {
   folder: "carpeta",
   file: "archivo",
   voice_note: "nota de voz",
+  queued_message: "mensaje en cola",
 };
 export type RefusalResource = keyof typeof resources;
 

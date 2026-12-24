@@ -9,8 +9,8 @@ import { AssistantComposer } from "./AssistantComposer";
 // What the person writes in the chat is never lost on its way to the daemon,
 // nor by leaving the view, nor by Orbit closing before it was sent. The port
 // refuses as the daemon does (`orbit-core/src/transition/assistant/chat.rs`,
-// `submit`): busy while a turn is in flight, and a text past
-// `MAX_TEXT_BYTES` (32 KiB).
+// `submit`, and `queue.rs`, `write`): busy, and a text past `MAX_TEXT_BYTES`
+// (32 KiB). While a turn is in flight the daemon queues what is sent.
 
 const idle: ChatSnapshot = {
   turn: [],
@@ -74,13 +74,25 @@ describe("a chat message is never lost on its way to the daemon", () => {
     expect(box().value).toBe("una pregunta escrita mientras responde");
   });
 
-  it("while Deimos is still answering, Enter sends nothing and the text stays", async () => {
-    const { store, sent } = refusingStore({ code: "busy", retry: { kind: "never" } });
-    composer({ ...idle, activity: "thinking" }, store.getState().send);
+  it("while Deimos is still answering, Enter sends the message and the box empties once the daemon takes it", async () => {
+    let accept: (accepted: boolean) => void = () => undefined;
+    const sent: AppCommand[] = [];
+    const send = (command: AppCommand) => {
+      sent.push(command);
+      return new Promise<boolean>((resolve) => {
+        accept = resolve;
+      });
+    };
+    composer({ ...idle, activity: "thinking" }, send);
     fireEvent.change(box(), { target: { value: "otra pregunta" } });
     await pressEnter();
-    expect(sent).toEqual([]);
+    expect(sent).toEqual([{ command: "chat", text: "otra pregunta" }]);
     expect(box().value).toBe("otra pregunta");
+    await act(async () => {
+      accept(true);
+      await Promise.resolve();
+    });
+    expect(box().value).toBe("");
   });
 
   it("a message longer than the daemon takes is still in the composer after its refusal", async () => {

@@ -91,6 +91,12 @@ impl Runtime {
                 }
             }
         }
+        // A voice note's transcription that ended without a turn of its
+        // own no longer holds what was written meanwhile.
+        let capturing = self.capture.buffer.voice.is_some();
+        if let Some(next) = self.assistant.queue_moves(&self.state, capturing) {
+            self.apply(next).await?;
+        }
         Ok(())
     }
 

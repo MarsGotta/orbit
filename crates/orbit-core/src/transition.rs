@@ -29,6 +29,7 @@ mod stops;
 mod voice_call;
 
 pub use assistant::AssistantState;
+pub(crate) use assistant::next_queued;
 pub use capture::CaptureState;
 pub use hub_link::HubLinkState;
 pub use privacy::PrivacyState;
@@ -50,6 +51,9 @@ pub enum Event {
         text: String,
         duration_ms: u64,
     },
+    /// What the person writes, and the queue it waits in while the agent
+    /// works.
+    Queue(QueueEvent),
     /// A background voice note reached its own hub conversation. This
     /// receipt never changes the open view.
     VoiceSession {
@@ -226,6 +230,39 @@ pub enum Event {
     },
 }
 
+impl Event {
+    /// The hub kept the message of the turn `id` (`chat.session` under it).
+    pub fn message_kept(id: &str) -> Self {
+        Self::Queue(QueueEvent::Kept(id.to_owned()))
+    }
+}
+
+/// The chat's queue (`assistant/queue.rs`).
+#[derive(Debug, Clone)]
+pub enum QueueEvent {
+    /// The person sends what they wrote in the composer: it goes now, or
+    /// waits in the queue behind what is under way in the open
+    /// conversation. `voice_in_progress` is the daemon's: a voice note or a
+    /// call turn being captured or transcribed on this Mac.
+    Write {
+        id: String,
+        text: String,
+        attachments: Vec<crate::attachments::Attachment>,
+        voice_in_progress: bool,
+    },
+    /// The next message of the queue may go: it is sent when nothing is
+    /// under way and the hub can take it, else nothing happens.
+    SendNext,
+    /// «Enviar ya» on the open conversation's queued message `id`: the turn
+    /// under way is interrupted and it goes at once.
+    SendNow { id: String },
+    /// «Quitar» on the open conversation's queued message `id`.
+    Remove { id: String },
+    /// The hub kept the message of this turn (`chat.session` under the
+    /// turn's id).
+    Kept(String),
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Effect {
     AskCallPresence,
@@ -340,6 +377,7 @@ fn route(n: &mut DurableState, views: &mut Views, e: Event, cx: &mut Step) -> Re
             text,
             attachments,
         } => stops::submit(a, &mut views.short_voice_note, id, text, attachments, cx)?,
+        Event::Queue(event) => stops::queue(a, &mut views.short_voice_note, event, cx)?,
         Event::Delta { request_id, text } => assistant::delta(a, request_id, &text, cx),
         Event::Completed { request_id, text } => assistant::completed(a, request_id, text, cx),
         Event::Approval { turn_id, approval } => assistant::approval(a, &turn_id, approval, cx),

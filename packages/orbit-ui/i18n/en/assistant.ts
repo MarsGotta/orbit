@@ -3,6 +3,7 @@ import { pluralRules } from "../locale";
 import { numberFormat } from "../locale";
 import { assistantBase } from "./assistantBase";
 import { hourOf, sameDay, shortDay } from "./assistantsFormat";
+import { queueCopy } from "./queue";
 import { voiceFailureDetail, voiceFailureText } from "./voice-failures";
 
 const secondsFormat = numberFormat({ maximumFractionDigits: 2 });
@@ -31,6 +32,8 @@ const base = {
   },
   assistant: {
     ...assistantBase,
+    // What the person sent while the agent works, «En cola» above the box.
+    queue: queueCopy(),
     voiceNoteHelp: "Click to record and click again to send; hold to talk and release to send.",
     transcribingVoice: "Transcribing your voice…",
 
@@ -103,13 +106,18 @@ function keptWhile(reason: string): string {
   return `${reason} Your text stays here until you can send it.`;
 }
 
-/** Why the composer cannot send now; what is written stays. */
+/** What the composer says while what is sent waits for what is under way. */
+function queuedWhile(reason: string): string {
+  return `${reason} What you send will be queued.`;
+}
+
+/** Why the composer cannot send now, or that what it sends waits; what is written stays. */
 function blockedCopy(assistantName: string) {
   return {
     permission: keptWhile(`${assistantName} is waiting for your permission.`),
     question: keptWhile(`${assistantName} is waiting for your answer.`),
-    answering: keptWhile(`${assistantName} is responding.`),
-    transcribing: keptWhile("Your voice note is being transcribed."),
+    answering: queuedWhile(`${assistantName} is responding.`),
+    transcribing: queuedWhile("Your voice note is being transcribed."),
     uploading: "An attachment is uploading. You can send as soon as it finishes.",
     offline: keptWhile("No connection to your hub."),
     starting: keptWhile("Orbit is still connecting."),

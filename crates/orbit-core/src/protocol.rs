@@ -3,22 +3,7 @@ use crate::topics::{TopicFrame, TopicId};
 use serde::{Deserialize, Serialize};
 
 pub use crate::features::FeatureId;
-
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[cfg_attr(
-    feature = "ts",
-    ts(export_to = "../../packages/orbit-ui/bridge/generated/")
-)]
-#[serde(rename_all = "snake_case", deny_unknown_fields)]
-pub enum MeetingAudio {
-    #[default]
-    System,
-    Application {
-        application_pid: i32,
-    },
-    MicrophoneOnly,
-}
+pub use crate::meeting_audio::MeetingAudio;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
@@ -272,6 +257,12 @@ pub enum Command {
         text: String,
     },
     Interrupt,
+    /// «Enviar ya» or «Quitar» on a message waiting in the open
+    /// conversation's queue, by its id.
+    ChatQueued {
+        id: String,
+        action: crate::chat_queue::QueuedAction,
+    },
     PrivacyStop,
     Rearm,
     VoiceStart,
@@ -414,6 +405,7 @@ impl Command {
             | Self::NewSession { .. }
             | Self::Handover { .. }
             | Self::Interrupt
+            | Self::ChatQueued { .. }
             | Self::VoiceStart
             | Self::VoiceEnd
             | Self::VoiceCancel

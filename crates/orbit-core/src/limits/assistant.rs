@@ -18,6 +18,14 @@ pub const MAX_ATTACHMENT_BYTES: usize = 20 * 1024 * 1024;
 
 pub(super) fn limits() -> Vec<Limit> {
     vec![
+        // What the person wrote while the agent was busy, waiting on this
+        // Mac (`chat_queue`); the interface disables «Enviar» at it.
+        Limit {
+            name: "MAX_QUEUED_MESSAGES",
+            value: crate::chat_queue::MAX_QUEUED_MESSAGES as u64,
+            unit: "messages",
+            resource: "messages waiting on this Mac for the turn under way",
+        },
         // The agents one hub offers, which every Mac's status topic carries;
         // the hub refuses to start or to add one past it
         // (server/orbit_hub/assistant/roster.py).

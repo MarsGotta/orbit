@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 
 pub mod agenda;
 pub mod assistant;
+pub mod chat_queue;
 pub mod control;
 pub mod notes;
 pub mod notices;
@@ -111,6 +112,7 @@ topics! {
     Assistant => assistant;
     Control => control;
     Notices => notices;
+    ChatQueue => chat_queue;
 }
 
 /// Four per second protects the actor from ~94 audio events per second on two

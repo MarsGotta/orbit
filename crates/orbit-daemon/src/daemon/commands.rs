@@ -44,6 +44,7 @@ macro_rules! assistant_orders {
             | Command::NewSession { .. }
             | Command::Handover { .. }
             | Command::Interrupt
+            | Command::ChatQueued { .. }
             | Command::Approval { .. }
             | Command::Clarify { .. }
             | Command::Speak { .. }
@@ -250,7 +251,16 @@ impl Runtime {
         match command {
             off_loop_orders!() => Ok(()),
             command @ device_orders!() => self.device_order(command).await,
-            command @ assistant_orders!() => self.assistant_order(command).await,
+            command @ assistant_orders!() => {
+                self.assistant_order(command).await?;
+                // An order may have ended what the queue waited for: a
+                // turn interrupted, a message removed, a conversation opened.
+                let capturing = self.capture.buffer.voice.is_some();
+                match self.assistant.queue_moves(&self.state, capturing) {
+                    Some(next) => self.apply(next).await,
+                    None => Ok(()),
+                }
+            }
             command @ recording_orders!() => self.recording_order(command).await,
             command @ note_orders!() => self.notes_order(command).await,
             command @ agenda_orders!() => self.agenda_order(command).await,

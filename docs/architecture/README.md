@@ -174,6 +174,40 @@ also after the hub was away or the Mac restarted, and the hub deletes the
 recording and all made from it in one transaction ([storage](storage.md),
 [hub protocol](../../contracts/hub-v1.md#deleting-a-recording)).
 
+### Writing while the agent works
+
+While a turn is under way (or the agent's question, or a voice note being
+recorded or transcribed), «Enviar» and Enter still send: the message waits on
+this Mac, «En cola» above the composer, instead of being refused as busy. The
+queue (`AssistantState::queue`, `orbit-core/src/transition/assistant/queue.rs`)
+is durable, encrypted in the `settings.snapshot` row beside the turn, and holds
+at most `MAX_QUEUED_MESSAGES` (4) messages across every conversation, the one
+it sent that the hub has not kept yet included; past it «Enviar» says so with
+the numbers. Each message keeps its own id, text, files and the conversation it
+was written in, and is sent only there; under «En cola» a line counts those
+of other conversations and lists them, each removable from there, so none waits
+unseen (one whose conversation is gone would otherwise hold its place). The Mac keeps its own queue
+and sends one message at a time; the hub's waiting turns (`MAX_WAITING_TURNS`)
+are not used for it.
+
+The next message leaves when the turn has ended (completed, failed or
+interrupted) and the daemon has finished with it: read aloud, a meeting
+question followed (`AssistantHandle::queue_moves`, after each hub event, assistant order
+and voice result). One per turn, in the order written, as an ordinary
+`chat.send` with the message's id. «Enviar ya» interrupts the turn under way
+as «Interrumpir» does and sends that message at once (`chat.interrupt`, then
+`chat.send`); the hub holds that send until the interrupted turn settles.
+«Quitar» removes a message unsent. If the hub refuses a message that left the
+queue before it kept it (`chat.session` under its id) — `session_busy`,
+`turn_outcome_unknown`, `too_many_waiting_turns`, or the link lost meanwhile —
+it goes back first with that cause shown, and nothing more of that
+conversation leaves until the person sends it now or removes it; it is never
+resent by itself. A restart loses the turn under way as before
+(`AssistantTurnLostByRestart`) and keeps the queue, which goes on once the hub
+is online. The privacy stop refuses writing and sends nothing from the queue.
+The queue travels in its own topic (`chat_queue`), since the assistant topic
+already carries a turn and its work at their ceilings.
+
 ### Voice note and call
 
 Holding `⌃⌥Space` captures a voice note. In the chat, the composer's microphone

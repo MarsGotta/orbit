@@ -269,6 +269,8 @@ fn topic(runtime: &Runtime, id: orbit_core::topics::TopicId) -> orbit_core::topi
 mod response_budget_tests;
 
 #[cfg(test)]
+mod chat_queue_tests;
+#[cfg(test)]
 mod conversation_switch_tests;
 #[cfg(test)]
 mod hub_devices_tests;

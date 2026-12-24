@@ -276,7 +276,8 @@ fn notice(input: &FeatureInput<'_>) -> Notices {
         | TopicData::Agenda(_)
         | TopicData::Notes(_)
         | TopicData::Assistant(_)
-        | TopicData::Control(_) => (
+        | TopicData::Control(_)
+        | TopicData::ChatQueue(_) => (
             None,
             Vec::new(),
             FeatureAvailability::Unknown {

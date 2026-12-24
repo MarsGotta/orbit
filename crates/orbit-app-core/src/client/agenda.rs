@@ -250,7 +250,8 @@ fn completed_agenda_read(
             | TopicData::Notes(_)
             | TopicData::Assistant(_)
             | TopicData::Control(_)
-            | TopicData::Notices(_),
+            | TopicData::Notices(_)
+            | TopicData::ChatQueue(_),
         ) => None,
     }
 }

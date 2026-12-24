@@ -12,6 +12,7 @@ pub type View = crate::ChatSnapshot;
 
 pub fn project(input: &FeatureInput<'_>) -> View {
     let mut view = unobserved(input);
+    queue(input, &mut view);
     let Some(cell) = input.topics.topic(TopicId::Assistant) else {
         return view;
     };
@@ -91,6 +92,20 @@ pub fn project(input: &FeatureInput<'_>) -> View {
     view
 }
 
+/// The open conversation's queue, from its own topic; unknown until it
+/// arrives, never «empty».
+fn queue(input: &FeatureInput<'_>, view: &mut View) {
+    if let Some(TopicData::ChatQueue(Knowledge::Present { value, .. })) = input
+        .topics
+        .topic(TopicId::ChatQueue)
+        .map(|cell| &cell.knowledge)
+    {
+        view.queued.clone_from(&value.queued);
+        view.queued_elsewhere.clone_from(&value.elsewhere);
+        view.queued_total = Some(value.total);
+    }
+}
+
 /// The chat before the assistant topic says anything: only the voice note
 /// audio the app kept.
 fn unobserved(input: &FeatureInput<'_>) -> View {
@@ -103,6 +118,9 @@ fn unobserved(input: &FeatureInput<'_>) -> View {
         history_revision: None,
         ui_actions: Default::default(),
         pending_voice: None,
+        queued: Vec::new(),
+        queued_elsewhere: Vec::new(),
+        queued_total: None,
         voice_audio: input.local.voice_audio.clone(),
         pending_contract: None,
         voice: VoiceSnapshot {

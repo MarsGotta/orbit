@@ -52,7 +52,9 @@ pub(in crate::transition) fn submit(
 }
 
 /// A turn is sent only by a working Orbit, with the hub online, and one at
-/// a time.
+/// a time: what the person writes meanwhile waits in the queue
+/// (`queue::write`); anything else asked while a turn is in flight, such as
+/// a question during a meeting or a voice note, is refused as busy.
 pub(super) fn ensure_can_send(assistant: &AssistantState, cx: &Step) -> Result<(), Refusal> {
     cx.before.privacy.ensure_active()?;
     cx.before.link.ensure_online()?;
