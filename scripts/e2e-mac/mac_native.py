@@ -38,11 +38,14 @@ def progress(state, argument):
 
 
 class NativeChecks:
-    def native_key(self, action, text=None):
+    def native_key(self, action, text=None, pid=None):
+        """One real key to Orbit Pruebas, or to the process `pid` of its bundle
+        (its helper, for the folder panel); what Orbit Pruebas Teclas answered."""
         self.paths.own.mkdir(parents=True, exist_ok=True)
         result = self.paths.own / "keys-result.json"
         result.unlink(missing_ok=True)
-        arguments = [str(self._app_pid()), action] + ([text] if text is not None else [])
+        target = pid if pid is not None else self._app_pid()
+        arguments = [str(target), action] + ([text] if text is not None else [])
         # `-g`: without it, macOS can bring the sender to the front between its
         # check that Orbit Pruebas is frontmost and its key, which then lands
         # on the sender. Single keys went missing that way.
@@ -76,6 +79,7 @@ class NativeChecks:
             raise MacFailure(f"Orbit Pruebas Teclas: {answer['failure']}")
         # Said with a key's missing effect: where it went is the first question.
         self.last_key = {"action": action, **answer}
+        return answer
 
     def _last_key(self):
         return getattr(self, "last_key", None)
@@ -122,6 +126,10 @@ class NativeChecks:
             return self.native_quit()
         if action == "lifecycle":
             return self.native_lifecycle(argument)
+        if action == "return":
+            # Enter in the field that has the focus (check 28's composer).
+            self.activate()
+            return self.native_key("return")
         if action == "rearmed":
             return self.audio_state(
                 {

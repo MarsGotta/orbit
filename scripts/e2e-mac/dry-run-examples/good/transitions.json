@@ -149,7 +149,8 @@
   "press:Reactivar micrófono": "remote-recording"
  },
  "remote-saved": {
-  "press:Asistente": "native-editor"
+  "press:Asistente": "native-editor",
+  "press:Ajustes": "folders-settings"
  },
  "distill-meetings": {
   "press:Reunión 16/10/26, 10:00 10:00 Se revisó el presupuesto y el calendario de obras": "distill-note",
@@ -181,5 +182,50 @@
  },
  "distill-undone": {
   "press:Grabar reunión": "dialog"
+ },
+ "folders-settings": {
+  "press:Ajustes": "folders-settings",
+  "press:Asistentes": "folders-settings",
+  "press:Añadir carpeta": "folders-settings",
+  "press:Leer y cambiar": "folders-settings",
+  "press:Solo leer": "folders-settings",
+  "press:Quitar Orbit Pruebas carpetas run": "folders-removed",
+  "press:Asistente": "folders-chat"
+ },
+ "folders-chat": {
+  "press:Nueva conversación": "folders-chat",
+  "type:Mensaje para Deimos": "folders-chat",
+  "press:Enviar": "folders-chat",
+  "press:Ajustes": "folders-settings"
+ },
+ "folders-removed": {
+  "press:Asistente": "queue-chat"
+ },
+ "queue-chat": {
+  "press:Nueva conversación": "queue-chat",
+  "type:Mensaje para Deimos": "queue-chat",
+  "press:Enviar": "queue-chat",
+  "key:return": "queue-one"
+ },
+ "queue-one": {
+  "type:Mensaje para Deimos": "queue-chat-2"
+ },
+ "queue-chat-2": {
+  "type:Mensaje para Deimos": "queue-chat-2",
+  "press:Enviar": "queue-chat-2",
+  "key:return": "queue-kept"
+ },
+ "queue-kept": {
+  "type:Mensaje para Deimos": "queue-kept",
+  "key:return": "queue-two"
+ },
+ "queue-two": {
+  "press:Enviar ya": "queue-sent"
+ },
+ "queue-sent": {
+  "press:Quitar": "queue-empty"
+ },
+ "queue-empty": {
+  "press:Asistente": "native-editor"
  }
 }

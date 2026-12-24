@@ -13,7 +13,9 @@ system commands, the in-app bridge's semantic trees (screens/), menu reply
 (bridge.json), and transitions of presses, typing, pointer motion and quits
 (transitions.json); the daemon's socket and logs; CuaDriver's two independent
 accessibility snapshots (accessibility-*.md); what the hub keeps (hub.json);
-and check 26's proposals and vault files (distillation.json).
+check 26's proposals and vault files (distillation.json), check 27's file
+changes as the hub journals them and what they leave on disk (folders.json),
+and check 28's frames as the hub passes them (queue.json).
 The fake CuaDriver refuses every input tool. An example other than good holds
 only the files that differ from good.
 
@@ -33,6 +35,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from threading import Thread
 
+import dry_folders
 import isolated_hub
 import mac as mac_side
 import mac_engine
@@ -212,10 +215,13 @@ class DryRunSystem(DryNative, mac_side.System):
             return self.cua.start(list(command))
         if command[0] == "open" and "--result" in command:
             arguments = list(command[command.index("--args") + 1 : command.index("--result")])
-            code, _out, err = self.native_key(
-                arguments[1], arguments[2] if len(arguments) > 2 else None
-            )
-            answer = '{"posted":true}' if code == 0 else json.dumps({"failure": err.strip()})
+            text = arguments[2] if len(arguments) > 2 else None
+            if int(arguments[0]) == self.view.pid + 1000 or arguments[1] in ("focus", "goto"):
+                # The helper's folder panel (check 27).
+                code, out, err = 0, json.dumps(dry_folders.panel_key(self, arguments[1], text)), ""
+            else:
+                code, out, err = self.native_key(arguments[1], text)
+            answer = out if code == 0 else json.dumps({"failure": err.strip()})
             Path(command[command.index("--result") + 1]).write_text(answer, encoding="utf-8")
             return 0, "", ""
         if command[0] == "open":
@@ -595,4 +601,6 @@ def run(
         test.hub_remote_audio = lambda ident: example.json("remote-audio.json")["stored"]
         # Nothing writes the dry run's vault: what Apply and Undo leave is replayed.
         test.vault_files = lambda phase: example.json("distillation.json")["files"][phase]
+        # Checks 27 and 28: what Orbit's helper and the hub would have done.
+        dry_folders.install(test, example, home)
         return test.run(), run_directory

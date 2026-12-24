@@ -1,0 +1,175 @@
+{
+ "asks": {
+  "read_only": {
+   "effects": [],
+   "journal": [
+    {
+     "outcome": "failed",
+     "code": "folder_read_only",
+     "refusal": {
+      "code": "folder_read_only",
+      "path": "{folder}/notas.txt",
+      "retry": {
+       "kind": "after_fix"
+      },
+      "folder": "{folder}",
+      "level": "read"
+     },
+     "notice": "The Mac did not make the change."
+    }
+   ]
+  },
+  "create": {
+   "effects": [
+    [
+     "write",
+     "notas.txt",
+     "Lista inventada del huerto de Arce: tomates y albahaca."
+    ]
+   ],
+   "journal": [
+    {
+     "outcome": "performed",
+     "result": {
+      "change": "written",
+      "path": "{folder}/notas.txt",
+      "mode": "create",
+      "bytes_written": 55,
+      "size_bytes": 55
+     }
+    }
+   ]
+  },
+  "append": {
+   "effects": [
+    [
+     "append_line",
+     "notas.txt",
+     "Riego inventado: martes y viernes."
+    ]
+   ],
+   "journal": [
+    {
+     "outcome": "performed",
+     "result": {
+      "change": "written",
+      "path": "{folder}/notas.txt",
+      "mode": "append",
+      "bytes_written": 35,
+      "size_bytes": 90
+     }
+    }
+   ]
+  },
+  "folder": {
+   "effects": [
+    [
+     "mkdir",
+     "archivo"
+    ]
+   ],
+   "journal": [
+    {
+     "outcome": "performed",
+     "result": {
+      "change": "folder_made",
+      "path": "{folder}/archivo"
+     }
+    }
+   ]
+  },
+  "move": {
+   "effects": [
+    [
+     "move",
+     "notas.txt",
+     "archivo/notas-final.txt"
+    ]
+   ],
+   "journal": [
+    {
+     "outcome": "performed",
+     "result": {
+      "change": "moved",
+      "from": "{folder}/notas.txt",
+      "to": "{folder}/archivo/notas-final.txt"
+     }
+    }
+   ]
+  },
+  "over": {
+   "effects": [],
+   "journal": [
+    {
+     "outcome": "failed",
+     "code": "file_unavailable",
+     "refusal": {
+      "code": "file_unavailable",
+      "path": "{folder}/acta.txt",
+      "retry": {
+       "kind": "after_fix"
+      },
+      "cause": {
+       "kind": "already_exists"
+      }
+     },
+     "notice": "The Mac did not make the change."
+    }
+   ]
+  },
+  "trash": {
+   "effects": [
+    [
+     "trash",
+     "borrador {run}.txt"
+    ]
+   ],
+   "journal": [
+    {
+     "outcome": "performed",
+     "result": {
+      "change": "trashed",
+      "path": "{folder}/borrador {run}.txt",
+      "trashed_to": "{home}/.Trash/borrador {run}.txt"
+     }
+    }
+   ]
+  },
+  "root": {
+   "effects": [],
+   "journal": [
+    {
+     "outcome": "failed",
+     "code": "folder_root",
+     "refusal": {
+      "code": "folder_root",
+      "path": "{folder}",
+      "retry": {
+       "kind": "after_fix"
+      }
+     },
+     "notice": "The Mac did not make the change."
+    }
+   ]
+  },
+  "lowered": {
+   "effects": [],
+   "journal": [
+    {
+     "outcome": "failed",
+     "code": "folder_read_only",
+     "refusal": {
+      "code": "folder_read_only",
+      "path": "{folder}/otra.txt",
+      "retry": {
+       "kind": "after_fix"
+      },
+      "folder": "{folder}",
+      "level": "read"
+     },
+     "notice": "The Mac did not make the change."
+    }
+   ]
+  }
+ }
+}

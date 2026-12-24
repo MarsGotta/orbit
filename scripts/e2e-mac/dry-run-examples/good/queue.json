@@ -1,0 +1,67 @@
+{
+ "frames": [
+  {
+   "n": 1,
+   "dir": "in",
+   "name": "chat.send",
+   "id": "l-1",
+   "client_id": "l-1"
+  },
+  {
+   "n": 2,
+   "dir": "out",
+   "name": "chat.completed",
+   "id": "l-1",
+   "status": "success"
+  },
+  {
+   "n": 3,
+   "dir": "in",
+   "name": "chat.send",
+   "id": "q-1",
+   "client_id": "q-1"
+  },
+  {
+   "n": 4,
+   "dir": "out",
+   "name": "chat.completed",
+   "id": "q-1",
+   "status": "success"
+  },
+  {
+   "n": 5,
+   "dir": "in",
+   "name": "chat.send",
+   "id": "l-2",
+   "client_id": "l-2"
+  },
+  {
+   "n": 6,
+   "dir": "in",
+   "name": "chat.interrupt",
+   "id": "i-1",
+   "turn_id": "l-2"
+  },
+  {
+   "n": 7,
+   "dir": "in",
+   "name": "chat.send",
+   "id": "q-3",
+   "client_id": "q-3"
+  },
+  {
+   "n": 8,
+   "dir": "out",
+   "name": "chat.completed",
+   "id": "l-2",
+   "status": "cancelled"
+  },
+  {
+   "n": 9,
+   "dir": "out",
+   "name": "chat.completed",
+   "id": "q-3",
+   "status": "success"
+  }
+ ]
+}

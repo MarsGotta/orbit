@@ -1,0 +1,18 @@
+- AXWindow "Orbit"
+  - AXWebArea
+    - AXGroup (Principal)
+      - [1] AXButton "Grabar reunión" [actions=[press]]
+      - AXLink "Hoy"
+      - [3] AXLink "Reuniones" [actions=[press]]
+      - [4] AXLink "Asistente" [actions=[press]]
+      - [5] AXLink "Ajustes" [actions=[press]]
+    - [10] AXLink "Asistentes" [actions=[press]]
+    - AXGroup (Carpetas de tus asistentes)
+      - AXStaticText = "Orbit Pruebas carpetas run"
+      - AXStaticText = "Documentos › Orbit Pruebas carpetas run"
+      - AXGroup (Qué pueden hacer en Orbit Pruebas carpetas run)
+        - [12] AXRadioButton "Solo leer" [actions=[press]]
+        - [13] AXRadioButton "Leer y cambiar" [actions=[press]]
+      - AXStaticText = "Disponible"
+      - [14] AXButton "Quitar Orbit Pruebas carpetas run" [actions=[press]]
+      - [15] AXButton "Añadir carpeta" [actions=[press]]

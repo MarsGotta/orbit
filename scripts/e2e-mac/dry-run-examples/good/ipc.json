@@ -2267,6 +2267,1443 @@
    ]
   },
   {
+   "wait": "folder-added",
+   "topics": [
+    "control"
+   ],
+   "frames": [
+    {
+     "topic": "control",
+     "knowledge": {
+      "state": "present",
+      "value": {
+       "folders": {
+        "state": "present",
+        "value": []
+       }
+      },
+      "as_of_ms": null
+     }
+    },
+    {
+     "topic": "control",
+     "knowledge": {
+      "state": "present",
+      "value": {
+       "folders": {
+        "state": "present",
+        "value": [
+         {
+          "id": "f-run",
+          "path": "/Users/dryrun/Documents/Orbit Pruebas carpetas run",
+          "access": {
+           "state": "unknown"
+          },
+          "level": "read"
+         }
+        ]
+       }
+      },
+      "as_of_ms": null
+     }
+    },
+    {
+     "topic": "control",
+     "knowledge": {
+      "state": "present",
+      "value": {
+       "folders": {
+        "state": "present",
+        "value": [
+         {
+          "id": "f-run",
+          "path": "/Users/dryrun/Documents/Orbit Pruebas carpetas run",
+          "access": {
+           "state": "accessible"
+          },
+          "level": "read"
+         }
+        ]
+       }
+      },
+      "as_of_ms": null
+     }
+    }
+   ]
+  },
+  {
+   "wait": "chat",
+   "topics": [
+    "assistant"
+   ],
+   "frames": [
+    {
+     "topic": "assistant",
+     "knowledge": {
+      "state": "present",
+      "value": {
+       "session_id": "ses-f",
+       "turn": {
+        "user": {
+         "id": "f-1",
+         "role": "user",
+         "text": "{message}",
+         "complete": true,
+         "at_ms": 1760609100000
+        }
+       },
+       "pending": null,
+       "voice_active": false,
+       "turn_in_flight": true,
+       "activity": "thinking",
+       "voice": {
+        "state": "present"
+       },
+       "call": {
+        "state": "present",
+        "value": null,
+        "as_of_ms": null
+       }
+      },
+      "as_of_ms": null
+     }
+    },
+    {
+     "topic": "assistant",
+     "knowledge": {
+      "state": "present",
+      "value": {
+       "session_id": "ses-f",
+       "turn": {
+        "user": {
+         "id": "f-1",
+         "role": "user",
+         "text": "{message}",
+         "complete": true,
+         "at_ms": 1760609100000
+        },
+        "answer": {
+         "id": "f-1:assistant",
+         "role": "assistant",
+         "text": "Hecho.",
+         "complete": true,
+         "at_ms": 1760609110000
+        }
+       },
+       "pending": null,
+       "voice_active": false,
+       "turn_in_flight": false,
+       "activity": null,
+       "voice": {
+        "state": "present"
+       },
+       "call": {
+        "state": "present",
+        "value": null,
+        "as_of_ms": null
+       }
+      },
+      "as_of_ms": null
+     }
+    }
+   ]
+  },
+  {
+   "wait": "folder-level",
+   "topics": [
+    "control"
+   ],
+   "frames": [
+    {
+     "topic": "control",
+     "knowledge": {
+      "state": "present",
+      "value": {
+       "folders": {
+        "state": "present",
+        "value": [
+         {
+          "id": "f-run",
+          "path": "/Users/dryrun/Documents/Orbit Pruebas carpetas run",
+          "access": {
+           "state": "accessible"
+          },
+          "level": "read",
+          "level_state": {
+           "state": "renewing"
+          }
+         }
+        ]
+       }
+      },
+      "as_of_ms": null
+     }
+    },
+    {
+     "topic": "control",
+     "knowledge": {
+      "state": "present",
+      "value": {
+       "folders": {
+        "state": "present",
+        "value": [
+         {
+          "id": "f-run",
+          "path": "/Users/dryrun/Documents/Orbit Pruebas carpetas run",
+          "access": {
+           "state": "accessible"
+          },
+          "level": "change"
+         }
+        ]
+       }
+      },
+      "as_of_ms": null
+     }
+    }
+   ]
+  },
+  {
+   "wait": "chat",
+   "topics": [
+    "assistant"
+   ],
+   "frames": [
+    {
+     "topic": "assistant",
+     "knowledge": {
+      "state": "present",
+      "value": {
+       "session_id": "ses-f",
+       "turn": {
+        "user": {
+         "id": "f-2",
+         "role": "user",
+         "text": "{message}",
+         "complete": true,
+         "at_ms": 1760609100000
+        }
+       },
+       "pending": null,
+       "voice_active": false,
+       "turn_in_flight": true,
+       "activity": "thinking",
+       "voice": {
+        "state": "present"
+       },
+       "call": {
+        "state": "present",
+        "value": null,
+        "as_of_ms": null
+       }
+      },
+      "as_of_ms": null
+     }
+    },
+    {
+     "topic": "assistant",
+     "knowledge": {
+      "state": "present",
+      "value": {
+       "session_id": "ses-f",
+       "turn": {
+        "user": {
+         "id": "f-2",
+         "role": "user",
+         "text": "{message}",
+         "complete": true,
+         "at_ms": 1760609100000
+        },
+        "answer": {
+         "id": "f-2:assistant",
+         "role": "assistant",
+         "text": "Hecho.",
+         "complete": true,
+         "at_ms": 1760609110000
+        }
+       },
+       "pending": null,
+       "voice_active": false,
+       "turn_in_flight": false,
+       "activity": null,
+       "voice": {
+        "state": "present"
+       },
+       "call": {
+        "state": "present",
+        "value": null,
+        "as_of_ms": null
+       }
+      },
+      "as_of_ms": null
+     }
+    }
+   ]
+  },
+  {
+   "wait": "chat",
+   "topics": [
+    "assistant"
+   ],
+   "frames": [
+    {
+     "topic": "assistant",
+     "knowledge": {
+      "state": "present",
+      "value": {
+       "session_id": "ses-f",
+       "turn": {
+        "user": {
+         "id": "f-3",
+         "role": "user",
+         "text": "{message}",
+         "complete": true,
+         "at_ms": 1760609100000
+        }
+       },
+       "pending": null,
+       "voice_active": false,
+       "turn_in_flight": true,
+       "activity": "thinking",
+       "voice": {
+        "state": "present"
+       },
+       "call": {
+        "state": "present",
+        "value": null,
+        "as_of_ms": null
+       }
+      },
+      "as_of_ms": null
+     }
+    },
+    {
+     "topic": "assistant",
+     "knowledge": {
+      "state": "present",
+      "value": {
+       "session_id": "ses-f",
+       "turn": {
+        "user": {
+         "id": "f-3",
+         "role": "user",
+         "text": "{message}",
+         "complete": true,
+         "at_ms": 1760609100000
+        },
+        "answer": {
+         "id": "f-3:assistant",
+         "role": "assistant",
+         "text": "Hecho.",
+         "complete": true,
+         "at_ms": 1760609110000
+        }
+       },
+       "pending": null,
+       "voice_active": false,
+       "turn_in_flight": false,
+       "activity": null,
+       "voice": {
+        "state": "present"
+       },
+       "call": {
+        "state": "present",
+        "value": null,
+        "as_of_ms": null
+       }
+      },
+      "as_of_ms": null
+     }
+    }
+   ]
+  },
+  {
+   "wait": "chat",
+   "topics": [
+    "assistant"
+   ],
+   "frames": [
+    {
+     "topic": "assistant",
+     "knowledge": {
+      "state": "present",
+      "value": {
+       "session_id": "ses-f",
+       "turn": {
+        "user": {
+         "id": "f-4",
+         "role": "user",
+         "text": "{message}",
+         "complete": true,
+         "at_ms": 1760609100000
+        }
+       },
+       "pending": null,
+       "voice_active": false,
+       "turn_in_flight": true,
+       "activity": "thinking",
+       "voice": {
+        "state": "present"
+       },
+       "call": {
+        "state": "present",
+        "value": null,
+        "as_of_ms": null
+       }
+      },
+      "as_of_ms": null
+     }
+    },
+    {
+     "topic": "assistant",
+     "knowledge": {
+      "state": "present",
+      "value": {
+       "session_id": "ses-f",
+       "turn": {
+        "user": {
+         "id": "f-4",
+         "role": "user",
+         "text": "{message}",
+         "complete": true,
+         "at_ms": 1760609100000
+        },
+        "answer": {
+         "id": "f-4:assistant",
+         "role": "assistant",
+         "text": "Hecho.",
+         "complete": true,
+         "at_ms": 1760609110000
+        }
+       },
+       "pending": null,
+       "voice_active": false,
+       "turn_in_flight": false,
+       "activity": null,
+       "voice": {
+        "state": "present"
+       },
+       "call": {
+        "state": "present",
+        "value": null,
+        "as_of_ms": null
+       }
+      },
+      "as_of_ms": null
+     }
+    }
+   ]
+  },
+  {
+   "wait": "chat",
+   "topics": [
+    "assistant"
+   ],
+   "frames": [
+    {
+     "topic": "assistant",
+     "knowledge": {
+      "state": "present",
+      "value": {
+       "session_id": "ses-f",
+       "turn": {
+        "user": {
+         "id": "f-5",
+         "role": "user",
+         "text": "{message}",
+         "complete": true,
+         "at_ms": 1760609100000
+        }
+       },
+       "pending": null,
+       "voice_active": false,
+       "turn_in_flight": true,
+       "activity": "thinking",
+       "voice": {
+        "state": "present"
+       },
+       "call": {
+        "state": "present",
+        "value": null,
+        "as_of_ms": null
+       }
+      },
+      "as_of_ms": null
+     }
+    },
+    {
+     "topic": "assistant",
+     "knowledge": {
+      "state": "present",
+      "value": {
+       "session_id": "ses-f",
+       "turn": {
+        "user": {
+         "id": "f-5",
+         "role": "user",
+         "text": "{message}",
+         "complete": true,
+         "at_ms": 1760609100000
+        },
+        "answer": {
+         "id": "f-5:assistant",
+         "role": "assistant",
+         "text": "Hecho.",
+         "complete": true,
+         "at_ms": 1760609110000
+        }
+       },
+       "pending": null,
+       "voice_active": false,
+       "turn_in_flight": false,
+       "activity": null,
+       "voice": {
+        "state": "present"
+       },
+       "call": {
+        "state": "present",
+        "value": null,
+        "as_of_ms": null
+       }
+      },
+      "as_of_ms": null
+     }
+    }
+   ]
+  },
+  {
+   "wait": "chat",
+   "topics": [
+    "assistant"
+   ],
+   "frames": [
+    {
+     "topic": "assistant",
+     "knowledge": {
+      "state": "present",
+      "value": {
+       "session_id": "ses-f",
+       "turn": {
+        "user": {
+         "id": "f-6",
+         "role": "user",
+         "text": "{message}",
+         "complete": true,
+         "at_ms": 1760609100000
+        }
+       },
+       "pending": null,
+       "voice_active": false,
+       "turn_in_flight": true,
+       "activity": "thinking",
+       "voice": {
+        "state": "present"
+       },
+       "call": {
+        "state": "present",
+        "value": null,
+        "as_of_ms": null
+       }
+      },
+      "as_of_ms": null
+     }
+    },
+    {
+     "topic": "assistant",
+     "knowledge": {
+      "state": "present",
+      "value": {
+       "session_id": "ses-f",
+       "turn": {
+        "user": {
+         "id": "f-6",
+         "role": "user",
+         "text": "{message}",
+         "complete": true,
+         "at_ms": 1760609100000
+        },
+        "answer": {
+         "id": "f-6:assistant",
+         "role": "assistant",
+         "text": "Hecho.",
+         "complete": true,
+         "at_ms": 1760609110000
+        }
+       },
+       "pending": null,
+       "voice_active": false,
+       "turn_in_flight": false,
+       "activity": null,
+       "voice": {
+        "state": "present"
+       },
+       "call": {
+        "state": "present",
+        "value": null,
+        "as_of_ms": null
+       }
+      },
+      "as_of_ms": null
+     }
+    }
+   ]
+  },
+  {
+   "wait": "chat",
+   "topics": [
+    "assistant"
+   ],
+   "frames": [
+    {
+     "topic": "assistant",
+     "knowledge": {
+      "state": "present",
+      "value": {
+       "session_id": "ses-f",
+       "turn": {
+        "user": {
+         "id": "f-7",
+         "role": "user",
+         "text": "{message}",
+         "complete": true,
+         "at_ms": 1760609100000
+        }
+       },
+       "pending": null,
+       "voice_active": false,
+       "turn_in_flight": true,
+       "activity": "thinking",
+       "voice": {
+        "state": "present"
+       },
+       "call": {
+        "state": "present",
+        "value": null,
+        "as_of_ms": null
+       }
+      },
+      "as_of_ms": null
+     }
+    },
+    {
+     "topic": "assistant",
+     "knowledge": {
+      "state": "present",
+      "value": {
+       "session_id": "ses-f",
+       "turn": {
+        "user": {
+         "id": "f-7",
+         "role": "user",
+         "text": "{message}",
+         "complete": true,
+         "at_ms": 1760609100000
+        },
+        "answer": {
+         "id": "f-7:assistant",
+         "role": "assistant",
+         "text": "Hecho.",
+         "complete": true,
+         "at_ms": 1760609110000
+        }
+       },
+       "pending": null,
+       "voice_active": false,
+       "turn_in_flight": false,
+       "activity": null,
+       "voice": {
+        "state": "present"
+       },
+       "call": {
+        "state": "present",
+        "value": null,
+        "as_of_ms": null
+       }
+      },
+      "as_of_ms": null
+     }
+    }
+   ]
+  },
+  {
+   "wait": "chat",
+   "topics": [
+    "assistant"
+   ],
+   "frames": [
+    {
+     "topic": "assistant",
+     "knowledge": {
+      "state": "present",
+      "value": {
+       "session_id": "ses-f",
+       "turn": {
+        "user": {
+         "id": "f-8",
+         "role": "user",
+         "text": "{message}",
+         "complete": true,
+         "at_ms": 1760609100000
+        }
+       },
+       "pending": null,
+       "voice_active": false,
+       "turn_in_flight": true,
+       "activity": "thinking",
+       "voice": {
+        "state": "present"
+       },
+       "call": {
+        "state": "present",
+        "value": null,
+        "as_of_ms": null
+       }
+      },
+      "as_of_ms": null
+     }
+    },
+    {
+     "topic": "assistant",
+     "knowledge": {
+      "state": "present",
+      "value": {
+       "session_id": "ses-f",
+       "turn": {
+        "user": {
+         "id": "f-8",
+         "role": "user",
+         "text": "{message}",
+         "complete": true,
+         "at_ms": 1760609100000
+        },
+        "answer": {
+         "id": "f-8:assistant",
+         "role": "assistant",
+         "text": "Hecho.",
+         "complete": true,
+         "at_ms": 1760609110000
+        }
+       },
+       "pending": null,
+       "voice_active": false,
+       "turn_in_flight": false,
+       "activity": null,
+       "voice": {
+        "state": "present"
+       },
+       "call": {
+        "state": "present",
+        "value": null,
+        "as_of_ms": null
+       }
+      },
+      "as_of_ms": null
+     }
+    }
+   ]
+  },
+  {
+   "wait": "folder-level",
+   "topics": [
+    "control"
+   ],
+   "frames": [
+    {
+     "topic": "control",
+     "knowledge": {
+      "state": "present",
+      "value": {
+       "folders": {
+        "state": "present",
+        "value": [
+         {
+          "id": "f-run",
+          "path": "/Users/dryrun/Documents/Orbit Pruebas carpetas run",
+          "access": {
+           "state": "accessible"
+          },
+          "level": "read"
+         }
+        ]
+       }
+      },
+      "as_of_ms": null
+     }
+    }
+   ]
+  },
+  {
+   "wait": "chat",
+   "topics": [
+    "assistant"
+   ],
+   "frames": [
+    {
+     "topic": "assistant",
+     "knowledge": {
+      "state": "present",
+      "value": {
+       "session_id": "ses-f",
+       "turn": {
+        "user": {
+         "id": "f-9",
+         "role": "user",
+         "text": "{message}",
+         "complete": true,
+         "at_ms": 1760609100000
+        }
+       },
+       "pending": null,
+       "voice_active": false,
+       "turn_in_flight": true,
+       "activity": "thinking",
+       "voice": {
+        "state": "present"
+       },
+       "call": {
+        "state": "present",
+        "value": null,
+        "as_of_ms": null
+       }
+      },
+      "as_of_ms": null
+     }
+    },
+    {
+     "topic": "assistant",
+     "knowledge": {
+      "state": "present",
+      "value": {
+       "session_id": "ses-f",
+       "turn": {
+        "user": {
+         "id": "f-9",
+         "role": "user",
+         "text": "{message}",
+         "complete": true,
+         "at_ms": 1760609100000
+        },
+        "answer": {
+         "id": "f-9:assistant",
+         "role": "assistant",
+         "text": "Hecho.",
+         "complete": true,
+         "at_ms": 1760609110000
+        }
+       },
+       "pending": null,
+       "voice_active": false,
+       "turn_in_flight": false,
+       "activity": null,
+       "voice": {
+        "state": "present"
+       },
+       "call": {
+        "state": "present",
+        "value": null,
+        "as_of_ms": null
+       }
+      },
+      "as_of_ms": null
+     }
+    }
+   ]
+  },
+  {
+   "wait": "folder-removed",
+   "topics": [
+    "control"
+   ],
+   "frames": [
+    {
+     "topic": "control",
+     "knowledge": {
+      "state": "present",
+      "value": {
+       "folders": {
+        "state": "present",
+        "value": []
+       }
+      },
+      "as_of_ms": null
+     }
+    }
+   ]
+  },
+  {
+   "wait": "queue-busy",
+   "topics": [
+    "assistant"
+   ],
+   "frames": [
+    {
+     "topic": "assistant",
+     "knowledge": {
+      "state": "present",
+      "value": {
+       "session_id": "ses-q",
+       "turn": {
+        "user": {
+         "id": "l-1",
+         "role": "user",
+         "text": "{message}",
+         "complete": true,
+         "at_ms": 1760609100000
+        }
+       },
+       "pending": null,
+       "voice_active": false,
+       "turn_in_flight": true,
+       "activity": "thinking",
+       "voice": {
+        "state": "present"
+       },
+       "call": {
+        "state": "present",
+        "value": null,
+        "as_of_ms": null
+       }
+      },
+      "as_of_ms": null
+     }
+    },
+    {
+     "topic": "assistant",
+     "knowledge": {
+      "state": "present",
+      "value": {
+       "session_id": "ses-q",
+       "turn": {
+        "user": {
+         "id": "l-1",
+         "role": "user",
+         "text": "{message}",
+         "complete": true,
+         "at_ms": 1760609100000
+        },
+        "answer": {
+         "id": "l-1:assistant",
+         "role": "assistant",
+         "text": "1. Una",
+         "complete": false,
+         "at_ms": 1760609110000
+        }
+       },
+       "pending": null,
+       "voice_active": false,
+       "turn_in_flight": true,
+       "activity": "responding",
+       "voice": {
+        "state": "present"
+       },
+       "call": {
+        "state": "present",
+        "value": null,
+        "as_of_ms": null
+       }
+      },
+      "as_of_ms": null
+     }
+    }
+   ]
+  },
+  {
+   "wait": "queued",
+   "topics": [
+    "assistant",
+    "chat_queue"
+   ],
+   "frames": [
+    {
+     "topic": "assistant",
+     "knowledge": {
+      "state": "present",
+      "value": {
+       "session_id": "ses-q",
+       "turn": {
+        "user": {
+         "id": "l-1",
+         "role": "user",
+         "text": "Escribe una lista numerada de 30 ideas inventadas para un huerto en una azotea, cada una con dos frases.",
+         "complete": true,
+         "at_ms": 1760609100000
+        },
+        "answer": {
+         "id": "l-1:assistant",
+         "role": "assistant",
+         "text": "1. Una idea",
+         "complete": false,
+         "at_ms": 1760609110000
+        }
+       },
+       "pending": null,
+       "voice_active": false,
+       "turn_in_flight": true,
+       "activity": "responding",
+       "voice": {
+        "state": "present"
+       },
+       "call": {
+        "state": "present",
+        "value": null,
+        "as_of_ms": null
+       }
+      },
+      "as_of_ms": null
+     }
+    },
+    {
+     "topic": "chat_queue",
+     "knowledge": {
+      "state": "present",
+      "value": {
+       "queued": [],
+       "total": 0
+      },
+      "as_of_ms": null
+     }
+    },
+    {
+     "topic": "chat_queue",
+     "knowledge": {
+      "state": "present",
+      "value": {
+       "queued": [
+        {
+         "id": "q-1",
+         "text": "{message}",
+         "at_ms": 1760609120000,
+         "session_id": "ses-q"
+        }
+       ],
+       "total": 1
+      },
+      "as_of_ms": null
+     }
+    }
+   ]
+  },
+  {
+   "wait": "chat",
+   "topics": [
+    "assistant"
+   ],
+   "frames": [
+    {
+     "topic": "assistant",
+     "knowledge": {
+      "state": "present",
+      "value": {
+       "session_id": "ses-q",
+       "turn": {
+        "user": {
+         "id": "q-1",
+         "role": "user",
+         "text": "{message}",
+         "complete": true,
+         "at_ms": 1760609100000
+        }
+       },
+       "pending": null,
+       "voice_active": false,
+       "turn_in_flight": true,
+       "activity": "thinking",
+       "voice": {
+        "state": "present"
+       },
+       "call": {
+        "state": "present",
+        "value": null,
+        "as_of_ms": null
+       }
+      },
+      "as_of_ms": null
+     }
+    },
+    {
+     "topic": "assistant",
+     "knowledge": {
+      "state": "present",
+      "value": {
+       "session_id": "ses-q",
+       "turn": {
+        "user": {
+         "id": "q-1",
+         "role": "user",
+         "text": "{message}",
+         "complete": true,
+         "at_ms": 1760609100000
+        },
+        "answer": {
+         "id": "q-1:assistant",
+         "role": "assistant",
+         "text": "hecho uno",
+         "complete": true,
+         "at_ms": 1760609110000
+        }
+       },
+       "pending": null,
+       "voice_active": false,
+       "turn_in_flight": false,
+       "activity": null,
+       "voice": {
+        "state": "present"
+       },
+       "call": {
+        "state": "present",
+        "value": null,
+        "as_of_ms": null
+       }
+      },
+      "as_of_ms": null
+     }
+    }
+   ]
+  },
+  {
+   "wait": "queue-busy",
+   "topics": [
+    "assistant"
+   ],
+   "frames": [
+    {
+     "topic": "assistant",
+     "knowledge": {
+      "state": "present",
+      "value": {
+       "session_id": "ses-q",
+       "turn": {
+        "user": {
+         "id": "l-2",
+         "role": "user",
+         "text": "{message}",
+         "complete": true,
+         "at_ms": 1760609100000
+        },
+        "answer": {
+         "id": "l-2:assistant",
+         "role": "assistant",
+         "text": "1. Bigotes",
+         "complete": false,
+         "at_ms": 1760609110000
+        }
+       },
+       "pending": null,
+       "voice_active": false,
+       "turn_in_flight": true,
+       "activity": "responding",
+       "voice": {
+        "state": "present"
+       },
+       "call": {
+        "state": "present",
+        "value": null,
+        "as_of_ms": null
+       }
+      },
+      "as_of_ms": null
+     }
+    }
+   ]
+  },
+  {
+   "wait": "queued",
+   "topics": [
+    "assistant",
+    "chat_queue"
+   ],
+   "frames": [
+    {
+     "topic": "assistant",
+     "knowledge": {
+      "state": "present",
+      "value": {
+       "session_id": "ses-q",
+       "turn": {
+        "user": {
+         "id": "l-2",
+         "role": "user",
+         "text": "Escribe una lista numerada de 30 nombres inventados para gatos, cada uno con dos frases sobre su carácter.",
+         "complete": true,
+         "at_ms": 1760609100000
+        },
+        "answer": {
+         "id": "l-2:assistant",
+         "role": "assistant",
+         "text": "1. Bigotes",
+         "complete": false,
+         "at_ms": 1760609110000
+        }
+       },
+       "pending": null,
+       "voice_active": false,
+       "turn_in_flight": true,
+       "activity": "responding",
+       "voice": {
+        "state": "present"
+       },
+       "call": {
+        "state": "present",
+        "value": null,
+        "as_of_ms": null
+       }
+      },
+      "as_of_ms": null
+     }
+    },
+    {
+     "topic": "chat_queue",
+     "knowledge": {
+      "state": "present",
+      "value": {
+       "queued": [
+        {
+         "id": "q-2",
+         "text": "{message}",
+         "at_ms": 1760609120000,
+         "session_id": "ses-q"
+        }
+       ],
+       "total": 1
+      },
+      "as_of_ms": null
+     }
+    }
+   ]
+  },
+  {
+   "wait": "queued",
+   "topics": [
+    "assistant",
+    "chat_queue"
+   ],
+   "frames": [
+    {
+     "topic": "assistant",
+     "knowledge": {
+      "state": "present",
+      "value": {
+       "session_id": "ses-q",
+       "turn": {
+        "user": {
+         "id": "l-2",
+         "role": "user",
+         "text": "Escribe una lista numerada de 30 nombres inventados para gatos, cada uno con dos frases sobre su carácter.",
+         "complete": true,
+         "at_ms": 1760609100000
+        },
+        "answer": {
+         "id": "l-2:assistant",
+         "role": "assistant",
+         "text": "1. Bigotes, 2. Nube",
+         "complete": false,
+         "at_ms": 1760609110000
+        }
+       },
+       "pending": null,
+       "voice_active": false,
+       "turn_in_flight": true,
+       "activity": "responding",
+       "voice": {
+        "state": "present"
+       },
+       "call": {
+        "state": "present",
+        "value": null,
+        "as_of_ms": null
+       }
+      },
+      "as_of_ms": null
+     }
+    },
+    {
+     "topic": "chat_queue",
+     "knowledge": {
+      "state": "present",
+      "value": {
+       "queued": [
+        {
+         "id": "q-2",
+         "text": "Responde solo: este no debería salir.",
+         "at_ms": 1760609120000,
+         "session_id": "ses-q"
+        },
+        {
+         "id": "q-3",
+         "text": "{message}",
+         "at_ms": 1760609120000,
+         "session_id": "ses-q"
+        }
+       ],
+       "total": 2
+      },
+      "as_of_ms": null
+     }
+    }
+   ]
+  },
+  {
+   "wait": "queue-busy",
+   "topics": [
+    "assistant"
+   ],
+   "frames": [
+    {
+     "topic": "assistant",
+     "knowledge": {
+      "state": "present",
+      "value": {
+       "session_id": "ses-q",
+       "turn": {
+        "user": {
+         "id": "q-3",
+         "role": "user",
+         "text": "{message}",
+         "complete": true,
+         "at_ms": 1760609100000
+        }
+       },
+       "pending": null,
+       "voice_active": false,
+       "turn_in_flight": true,
+       "activity": "thinking",
+       "voice": {
+        "state": "present"
+       },
+       "call": {
+        "state": "present",
+        "value": null,
+        "as_of_ms": null
+       }
+      },
+      "as_of_ms": null
+     }
+    }
+   ]
+  },
+  {
+   "wait": "queue-removed",
+   "topics": [
+    "assistant",
+    "chat_queue"
+   ],
+   "frames": [
+    {
+     "topic": "assistant",
+     "knowledge": {
+      "state": "present",
+      "value": {
+       "session_id": "ses-q",
+       "turn": {
+        "user": {
+         "id": "q-3",
+         "role": "user",
+         "text": "Para y escribe una lista numerada de 20 refranes inventados sobre la lluvia, cada uno con una frase que lo explique.",
+         "complete": true,
+         "at_ms": 1760609100000
+        },
+        "answer": {
+         "id": "q-3:assistant",
+         "role": "assistant",
+         "text": "1. Agua",
+         "complete": false,
+         "at_ms": 1760609110000
+        }
+       },
+       "pending": null,
+       "voice_active": false,
+       "turn_in_flight": true,
+       "activity": "responding",
+       "voice": {
+        "state": "present"
+       },
+       "call": {
+        "state": "present",
+        "value": null,
+        "as_of_ms": null
+       }
+      },
+      "as_of_ms": null
+     }
+    },
+    {
+     "topic": "chat_queue",
+     "knowledge": {
+      "state": "present",
+      "value": {
+       "queued": [
+        {
+         "id": "q-2",
+         "text": "Responde solo: este no debería salir.",
+         "at_ms": 1760609120000,
+         "session_id": "ses-q"
+        }
+       ],
+       "total": 1
+      },
+      "as_of_ms": null
+     }
+    },
+    {
+     "topic": "chat_queue",
+     "knowledge": {
+      "state": "present",
+      "value": {
+       "queued": [],
+       "total": 0
+      },
+      "as_of_ms": null
+     }
+    }
+   ]
+  },
+  {
+   "wait": "chat",
+   "topics": [
+    "assistant"
+   ],
+   "frames": [
+    {
+     "topic": "assistant",
+     "knowledge": {
+      "state": "present",
+      "value": {
+       "session_id": "ses-q",
+       "turn": {
+        "user": {
+         "id": "q-3",
+         "role": "user",
+         "text": "{message}",
+         "complete": true,
+         "at_ms": 1760609100000
+        },
+        "answer": {
+         "id": "q-3:assistant",
+         "role": "assistant",
+         "text": "1. Agua de abril.",
+         "complete": true,
+         "at_ms": 1760609110000
+        }
+       },
+       "pending": null,
+       "voice_active": false,
+       "turn_in_flight": false,
+       "activity": null,
+       "voice": {
+        "state": "present"
+       },
+       "call": {
+        "state": "present",
+        "value": null,
+        "as_of_ms": null
+       }
+      },
+      "as_of_ms": null
+     }
+    }
+   ]
+  },
+  {
    "wait": "paired",
    "topics": [
     "status"

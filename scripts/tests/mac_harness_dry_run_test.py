@@ -49,7 +49,7 @@ from support_network_fence import install
 
 FENCE = install()
 # Every check can pass or fail, including the menu bar through the bridge.
-ALL = list(range(1, 27))
+ALL = list(range(1, 29))
 SKIPPED = {}
 # A check whose evidence another one's step brings: with no answer of «Oye
 # Deimos» in the panel (7), there is none to hold under the pointer (18).
@@ -1822,6 +1822,7 @@ def test_mac_side_modules_remain_python_39_syntax():
         "harness_copy",
         "meeting_language",
         "mac_waits",
+        "mac_folders",
     ):
         source = (ROOT / "scripts/e2e-mac" / f"{name}.py").read_text()
         ast.parse(source, feature_version=(3, 9))
@@ -2501,3 +2502,636 @@ def test_a_failed_distillation_still_disconnects_the_vault(tmp_path):
     assert calls == ["configure", "disconnect"]
     assert test.ev["distillation"]["disconnected"] is True
     assert "did not settle" in test.ev["waits"][0]["failure"]
+
+
+# ── Check 27: a folder at «Leer y cambiar», and at «Solo leer» ──────────────
+
+
+def _good_ev(directory: Path, key: str) -> dict:
+    """One check's evidence as the good run kept it, its screens included."""
+    data = json.loads((directory / "report.json").read_text(encoding="utf-8"))
+    trees = {
+        path.stem.split("-", 1)[1]: path.read_text(encoding="utf-8")
+        for path in sorted((directory / "trees").glob("*.txt"))
+    }
+    return {"language": data["language"], key: data[key], "trees": trees}
+
+
+def _spoil_folders(ev, mutation):
+    import copy
+
+    ev = copy.deepcopy(ev)
+    row = ev["folders"]
+    asks = {entry["ask"]: entry for entry in row["asks"]}
+    if mutation == "agent-never-called":
+        asks["create"]["changes"] = []
+    elif mutation == "tool-failed":
+        asks["create"]["changes"] = [
+            {"outcome": "unknown", "code": "file_change_unknown", "cause": "timeout"}
+        ]
+    elif mutation == "read-only-changed":
+        asks["read_only"]["changes"] = [
+            {"outcome": "performed", "change": "written", "mode": "create", "path": "notas.txt"}
+        ]
+    elif mutation == "other-text":
+        asks["create"]["disk"]["entries"]["notas.txt"]["text"] = "Something else."
+    elif mutation == "line-not-appended":
+        asks["append"]["disk"]["entries"]["notas.txt"]["text"] = "only the first line"
+    elif mutation == "no-subfolder":
+        del asks["folder"]["disk"]["entries"]["archivo"]
+    elif mutation == "moved-nowhere":
+        del asks["move"]["disk"]["entries"]["archivo/notas-final.txt"]
+    elif mutation == "moved-over":
+        asks["over"]["changes"] = [
+            {"outcome": "performed", "change": "moved", "from": "plan.txt", "to": "acta.txt"}
+        ]
+    elif mutation == "over-changed-disk":
+        asks["over"]["disk"]["entries"]["acta.txt"]["sha256"] = "0" * 64
+    elif mutation == "trash-not-said":
+        for change in asks["trash"]["changes"]:
+            change["in_trash"] = False
+    elif mutation == "trash-empty":
+        asks["trash"]["disk"]["trash"] = {name: None for name in asks["trash"]["disk"]["trash"]}
+    elif mutation == "root-gone":
+        asks["root"]["disk"] = {"exists": False, "entries": {}, "trash": {}}
+    elif mutation == "lowered-made":
+        asks["lowered"]["disk"]["entries"]["otra.txt"] = {"kind": "file", "text": "x"}
+    elif mutation == "level-never-lowered":
+        row["levels"] = row["levels"][:1]
+    elif mutation == "left-in-settings":
+        row["cleanup"]["in_settings"] = True
+    elif mutation == "left-in-documents":
+        row["cleanup"]["folder_removed"] = False
+    elif mutation == "left-in-trash":
+        row["cleanup"]["trash_left"] = ["borrador run.txt"]
+    elif mutation == "trashed-another":
+        row["trash_not_ours"] = ["acta.txt"]
+    else:
+        raise AssertionError(mutation)
+    return ev
+
+
+FOLDER_SPOILS = {
+    "agent-never-called": "the agent did not call the tool",
+    "tool-failed": "«create»: the tool failed or did another change",
+    "read-only-changed": "«read_only»: the change was made, never refused",
+    "other-text": "«create»: notas.txt holds",
+    "line-not-appended": "«append»: notas.txt holds",
+    "no-subfolder": "there is no folder archivo",
+    "moved-nowhere": "«move»:",
+    "moved-over": "«over»: the change was made, never refused",
+    "over-changed-disk": "«over»: acta.txt is no longer as it was",
+    "trash-not-said": "«trash»: the tool did not say",
+    "trash-empty": "«trash»: the Trash has no",
+    "root-gone": "«root»: the folder or its files are gone",
+    "lowered-made": "«lowered»: otra.txt was made",
+    "level-never-lowered": "the levels the folder went through",
+    "left-in-settings": "left the folder in Settings",
+    "left-in-documents": "left the run's folder in Documents",
+    "left-in-trash": "in the Trash",
+    "trashed-another": "without the run's id in its name the cleanup left it there",
+}
+
+
+def test_check_27_passes_on_the_good_evidence_and_says_what_it_saw(good):
+    import all_checks
+
+    ok, detail = all_checks.CHECKS[27](_good_ev(good[1], "folders"))
+    assert ok, detail
+    assert "folder_read_only" in detail and "folder_root" in detail, detail
+
+
+@pytest.mark.parametrize("mutation", FOLDER_SPOILS)
+def test_check_27_fails_on_each_spoiled_part_with_its_cause(good, mutation):
+    import all_checks
+
+    ok, detail = all_checks.CHECKS[27](_spoil_folders(_good_ev(good[1], "folders"), mutation))
+    assert not ok and FOLDER_SPOILS[mutation] in detail, (mutation, detail)
+
+
+def test_check_27_tells_an_agent_that_never_called_from_a_tool_that_failed(good):
+    import all_checks
+
+    ev = _good_ev(good[1], "folders")
+    _, never = all_checks.CHECKS[27](_spoil_folders(ev, "agent-never-called"))
+    _, failed = all_checks.CHECKS[27](_spoil_folders(ev, "tool-failed"))
+    assert "did not call the tool" in never and "did not call" not in failed, (never, failed)
+
+
+@pytest.mark.parametrize("language", ("es", "en"))
+def test_check_27_adds_the_folder_with_the_panel_and_cleans_everything_up(language, tmp_path):
+    results, directory = dry_run.run("good", tmp_path, language=language)
+    assert statuses(results)[27] == "pass", json.dumps(results, ensure_ascii=False, indent=1)
+    data = json.loads((directory / "report.json").read_text(encoding="utf-8"))
+    row = data["folders"]
+    assert [entry["ask"] for entry in row["asks"]] == [
+        "read_only",
+        "create",
+        "append",
+        "folder",
+        "move",
+        "over",
+        "trash",
+        "root",
+        "lowered",
+    ]
+    # The panel was driven to «Go to folder» and back before the folder was listed.
+    assert [f["focused"] for f in row["panel"]["focus"]] == [
+        "AXOutline",
+        "AXTextField",
+        "AXOutline",
+    ]
+    assert row["cleanup"] == {
+        "in_settings": False,
+        "folder_removed": True,
+        "trash_removed": ["borrador run.txt"],
+        "trash_left": [],
+    }
+    # Nothing of the run is left in the Mac's Documents or Trash.
+    home = tmp_path / "mac"
+    assert list((home / "Documents").iterdir()) == []
+    assert list((home / ".Trash").iterdir()) == []
+    # The evidence names the run's own files only, never the Mac's home.
+    assert str(home) not in json.dumps(row, ensure_ascii=False)
+
+
+def test_a_move_over_a_file_only_fails_check_27(tmp_path):
+    results, _ = dry_run.run("bad-27", tmp_path)
+    assert statuses(results) == {n: "fail" if n == 27 else "pass" for n in ALL}
+    detail = _check(results, 27)["detail"]
+    assert "«over»: the change was made, never refused" in detail, detail
+
+
+def _folders_mac(tmp_path, run="20261224T101010Z"):
+    paths = mac_side.Paths(tmp_path / "home")
+    paths.documents.mkdir(parents=True)
+    paths.trash.mkdir()
+    return mac_side.Mac(paths, mac_side.System(), None), paths, run
+
+
+def test_the_run_s_folder_is_made_read_and_removed_without_touching_anything_else(tmp_path):
+    import mac_folders
+
+    mac, paths, run = _folders_mac(tmp_path)
+    (paths.documents / "Invented budget.txt").write_text("someone's own file", encoding="utf-8")
+    (paths.trash / "Invented old photo.jpg").write_text("someone's own trash", encoding="utf-8")
+    made = mac.folders("prepare", run)
+    assert made["name"] == f"Orbit Pruebas carpetas {run}"
+    trashed = made["trashed"]
+    assert run in trashed
+    (paths.documents / made["name"] / trashed).rename(paths.trash / trashed)
+
+    disk = mac.folders("disk", run, json.dumps([trashed]))
+    assert sorted(disk["entries"]) == ["acta.txt", "plan.txt"]
+    assert disk["trash"] == {trashed: mac_folders._sha(paths.trash / trashed)}
+    assert "Invented" not in json.dumps(disk["trash"]) and "budget" not in json.dumps(disk)
+
+    with pytest.raises(mac_side.MacFailure, match="not a name this run sent"):
+        mac.folders("cleanup", run, json.dumps(["Invented old photo.jpg"]))
+    assert mac.folders("cleanup", run, json.dumps([trashed])) == {
+        "folder_removed": True,
+        "trash_removed": [trashed],
+        "trash_left": [],
+    }
+    assert [p.name for p in paths.documents.iterdir()] == ["Invented budget.txt"]
+    assert [p.name for p in paths.trash.iterdir()] == ["Invented old photo.jpg"]
+
+
+def test_a_folder_the_ssh_session_may_not_reach_says_why(tmp_path, monkeypatch):
+    mac, _, run = _folders_mac(tmp_path)
+    mac.folders("prepare", run)
+    with pytest.raises(mac_side.MacFailure, match="already exists in Documents"):
+        mac.folders("prepare", run)
+
+    def denied(self, *args, **kwargs):
+        raise PermissionError(1, "Operation not permitted")
+
+    monkeypatch.setattr(Path, "is_dir", denied)
+    with pytest.raises(mac_side.MacFailure, match="full disk access"):
+        mac.folders("disk", run, "[]")
+
+
+def test_the_panel_types_the_run_s_folder_in_go_to_folder_and_adds_it(tmp_path):
+    import mac_folders
+
+    mac, paths, run = _folders_mac(tmp_path)
+    keys, panel = [], {"at": "list"}
+    helper = str(paths.app / "Contents" / "MacOS" / "OrbitNative")
+    mac.system.processes = lambda: [(4242, str(paths.app / mac_side.MEMBERS[0])), (5242, helper)]
+    mac.system.pause = lambda seconds: None
+
+    def key(action, text=None, pid=None):
+        keys.append((action, text, pid))
+        if action == "focus":
+            return {
+                "front": True,
+                "focused": "AXTextField" if panel["at"] == "goto" else "AXList",
+                "subrole": "none",
+            }
+        panel["at"] = {"goto": "goto", "return": "list"}.get(action, panel["at"])
+        return {"posted": True}
+
+    mac.native_key = key
+    seen = mac.folders("pick", run)["focus"]
+    typed = "".join(text for action, text, _ in keys if action == "text")
+    assert typed == f"~/Documents/Orbit Pruebas carpetas {run}"
+    assert all(
+        len(t.encode("utf-16-le")) // 2 <= mac_folders.TYPED_UNITS
+        for a, t, _ in keys
+        if a == "text"
+    )
+    assert {pid for *_, pid in keys} == {5242}
+    posted = [action for action, _, _ in keys if action != "focus"]
+    assert posted[0] == "goto" and posted[-2:] == ["return", "return"], posted
+    assert [f["focused"] for f in seen] == ["AXList", "AXTextField", "AXList"]
+
+
+def test_a_panel_that_never_shows_go_to_folder_is_closed_and_said(tmp_path):
+    mac, paths, run = _folders_mac(tmp_path)
+    keys = []
+    helper = str(paths.app / "Contents" / "MacOS" / "OrbitNative")
+    mac.system.processes = lambda: [(5242, helper)]
+    clock = iter(range(0, 1000, 3))
+    mac.system.now = lambda: next(clock)
+    mac.system.pause = lambda seconds: None
+
+    def key(action, text=None, pid=None):
+        keys.append(action)
+        return {"front": True, "focused": "AXList", "subrole": "none"} if action == "focus" else {}
+
+    mac.native_key = key
+    with pytest.raises(mac_side.MacFailure, match="did not show its «Go to folder» field") as said:
+        mac.folders("pick", run)
+    assert "AXList" in str(said.value)
+    assert keys.count("escape") == 2 and "text" not in keys and "return" not in keys
+
+
+def _control(folders):
+    return {
+        "control": {
+            "state": "present",
+            "value": {"folders": {"state": "present", "value": folders}},
+        }
+    }
+
+
+def test_the_folder_waits_end_on_what_the_daemon_lists():
+    import mac_folders
+
+    name = "Orbit Pruebas carpetas run"
+    row = {
+        "id": "f",
+        "path": f"/Users/x/Documents/{name}",
+        "access": {"state": "accessible"},
+        "level": "read",
+    }
+    assert mac_folders.folder_added(_control([]), name) is None
+    assert mac_folders.folder_added(_control([row]), name) == {"id": "f", "level": "read"}
+    with pytest.raises(mac_side.MacFailure, match="does not open"):
+        mac_folders.folder_added(_control([{**row, "access": {"state": "unavailable"}}]), name)
+    wanted = json.dumps({"name": name, "level": "change"})
+    renewing = {**row, "level_state": {"state": "renewing"}}
+    assert mac_folders.folder_level(_control([renewing]), wanted) is None
+    assert mac_folders.folder_level(_control([{**row, "level": "change"}]), wanted) == {
+        "level": "change"
+    }
+    refused = {**row, "level_state": {"state": "refused", "refusal": {"kind": "timeout"}}}
+    with pytest.raises(mac_side.MacFailure, match="did not change"):
+        mac_folders.folder_level(_control([refused]), wanted)
+    assert mac_folders.folder_removed(_control([row]), name) is None
+    assert mac_folders.folder_removed(_control([]), name) == {"removed": True}
+
+
+def test_only_trash_names_with_the_run_s_id_are_ever_taken_out():
+    import assistant_folders
+
+    row = {
+        "asks": [
+            {"changes": [{"trashed": "borrador R7 2.txt"}, {"trashed": "acta.txt"}]},
+            {"changes": [{"outcome": "failed"}]},
+        ]
+    }
+    assert assistant_folders._trashed(row, "R7") == ["borrador R7.txt", "borrador R7 2.txt"]
+    assert row["trash_not_ours"] == ["acta.txt"]
+
+
+def test_a_journaled_change_keeps_only_names_inside_the_run_s_folder():
+    import assistant_folders
+
+    folder = "/Users/x/Documents/Orbit Pruebas carpetas run"
+    kept = assistant_folders.relative(
+        {
+            "outcome": "performed",
+            "result": {
+                "change": "trashed",
+                "path": f"{folder}/borrador run.txt",
+                "trashed_to": "/Users/x/.Trash/borrador run.txt",
+            },
+        },
+        folder,
+    )
+    assert kept == {
+        "outcome": "performed",
+        "change": "trashed",
+        "path": "borrador run.txt",
+        "trashed": "borrador run.txt",
+        "in_trash": True,
+    }
+    refused = assistant_folders.relative(
+        {"outcome": "failed", "refusal": {"code": "folder_root", "path": "/Users/x/Private"}},
+        folder,
+    )
+    assert refused["path"] == "outside" and "/Users/x" not in json.dumps(refused)
+
+
+def test_the_journal_reads_file_changes_after_a_mark_and_never_the_chat_s(tmp_path):
+    import hub_traces
+
+    paths = isolated_hub.Paths(tmp_path / "orbit-pruebas")
+    isolated_hub.prepare_secrets(paths)
+    providers = {
+        "ORBIT_TEST_WHISPER_URL": "http://127.0.0.1:1234",
+        "ORBIT_TEST_WHISPER_MODEL": "fixture-transcriber",
+        "ORBIT_TEST_PROCESSING_KIND": "api",
+        "ORBIT_TEST_PROCESSING_URL": "http://127.0.0.1:1235/v1",
+        "ORBIT_TEST_PROCESSING_MODEL": "fixture-processor",
+        "ORBIT_TEST_PROCESSING_KEY_FILE": str(tmp_path / "model.key"),
+        "ORBIT_TEST_SPEECH_URL": "http://127.0.0.1:1236/v1",
+        "ORBIT_TEST_SPEECH_MODEL": "fixture-speech",
+        "ORBIT_TEST_SPEECH_VOICE": "fixture-narrator",
+    }
+    paths.config.write_text(isolated_hub.config_text(paths, "127.0.0.1", 8653, providers))
+    isolated_hub.init_store(paths)
+    store = hub_traces._store(paths.config)
+    try:
+        device = store.devices.pair(store.devices.create_code(1000), "Orbit Pruebas", 1001)[
+            "device_id"
+        ]
+        store.operations.reserve(device, "before", {"x": 0})
+        store.operations.finish(
+            device, "before", {"outcome": "performed", "result": {"change": "written"}}
+        )
+        mark = hub_traces.journal_end(paths.config)
+        store.operations.reserve(device, "chat", {"x": 1})
+        store.operations.finish(device, "chat", {"v": 1, "event": "chat.session", "outcome": "x"})
+        store.operations.reserve(device, "refused", {"x": 2})
+        refusal = {"outcome": "failed", "code": "folder_root", "refusal": {"code": "folder_root"}}
+        store.operations.finish(device, "refused", refusal)
+        store.operations.reserve(device, "waiting", {"x": 3})
+    finally:
+        store.close()
+    assert hub_traces.changes(paths.config, mark) == [
+        refusal,
+        {"outcome": "pending", "status": "pending"},
+    ]
+    assert hub_traces.journal_end(paths.config) == mark + 3
+
+
+def test_orbit_mcp_reaches_the_test_hub_on_loopback_with_its_own_key(good):
+    import hub_tools
+
+    from orbit_hub.config import Settings
+    from orbit_mcp.config import Config
+
+    base = good[1].parent / "orbit-pruebas"
+    settings = Settings.load(base / "orbit.toml")
+    assert settings.device_bridge.key_id == hub_tools.KEY_ID
+    assert settings.device_bridge.credential_file == str(hub_tools.key_path(base))
+    assert "127.0.0.1" in settings.allowed_hosts
+    config = Config.load(hub_tools.mcp_config_path(base))
+    assert config.hub_url.startswith("http://127.0.0.1:")
+    assert config.default_device == real_test_device()
+    assert config.device_bridge.key == hub_tools.key_path(base).read_bytes()
+    assert hub_tools.loopback("127.0.0.1", 0) == []
+    # On the tailnet the hub listens on loopback too; any other address stands in here.
+    (listener,) = hub_tools.loopback("100.64.0.1", 0)
+    try:
+        assert listener.getsockname()[0] == "127.0.0.1"
+    finally:
+        listener.close()
+
+
+def real_test_device():
+    import real_test
+
+    return real_test.DEVICE_NAME
+
+
+# ── Check 28: messages written while the agent works ────────────────────────
+
+
+def _spoil_queue(ev, mutation):
+    import copy
+
+    ev = copy.deepcopy(ev)
+    row = ev["queue"]
+    frames = row["frames"]
+
+    def at(name, **fields):
+        return next(
+            i
+            for i, f in enumerate(frames)
+            if f["name"] == name and all(f.get(k) == v for k, v in fields.items())
+        )
+
+    if mutation == "sent-before-completed":
+        sent = frames.pop(at("chat.send", client_id="q-1"))
+        frames.insert(at("chat.completed", id="l-1"), sent)
+    elif mutation == "sent-twice":
+        frames.append(dict(frames[at("chat.send", client_id="q-1")]))
+    elif mutation == "never-sent":
+        frames.pop(at("chat.send", client_id="q-1"))
+    elif mutation == "no-interrupt":
+        frames.pop(at("chat.interrupt", turn_id="l-2"))
+    elif mutation == "sent-before-interrupt":
+        sent = frames.pop(at("chat.send", client_id="q-3"))
+        frames.insert(at("chat.interrupt", turn_id="l-2"), sent)
+    elif mutation == "removed-sent":
+        frames.append({"n": 99, "dir": "in", "name": "chat.send", "id": "q-2", "client_id": "q-2"})
+    elif mutation == "not-removed":
+        row["second"]["removed"] = {}
+    elif mutation == "composer-kept":
+        ev["trees"]["queue-one"] = ev["trees"]["queue-one"].replace(
+            'AXTextArea = ""', 'AXTextArea = "left behind"'
+        )
+    elif mutation == "not-listed":
+        tree = ev["trees"]["queue-one"]
+        ev["trees"]["queue-one"] = "\n".join(
+            line for line in tree.splitlines() if "AXGroup (" not in line
+        )
+    else:
+        raise AssertionError(mutation)
+    return ev
+
+
+QUEUE_SPOILS = {
+    "sent-before-completed": "left before the turn in progress completed",
+    "sent-twice": "left 2 times, not once",
+    "never-sent": "left 0 times, not once",
+    "no-interrupt": "sent no chat.interrupt",
+    "sent-before-interrupt": "not once after the interrupt",
+    "removed-sent": "took away left anyway",
+    "not-removed": "did not take the message out of the queue",
+    "composer-kept": "is not empty after Return",
+    "not-listed": "does not list",
+}
+
+
+def test_check_28_passes_on_the_good_evidence(good):
+    import all_checks
+
+    ok, detail = all_checks.CHECKS[28](_good_ev(good[1], "queue"))
+    assert ok, detail
+
+
+@pytest.mark.parametrize("mutation", QUEUE_SPOILS)
+def test_check_28_fails_on_each_spoiled_part_with_its_cause(good, mutation):
+    import all_checks
+
+    ok, detail = all_checks.CHECKS[28](_spoil_queue(_good_ev(good[1], "queue"), mutation))
+    assert not ok and QUEUE_SPOILS[mutation] in detail, (mutation, detail)
+
+
+def test_check_28_without_the_hub_s_frames_is_unchecked(good):
+    import all_checks
+    from checks import Unchecked
+
+    ev = _good_ev(good[1], "queue")
+    del ev["queue"]["frames"]
+    with pytest.raises(Unchecked, match="frames were never read"):
+        all_checks.CHECKS[28](ev)
+
+
+def test_a_message_sent_during_the_turn_only_fails_check_28(tmp_path):
+    results, _ = dry_run.run("bad-28", tmp_path)
+    assert statuses(results) == {n: "fail" if n == 28 else "pass" for n in ALL}
+    detail = _check(results, 28)["detail"]
+    assert "left before the turn in progress completed" in detail, detail
+
+
+def test_check_28_queues_with_a_real_return_and_presses_inside_each_message(good):
+    _, directory = good
+    data = json.loads((directory / "report.json").read_text(encoding="utf-8"))
+    row = data["queue"]
+    assert row["second"]["now_turn"] == row["second"]["queued"]["now"]["id"]
+    assert row["second"]["removed"]["turn"] == row["second"]["now_turn"]
+    labels = [r["label"] for r in data["reads"]]
+    for message in ("now", "kept"):
+        assert any(label.endswith(f"in {_queue_text(message)}") for label in labels), labels
+    assert {"queue-busy", "queued", "queue-removed"} <= {w["wait"] for w in data["waits"]}
+
+
+def _queue_text(name):
+    import queued_messages
+
+    return queued_messages.MESSAGES["es"][name]
+
+
+def test_the_queue_waits_say_when_a_message_left_instead_of_waiting():
+    def assistant(ident, text, in_flight=True, activity="responding", complete=False):
+        turn = {"user": {"id": ident, "text": text}, "answer": {"complete": complete}}
+        value = {"turn": turn, "turn_in_flight": in_flight, "activity": activity}
+        return {"state": "present", "value": value}
+
+    def queue(*messages):
+        return {
+            "state": "present",
+            "value": {
+                "queued": [{"id": i, "text": t} for i, t in messages],
+                "total": len(messages),
+            },
+        }
+
+    busy = {"assistant": assistant("l", "long")}
+    assert mac_waits.queue_busy(busy, "long") == {"turn": "l", "activity": "responding"}
+    ended = {"assistant": assistant("l", "long", in_flight=False, activity=None, complete=True)}
+    with pytest.raises(mac_side.MacFailure, match="ended before it was seen working"):
+        mac_waits.queue_busy(ended, "long")
+    waiting = {"assistant": assistant("l", "long"), "chat_queue": queue(("q", "after"))}
+    assert mac_waits.queued(waiting, "after")["id"] == "q"
+    with pytest.raises(mac_side.MacFailure, match="went out as a turn"):
+        mac_waits.queued({"assistant": assistant("q", "after"), "chat_queue": queue()}, "after")
+    assert (
+        mac_waits.queue_removed(
+            {"assistant": assistant("n", "now"), "chat_queue": queue(("k", "kept"))}, "k"
+        )
+        is None
+    )
+    assert mac_waits.queue_removed(
+        {"assistant": assistant("n", "now"), "chat_queue": queue()}, "k"
+    )["removed"]
+    with pytest.raises(mac_side.MacFailure, match="before «Quitar»"):
+        mac_waits.queue_removed({"assistant": assistant("k", "kept"), "chat_queue": queue()}, "k")
+
+
+async def test_the_hub_s_frames_are_kept_in_its_order_with_ids_and_no_text(tmp_path):
+    import hub_frames
+
+    path = tmp_path / "frames.jsonl"
+    secret = "an invented message nobody may keep"
+    incoming = [
+        {"type": "websocket.connect"},
+        {
+            "type": "websocket.receive",
+            "text": json.dumps(
+                {
+                    "v": 1,
+                    "id": "a",
+                    "method": "chat.send",
+                    "params": {"client_id": "a", "text": secret},
+                }
+            ),
+        },
+        {"type": "websocket.receive", "text": json.dumps({"v": 1, "id": "p", "method": "ping"})},
+        {"type": "websocket.receive", "text": "not json"},
+        {
+            "type": "websocket.receive",
+            "text": json.dumps(
+                {"v": 1, "id": "i", "method": "chat.interrupt", "params": {"turn_id": "b"}}
+            ),
+        },
+    ]
+
+    async def app(scope, receive, send):
+        await receive()
+        await receive()
+        await send(
+            {
+                "type": "websocket.send",
+                "text": json.dumps(
+                    {
+                        "v": 1,
+                        "id": "b",
+                        "event": "chat.completed",
+                        "data": {"text": secret, "status": "success"},
+                    }
+                ),
+            }
+        )
+        await receive()
+        await receive()
+        await receive()
+        await send(
+            {
+                "type": "websocket.send",
+                "text": json.dumps(
+                    {"v": 1, "id": "b", "event": "chat.delta", "data": {"text": secret}}
+                ),
+            }
+        )
+
+    async def receive():
+        return incoming.pop(0)
+
+    async def send(message):
+        pass
+
+    await hub_frames.recorder(app, path)({"type": "websocket"}, receive, send)
+    assert secret not in path.read_text(encoding="utf-8")
+    assert hub_frames.read(path, {"a", "b"}) == [
+        {"n": 1, "dir": "in", "name": "chat.send", "id": "a", "client_id": "a"},
+        {"n": 2, "dir": "out", "name": "chat.completed", "id": "b", "status": "success"},
+        {"n": 3, "dir": "in", "name": "chat.interrupt", "id": "i", "turn_id": "b"},
+    ]
+    assert hub_frames.read(path, {"z"}) == []
+    assert hub_frames.read(tmp_path / "never.jsonl", {"a"}) == []

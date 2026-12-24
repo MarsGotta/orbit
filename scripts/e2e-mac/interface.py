@@ -160,6 +160,39 @@ class Interface:
     ) -> None:
         self.bridge.call(self._request("press", window, text, roles, contains, first))
 
+    def press_in(self, window: Window, container: str, text: str, roles: tuple[str, ...]) -> None:
+        """Presses `text` inside the one element named `container`: one of
+        several alike buttons, such as each queued message's «Enviar ya»."""
+        nodes = self.read(window, f"find {text} in {container}", None)
+        # The list item names itself by its text (QueuedMessages.tsx); its
+        # paragraph repeats the text and is not the item.
+        holders = [
+            at
+            for at, node in enumerate(nodes)
+            if node.role == "AXGroup" and container in node.texts()
+        ]
+        if len(holders) != 1:
+            raise StepFailed(f"«{container}»: {len(holders)} elements instead of one")
+        depth = nodes[holders[0]].depth
+        inside = []
+        for node in nodes[holders[0] + 1 :]:
+            if node.depth <= depth:
+                break
+            if node.role in roles and text in node.texts() and node.index is not None:
+                inside.append(node)
+        element = self._elements.get(inside[0].index) if len(inside) == 1 else None
+        if not element or "target" not in element:
+            raise StepFailed(f"«{text}» inside «{container}»: {len(inside)} pressable elements")
+        self.bridge.call(
+            {
+                "command": "press",
+                "window": window.label,
+                "role": element["role"],
+                "name": element["name"],
+                "target": element["target"],
+            }
+        )
+
     def typing(self, window: Window, field: str, text: str, contains: bool = False) -> dict:
         return {
             **self._request("type", window, field, ("AXTextArea", "AXTextField"), contains),

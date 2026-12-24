@@ -7,6 +7,7 @@ import json
 from harness_copy import language_scope
 from mac_controls import PARTS, MacFailure
 from mac_drafts_panel import COMMANDS as DRAFTS_AND_PANEL
+from mac_folders import COMMANDS as FOLDERS
 
 
 def _bound(arguments: list[str]) -> tuple[list[str], float]:
@@ -75,6 +76,8 @@ def _main(argv: list[str], mac) -> int:
             output = mac.activate()
         elif command in DRAFTS_AND_PANEL:
             output = DRAFTS_AND_PANEL[command](mac, rest)
+        elif command in FOLDERS:
+            output = FOLDERS[command](mac, rest)
         elif command == "bridge-call" and len(rest) == 1:
             output = mac.bridge_call(json.loads(rest[0]))
         elif command == "bridge-menus" and not rest:
