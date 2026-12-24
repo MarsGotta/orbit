@@ -39,6 +39,13 @@ impl Runtime {
         }
         self.files.folders =
             Some(loaded.map_err(|error| format!("Could not read assistant folders ({error})")));
+        // Beside them, their levels: a row that cannot be read leaves every
+        // folder `Read` and says why beside each one, not only in the log.
+        let levels = self.reader.load_assistant_folder_levels();
+        if levels.is_err() {
+            self.log("assistant_folder_levels_unreadable", &[]);
+        }
+        self.files.levels = Some(levels.map_err(|error| error.to_string()));
     }
 
     pub(super) fn saved_folders(&mut self) -> Result<Vec<Folder>, Refusal> {
@@ -80,28 +87,19 @@ impl Runtime {
         Ok(())
     }
 
-    /// «Quitar»: forgotten at once, bookmark included, also by a request
-    /// already under way: its next step neither reads in it nor answers
-    /// with what was read there.
+    /// «Quitar»: forgotten at once, bookmark and level included, also by a
+    /// request already under way: its next step neither reads in it nor
+    /// answers with what was read there.
     pub(in crate::daemon) async fn remove_assistant_folder(&mut self, id: &str) -> Result<()> {
         let saved = self.saved_folders()?;
         if let Some(folders) = files::without_folder(&saved, id) {
-            self.store_folders(folders).await?;
+            self.files.store_folders(&self.store_actor, folders).await?;
         }
+        self.files.forget_level(&self.store_actor, id).await?;
         self.files.access.remove(id);
         if let Some(request) = self.files.request.as_mut() {
             request.saved.retain(|folder| folder.id != id);
         }
-        Ok(())
-    }
-
-    pub(super) async fn store_folders(&mut self, folders: Vec<Folder>) -> Result<()> {
-        let kept = folders.clone();
-        self.store_actor
-            .run(move |store| Ok(store.save_assistant_folders(&kept)?))
-            .await
-            .context("Could not save assistant folders")?;
-        self.files.folders = Some(Ok(folders));
         Ok(())
     }
 
@@ -172,7 +170,12 @@ impl Runtime {
         };
         match added {
             Ok(Some(folders)) => {
-                if self.store_folders(folders).await.is_err() {
+                if self
+                    .files
+                    .store_folders(&self.store_actor, folders)
+                    .await
+                    .is_err()
+                {
                     self.log("assistant_folders_unsaved", &[]);
                     self.say(not_added(&Refusal::StorageFailed {
                         operation: Operation::Files,
@@ -211,7 +214,12 @@ impl Runtime {
         }
         if let Some(folders) = files::refreshed(&saved, &reports) {
             let kept: Vec<String> = folders.iter().map(|folder| folder.id.clone()).collect();
-            if self.store_folders(folders).await.is_err() {
+            if self
+                .files
+                .store_folders(&self.store_actor, folders)
+                .await
+                .is_err()
+            {
                 self.log("assistant_folders_refresh_unsaved", &[]);
                 return;
             }

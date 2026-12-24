@@ -1,8 +1,9 @@
-"""What the device bridge answers: an action's outcome and a route's refusal.
+"""What the device bridge answers: an action's or a file change's outcome,
+and a route's refusal.
 
 Pure: each function builds the payload one outcome is journaled or answered
 with (`bridge_route`). An outcome the hub cannot confirm is `unknown` and is
-never retried: the action may have run on the Mac.
+never retried: the action or the change may have happened on the Mac.
 """
 
 from .assistant.access import disabled_message
@@ -12,6 +13,19 @@ from .private_route import json_response
 
 RESULT_PROTOCOL = "orbit_device_bridge_result_v1"
 _DO_NOT_REPEAT = "Do not repeat the action; check its effect on the Mac."
+# The changes to the assistant's folders: journaled like an action, because
+# each changes something on the Mac and its answer can be lost after it did.
+FILE_CHANGES = frozenset({"files_write", "files_make_folder", "files_move", "files_trash"})
+# Every capability the operations journal reserves before it reaches the Mac.
+JOURNALED = FILE_CHANGES | {"perform_action"}
+_CHECK_FILES = (
+    "It is not known whether the change was applied: check with orbit_files_list or "
+    "orbit_files_read before repeating it."
+)
+
+
+def _unknown_step(capability: str) -> str:
+    return _CHECK_FILES if capability in FILE_CHANGES else _DO_NOT_REPEAT
 
 
 def publish_failed() -> dict:
@@ -24,11 +38,12 @@ def publish_failed() -> dict:
     }
 
 
-def reply_timeout(deadline_ms: int) -> dict:
-    """The Mac did not confirm the action within its deadline."""
-    expected = "perform_action response"
+def reply_timeout(deadline_ms: int, capability: str = "perform_action") -> dict:
+    """The Mac did not confirm the action or change within its deadline."""
+    expected = f"{capability} response"
+    what = "change" if capability in FILE_CHANGES else "action"
     notice = (
-        f"The Mac did not confirm the action within {deadline_ms} ms; the outcome is uncertain."
+        f"The Mac did not confirm the {what} within {deadline_ms} ms; the outcome is uncertain."
     )
     return {
         "outcome": "unknown",
@@ -41,18 +56,39 @@ def reply_timeout(deadline_ms: int) -> dict:
             numbers={"expected": expected, "deadline_ms": deadline_ms},
         )["refusal"],
         "notice": notice,
-        "next_step": _DO_NOT_REPEAT,
+        "next_step": _unknown_step(capability),
     }
 
 
-def receipt_lost() -> dict:
-    """The Mac's answer was lost after the action was sent."""
+def receipt_lost(capability: str = "perform_action") -> dict:
+    """The Mac's answer was lost after the action or change was sent."""
+    what = "change" if capability in FILE_CHANGES else "action"
     return {
         "outcome": "unknown",
         "code": "receipt_lost",
-        "notice": "The response was lost after sending the action.",
-        "next_step": _DO_NOT_REPEAT,
+        "notice": f"The response was lost after sending the {what}.",
+        "next_step": _unknown_step(capability),
     }
+
+
+def change_outcome(answer: dict) -> dict:
+    """A file change's journaled outcome from the Mac's answer: what it did,
+    a refusal (nothing changed), or a refusal that says to check it first."""
+    refusal = answer.get("refusal")
+    if refusal is not None:
+        unknown = refusal.get("retry", {}).get("kind") == "check_outcome"
+        return {
+            "outcome": "unknown" if unknown else "failed",
+            "code": refusal.get("code"),
+            "refusal": refusal,
+            "notice": (
+                "The Mac could not confirm the change."
+                if unknown
+                else "The Mac did not make the change."
+            ),
+            "next_step": _CHECK_FILES if unknown else "Check the cause before asking again.",
+        }
+    return {"outcome": "performed", "result": answer.get("result")}
 
 
 def rendered_action(payload: dict) -> dict:

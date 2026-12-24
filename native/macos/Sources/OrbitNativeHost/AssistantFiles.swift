@@ -7,12 +7,14 @@ import UniformTypeIdentifiers
 import OrbitNativeProtocol
 
 /// The assistant's folders on this Mac: the macOS panel that chooses them,
-/// the bookmarks that find them again, and the read-only access to what they
-/// hold. The panel choice is the user's decision; nothing here asks again.
+/// the bookmarks that find them again, and what they hold, read here and
+/// changed in `AssistantFileChanges.swift`. The panel choice and the level
+/// chosen in Ajustes are the user's decision; nothing here asks again.
 ///
-/// The daemon decides which path a request may reach, on the canonical paths
-/// this helper reports (`resolve`); a read happens only on a path that is
-/// still canonical. Nothing is written, and no path or content is logged.
+/// The daemon decides which path a request may reach, and whether its
+/// folder's level lets it change, on the canonical paths this helper reports
+/// (`resolve`); a read or a change happens only on a path that is still
+/// canonical. No path or content is logged.
 package final class AssistantFiles: @unchecked Sendable {
     /// File reads and searches are disk work and never run on AppKit's thread.
     private let queue = DispatchQueue(label: "orbit.native.assistant-files", qos: .userInitiated)
@@ -37,7 +39,7 @@ package final class AssistantFiles: @unchecked Sendable {
         panel.canCreateDirectories = false
         panel.resolvesAliases = true
         panel.prompt = HelperCopy.text(.folderAdd, locale: locale)
-        panel.message = HelperCopy.text(.folderReadOnly, locale: locale)
+        panel.message = HelperCopy.text(.folderPanel, locale: locale)
         // Orbit runs as an accessory; without this the panel can open behind
         // the window the person is looking at.
         NSApplication.shared.activate()
@@ -68,7 +70,7 @@ package final class AssistantFiles: @unchecked Sendable {
         try await run { try Self.readNow(fields) }
     }
 
-    private func run(_ work: @escaping @Sendable () throws -> [String: Any]) async throws -> [String: Any] {
+    func run(_ work: @escaping @Sendable () throws -> [String: Any]) async throws -> [String: Any] {
         try await withCheckedThrowingContinuation { continuation in
             queue.async {
                 do { continuation.resume(returning: try work()) }
@@ -99,6 +101,9 @@ package final class AssistantFiles: @unchecked Sendable {
         var result: [String: Any] = ["folders": reports]
         if let path = fields.path {
             result["requested"] = requested(path)
+        }
+        if let entries = fields.entries, !entries.isEmpty {
+            result["entries"] = entries.map(changeEntry)
         }
         return result
     }
@@ -475,11 +480,14 @@ struct AssistantOpenedFolder {
 }
 
 enum AssistantBookmarks {
-    /// A security-scoped, read-only bookmark; a plain one where macOS does not
-    /// make scoped bookmarks for this app. Both find a moved folder again.
+    /// A security-scoped bookmark; a plain one where macOS does not make
+    /// scoped bookmarks for this app. Both find a moved folder again. Not
+    /// read-only (`.securityScopeAllowOnlyReadAccess`): Orbit is not
+    /// sandboxed, and what may change in a folder is its level, enforced by
+    /// the daemon's admission and by this helper, not by the bookmark's scope.
     static func create(for url: URL) throws -> Data {
         do {
-            return try url.bookmarkData(options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess],
+            return try url.bookmarkData(options: [.withSecurityScope],
                                         includingResourceValuesForKeys: nil, relativeTo: nil)
         } catch {
             return try url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil)

@@ -6,7 +6,8 @@ import OrbitNativeProtocol
 package enum HelperCopy {
     package enum Key: String {
         case folderAdd = "folder_add"
-        case folderReadOnly = "folder_read_only"
+        /// What the panel says: read at once, changed only if Ajustes says so.
+        case folderPanel = "folder_panel"
     }
 
     package static func text(_ key: Key, locale: NativeSpeechLocale, bundle: Bundle = .main) -> String {

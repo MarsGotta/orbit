@@ -107,6 +107,19 @@ pub enum Expected {
         bytes: u64,
         max_bytes: u64,
     },
+    /// The last name of a path a change creates or reaches: not empty, not
+    /// `.` or `..`, at most `assistant_files::MAX_NAME_BYTES`.
+    FileName {
+        bytes: u64,
+        max_bytes: u64,
+    },
+    /// Text written to a file: no NUL and no control character other than
+    /// tab, line feed and carriage return. `code_point` is the first one
+    /// found, at byte `byte_index`.
+    PlainText {
+        code_point: u32,
+        byte_index: u64,
+    },
     CalendarCursor {
         read_id_bytes: Option<u64>,
         max_read_id_bytes: u64,

@@ -318,23 +318,49 @@ the hub's ceiling.
 ### Assistant folders
 
 «Añadir carpeta» in Ajustes asks the helper for the macOS panel (folders only);
-the folder chosen there is the whole permission. The helper returns its path
-and a security-scoped bookmark, which the daemon keeps in the encrypted store
-(`assistant_folders_v1`, at most eight folders); «Quitar» forgets it. The
-control topic publishes each folder with `accessible`, `unknown` or
-`unavailable` and its cause.
+the folder chosen there, and the level chosen in its row, are the whole
+permission. The helper returns its path and a security-scoped bookmark, which
+the daemon keeps in the encrypted store (`assistant_folders_v1`, at most eight
+folders); «Quitar» forgets it and its level. Each folder has a level: «Solo
+leer» (`read`), where every folder starts, or «Leer y cambiar» (`change`). The
+levels are a row of their own (`assistant_folder_levels_v1`, folder id →
+level), so an Orbit that predates them still reads the folder list and sees
+every folder as read-only; an unreadable levels row leaves every folder at
+`read` and says why in its row. Lowering a level is kept at once; raising it
+first asks the helper to renew the bookmark (`assistant_folder_renew`), and a
+refusal stays in the row with its cause. The control topic publishes each
+folder with `accessible`, `unknown` or `unavailable` and its cause, its level
+and what is said beside it.
 
 `orbit_files_list`, `orbit_files_search` and `orbit_files_read` send
-`files_list`, `files_search` and `files_read` through the signed bridge. Each
-takes two helper steps: `assistant_folders` opens every bookmark and resolves
-the requested path with `realpath` (links and `..` followed), and
-`orbit_core::assistant_files::admit` decides, without the disk, whether that
-canonical path lies in a folder; only then does `assistant_files_list|search|
-read` run on the canonical path, which the helper reads only while it is still
-canonical (`O_NOFOLLOW`). A search never follows a link. Text arrives in pages
-of 48,000 bytes, a PDF's text (PDFKit) by pages, and an image fitted by ImageIO
-into a PNG capture uploaded like a screenshot. Refusals name the path, where it
-led and every folder. Read-only; paths and content never enter the logs.
+`files_list`, `files_search` and `files_read` through the signed bridge, in
+any folder. Each takes two helper steps: `assistant_folders` opens every
+bookmark and resolves the requested path with `realpath` (links and `..`
+followed), and `orbit_core::assistant_files::admit` decides, without the disk,
+whether that canonical path lies in a folder; only then does
+`assistant_files_list|search|read` run on the canonical path, which the
+helper reads only while it is still canonical (`O_NOFOLLOW`). A search never
+follows a link. Text arrives in pages of 48,000 bytes, a PDF's text (PDFKit)
+by pages, and an image fitted by ImageIO into a PNG capture uploaded like a
+screenshot. Refusals name the path, where it led and every folder.
+
+`orbit_files_write` (`create`, `replace`, `append`; 48,000 bytes of text at
+most), `orbit_files_make_folder`, `orbit_files_move` and `orbit_files_trash`
+send `files_write|make_folder|move|trash`, only in folders at `change`.
+`assistant_folders` with `entries` resolves each path's folder with `realpath`
+and describes its last name with `lstat`, never following it;
+`orbit_core::assistant_files::admit_change` decides on the folder and its
+level (`folder_read_only` names both), never on a folder's root
+(`folder_root`) and never through a link. The helper works from the
+descriptor of the admitted folder while it is still canonical: `O_CREAT|
+O_EXCL`, a replace written beside the file and renamed over it, `mkdirat`,
+`renameatx_np(RENAME_EXCL)` (never over what is there, never between
+volumes) and `FileManager.trashItem`: nothing is deleted outright. The hub
+journals a change like an action: reserved before the Mac hears of it, never
+sent twice, and `unknown` when its answer is lost or late
+(`file_change_unknown` on the Mac), to be checked with `orbit_files_list` or
+`orbit_files_read` before repeating it. Paths and content never enter the
+logs.
 
 ## Storage and trust
 

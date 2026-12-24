@@ -92,7 +92,13 @@ impl BridgeKind {
 
     pub(super) fn of(capability: Capability) -> Self {
         match capability {
-            Capability::FilesList | Capability::FilesSearch | Capability::FilesRead => Self::Files,
+            Capability::FilesList
+            | Capability::FilesSearch
+            | Capability::FilesRead
+            | Capability::FilesWrite
+            | Capability::FilesMakeFolder
+            | Capability::FilesMove
+            | Capability::FilesTrash => Self::Files,
             Capability::Screenshot | Capability::ScreenSources | Capability::SelectedText => {
                 Self::Screen
             }
@@ -208,9 +214,13 @@ impl Runtime {
             Capability::CalendarRead => self.serve_calendar_read(ask).await,
             // The folders the user chose in the macOS panel, resolved by
             // the helper and decided in `orbit_core::assistant_files`.
-            Capability::FilesList | Capability::FilesSearch | Capability::FilesRead => {
-                self.files_bridge_start(ask)
-            }
+            Capability::FilesList
+            | Capability::FilesSearch
+            | Capability::FilesRead
+            | Capability::FilesWrite
+            | Capability::FilesMakeFolder
+            | Capability::FilesMove
+            | Capability::FilesTrash => self.files_bridge_start(ask),
         }
     }
 }

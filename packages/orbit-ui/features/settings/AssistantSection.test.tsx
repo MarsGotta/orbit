@@ -168,10 +168,10 @@ describe("Ajustes › Asistentes", () => {
 
   it("the folders and action history are shared by all assistants", () => {
     show();
-    const folders = screen.getByRole("region", { name: "Carpetas que pueden leer" });
+    const folders = screen.getByRole("region", { name: "Carpetas de tus asistentes" });
     expect(
       within(folders).getByText(
-        "Las mismas para todos tus asistentes. Pueden leer estos archivos, nunca cambiarlos.",
+        "Las comparten todos tus asistentes. Con «Solo leer» pueden leer los archivos. Con «Leer y cambiar» también crearlos, editarlos, moverlos y mandarlos a la Papelera.",
       ),
     ).toBeTruthy();
     const history = screen.getByRole("region", { name: "Lo que han hecho en este Mac" });

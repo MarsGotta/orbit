@@ -2,6 +2,11 @@
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value;
 
+mod changes;
+pub use changes::{
+    FilesMakeFolderParameters, FilesMoveParameters, FilesTrashParameters, FilesWriteParameters,
+};
+
 /// Bounds retained calendar cursor metadata to its existing 128-byte budget;
 /// generated UUIDs fit in 36 bytes.
 /// This is not the calendar page or event limit.
@@ -58,6 +63,18 @@ pub enum BridgeRequest {
     },
     FilesRead {
         parameters: FilesReadParameters,
+    },
+    FilesWrite {
+        parameters: FilesWriteParameters,
+    },
+    FilesMakeFolder {
+        parameters: FilesMakeFolderParameters,
+    },
+    FilesMove {
+        parameters: FilesMoveParameters,
+    },
+    FilesTrash {
+        parameters: FilesTrashParameters,
     },
 }
 
@@ -341,6 +358,8 @@ pub enum BridgeResult {
     FilesList(FilesListResult),
     FilesSearch(FilesSearchResult),
     FilesRead(FilesReadResult),
+    /// What a `files_write|make_folder|move|trash` did, tagged by `change`.
+    FilesChanged(crate::assistant_files::FilesChanged),
 }
 
 /// A page of a folder, or of the folders themselves when `path` is absent
@@ -544,6 +563,44 @@ impl<'de> Deserialize<'de> for CalendarBridgeEvent {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn the_four_changes_parse_strictly_and_their_result_is_tagged() -> Result<(), serde_json::Error>
+    {
+        let write: DeviceRequestData = serde_json::from_value(json!({"request_id":"fixture",
+            "capability":"files_write","parameters":{"path":"/Users/ana/Proyectos/Nubaria/acta.md",
+            "text":"# Acta\n","mode":"create"}}))?;
+        assert!(matches!(write.request, BridgeRequest::FilesWrite { .. }));
+        for (capability, parameters) in [
+            (
+                "files_write",
+                json!({"path":"/a/b","text":"x","mode":"overwrite"}),
+            ),
+            (
+                "files_write",
+                json!({"path":"/a/b","text":"x","mode":"create","force":true}),
+            ),
+            ("files_make_folder", json!({"path":"/a/b","parents":true})),
+            (
+                "files_move",
+                json!({"from":"/a/b","to":"/a/c","overwrite":true}),
+            ),
+            ("files_trash", json!({"path":"/a/b","permanently":true})),
+        ] {
+            let raw =
+                json!({"request_id":"fixture","capability":capability,"parameters":parameters});
+            assert!(
+                serde_json::from_value::<DeviceRequestData>(raw).is_err(),
+                "{capability} accepted {parameters}"
+            );
+        }
+        let moved = BridgeResult::FilesChanged(crate::assistant_files::FilesChanged::Moved {
+            from: "/Users/ana/Proyectos/Nubaria/a.md".into(),
+            to: "/Users/ana/Proyectos/Nubaria/b.md".into(),
+        });
+        assert_eq!(serde_json::to_value(&moved)?["change"], "moved");
+        Ok(())
+    }
 
     #[test]
     fn unknown_capture_filter_does_not_become_unfiltered_capture() {

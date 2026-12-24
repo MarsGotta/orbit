@@ -130,6 +130,33 @@ pub fn generate() -> Result<(), Box<dyn Error>> {
                 "read":{"as":"text","after_index":0,"max_bytes":48000}}),
         ),
         (
+            "assistant_folder_renew",
+            json!({"folder":{"id":FOLDER_ID,"bookmark_base64":"Ym9va21hcms="}}),
+        ),
+        (
+            "assistant_files_write",
+            json!({"target":{"folder":{"id":FOLDER_ID,"bookmark_base64":"Ym9va21hcms="},
+                    "parent":"/Users/ana/Proyectos/Nubaria","name":"acta.md"},
+                "text":"# Acta sintética\n","mode":"create"}),
+        ),
+        (
+            "assistant_files_make_folder",
+            json!({"target":{"folder":{"id":FOLDER_ID,"bookmark_base64":"Ym9va21hcms="},
+                "parent":"/Users/ana/Proyectos/Nubaria","name":"2026"}}),
+        ),
+        (
+            "assistant_files_move",
+            json!({"from":{"folder":{"id":FOLDER_ID,"bookmark_base64":"Ym9va21hcms="},
+                    "parent":"/Users/ana/Proyectos/Nubaria","name":"acta.md"},
+                "to":{"folder":{"id":FOLDER_ID,"bookmark_base64":"Ym9va21hcms="},
+                    "parent":"/Users/ana/Proyectos/Nubaria/2026","name":"acta.md"}}),
+        ),
+        (
+            "assistant_files_trash",
+            json!({"target":{"folder":{"id":FOLDER_ID,"bookmark_base64":"Ym9va21hcms="},
+                "parent":"/Users/ana/Proyectos/Nubaria","name":"borrador.md"}}),
+        ),
+        (
             "window_text",
             json!({"application_pid":4242,"window_id":42,
                 "limits":{"max_bytes":131072,"max_nodes":2000,"deadline_ms":3000}}),
@@ -360,6 +387,29 @@ pub fn generate() -> Result<(), Box<dyn Error>> {
             "assistant_files_read",
             json!({"content":"text","text":"# Plan\nEl presupuesto del trimestre.\n",
                 "after_index":0,"size_bytes":37}),
+        ),
+        (
+            "assistant_folder_renew",
+            json!({"path":"/Users/ana/Proyectos/Nubaria","bookmark_base64":"bnVldm8gbWFyY2Fkb3I="}),
+        ),
+        (
+            "assistant_files_write",
+            json!({"change":"written","path":"/Users/ana/Proyectos/Nubaria/acta.md",
+                "mode":"create","bytes_written":18,"size_bytes":18}),
+        ),
+        (
+            "assistant_files_make_folder",
+            json!({"change":"folder_made","path":"/Users/ana/Proyectos/Nubaria/2026"}),
+        ),
+        (
+            "assistant_files_move",
+            json!({"change":"moved","from":"/Users/ana/Proyectos/Nubaria/acta.md",
+                "to":"/Users/ana/Proyectos/Nubaria/2026/acta.md"}),
+        ),
+        (
+            "assistant_files_trash",
+            json!({"change":"trashed","path":"/Users/ana/Proyectos/Nubaria/borrador.md",
+                "trashed_to":"/Users/ana/.Trash/borrador.md"}),
         ),
         (
             "window_text",

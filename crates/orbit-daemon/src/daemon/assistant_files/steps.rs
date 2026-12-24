@@ -84,6 +84,16 @@ pub(super) fn order_in_folder(
             json!({"folder":folder,"path":admitted.path,
                 "read": read_as(admitted.content, *after_index, *after_page)}),
         ),
+        // A change is ordered by `changes::order_change`, never here.
+        FilesAsk::Write { .. }
+        | FilesAsk::MakeFolder { .. }
+        | FilesAsk::Move { .. }
+        | FilesAsk::Trash { .. } => {
+            return Err(Refusal::InvalidParameter {
+                parameter: Parameter::Request,
+                expected: Expected::ValidSelection,
+            });
+        }
     };
     Ok((name, fields, Some(admitted)))
 }
@@ -157,6 +167,7 @@ pub(super) fn roots_page(
     request: &InFlight,
     reply: &FoldersReply,
     after_index: u64,
+    levels: &FolderLevels,
 ) -> BridgeResult {
     let paths = files::folder_paths(&request.saved, &reply.folders);
     let entries: Vec<Entry> = request
@@ -172,6 +183,7 @@ pub(super) fn roots_page(
                 FolderReport::Unavailable { id, cause } if *id == folder.id => Some(cause.clone()),
                 FolderReport::Unavailable { .. } | FolderReport::Accessible { .. } => None,
             }),
+            level: Some(files::level_of(levels, &folder.id)),
         })
         .collect();
     let total = entries.len() as u64;
@@ -239,7 +251,9 @@ impl Runtime {
                 path: None,
                 after_index,
             } => {
-                self.answer_files(&request.ask_id, roots_page(request, &reply, *after_index));
+                let levels = self.files.current_levels();
+                let page = roots_page(request, &reply, *after_index, &levels);
+                self.answer_files(&request.ask_id, page);
                 return Ok(());
             }
             FilesAsk::Search {
@@ -249,6 +263,12 @@ impl Runtime {
             } => search_every_folder(request, &reply, &open, query, *content)?,
             ask @ (FilesAsk::List { .. } | FilesAsk::Search { .. } | FilesAsk::Read { .. }) => {
                 order_in_folder(ask, request, &reply)?
+            }
+            FilesAsk::Write { .. }
+            | FilesAsk::MakeFolder { .. }
+            | FilesAsk::Move { .. }
+            | FilesAsk::Trash { .. } => {
+                return self.files.start_change(&mut self.helper, request, &reply);
             }
         };
         let native_id = self.helper.send_files_command(name, fields)?;
@@ -318,7 +338,11 @@ impl Runtime {
                     search_result(query, shown, *content, reply),
                 );
             }
-            FilesAsk::Read { .. } => {
+            FilesAsk::Read { .. }
+            | FilesAsk::Write { .. }
+            | FilesAsk::MakeFolder { .. }
+            | FilesAsk::Move { .. }
+            | FilesAsk::Trash { .. } => {
                 let admitted = admitted.ok_or(Refusal::InvalidParameter {
                     parameter: Parameter::Request,
                     expected: Expected::ValidSelection,

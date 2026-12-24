@@ -45,13 +45,18 @@ impl Runtime {
                     .map(|entry| entry.operation_id.clone())
             })
             .flatten();
+        // A change in the folders already with the helper: as uncertain as an
+        // attempted action, and told so with why the request ended.
+        let unknown_change = self.files.change_left_unknown(&ask.id);
         if self.release_without_hub(&ask, reason) {
             return;
         }
         let interruption = reason.refusal();
-        let attempted = attempted_action.is_some();
+        let attempted = attempted_action.is_some() || unknown_change.is_some();
         let refusal = if let Some(operation_id) = attempted_action {
             Refusal::OutcomeUnknown { operation_id }
+        } else if let Some(unknown) = unknown_change {
+            unknown
         } else {
             self.cancelled_source_failure(&ask, reason)
                 .unwrap_or_else(|| interruption.clone())

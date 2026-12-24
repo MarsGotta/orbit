@@ -233,6 +233,11 @@ pub fn cases() -> Vec<(Value, FeatureId)> {
             FeatureId::Control,
         ),
         (
+            json!({"command":"assistant_folder_set_level",
+                   "id":"00000000-0000-4000-8000-000000000913","level":"change"}),
+            FeatureId::Control,
+        ),
+        (
             json!({"command":"chat","text":"Hola"}),
             FeatureId::Assistant,
         ),

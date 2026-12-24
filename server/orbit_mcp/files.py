@@ -1,18 +1,34 @@
-"""The assistant's folders on the Mac, read through the device bridge, in English.
+"""The assistant's folders on the Mac, read and changed through the device
+bridge, in English.
 
 Every answer names whole paths, so the assistant can ask for the next one
 with what it was given, and says where to go on when there is more. A refusal
-names the path asked for, where it led and every folder: the facts the
-assistant needs to correct its request.
+names the path asked for, where it led and every folder, or the folder and its
+level: the facts the assistant needs to correct its request. A change whose
+outcome is unknown says so, and how to check it before repeating it.
 """
 
 from __future__ import annotations
 
 from orbit_hub.meetings_bridge.page import MAX_ANSWER_CHARS
 
+from .hub import HubClientError
+
 REFUSALS = frozenset(
-    {"no_folders", "outside_folders", "folder_unavailable", "file_unavailable", "file_too_large"}
+    {
+        "no_folders",
+        "outside_folders",
+        "folder_unavailable",
+        "file_unavailable",
+        "file_too_large",
+        "folder_read_only",
+        "folder_root",
+        "file_change_unknown",
+        "files_change_unsupported",
+    }
 )
+LEVELS = {"read": "Read only", "change": "Read and change"}
+_CHECK = "Check with orbit_files_list or orbit_files_read before repeating it."
 
 KINDS = {"text": "text", "pdf": "PDF", "image": "images"}
 
@@ -60,7 +76,14 @@ def file_cause(cause) -> str:
         "not_text": "it is not UTF-8 text (it is binary or uses another encoding)",
         "pdf_unreadable": "PDFKit cannot open the PDF (it is damaged or password-protected)",
         "image_unreadable": "ImageIO cannot open the image",
-        "changed": "it changed during the read (a link appeared in its path); nothing was read, request it again",
+        "changed": "it changed on the way (a link appeared in its path); nothing was read or changed, request it again",
+        "parent_not_found": "the folder it would go in does not exist; create it first with orbit_files_make_folder",
+        "already_exists": "something already exists there and Orbit never overwrites it; use another name, or mode replace for a file",
+        "link": "it is a symbolic link, and Orbit changes nothing through a link nor the link itself",
+        "no_trash": "its volume has no Trash, so Orbit did not delete it",
+        "cross_volume": "the destination is on another volume; Orbit does not copy and delete, so nothing moved",
+        "no_space": "the Mac's disk is full; nothing was written",
+        "read_only_volume": "its volume is read-only; nothing changed",
     }
     if kind in sentences:
         return sentences[kind]
@@ -71,6 +94,15 @@ def file_cause(cause) -> str:
         )
     if kind == "read_failed":
         return f"macOS refused to read it (errno {cause.get('errno')})"
+    if kind == "permission_denied":
+        return f"macOS refused the change (errno {cause.get('errno')}); nothing changed"
+    if kind == "write_failed":
+        return f"the change failed (errno {cause.get('errno')}); nothing changed"
+    if kind == "partly_written":
+        return (
+            f"the append stopped after {cause.get('written_bytes')} bytes (errno {cause.get('errno')}) "
+            "and could not be undone: part of the text is in the file. Read it before writing again"
+        )
     if kind == "past_end":
         return f"after_index={cause.get('after_index')} is past the end ({cause.get('size_bytes')} bytes)"
     if kind == "not_character_boundary":
@@ -105,10 +137,90 @@ def refusal_message(code: str, refusal) -> str:
         )
     if code == "file_unavailable":
         return f"{path}: {file_cause(refusal.get('cause'))}."
+    if code == "folder_read_only":
+        level = LEVELS.get(refusal.get("level"), refusal.get("level"))
+        return (
+            f"{path} is in {refusal.get('folder')}, which the Orbit user left at «{level}»: the "
+            "assistant can read it but not change it. They can set it to «Read and change» in "
+            "Orbit, in Settings › Your assistants' folders."
+        )
+    if code == "folder_root":
+        return (
+            f"{path} is one of the folders the Orbit user gave the assistant: it is never moved, "
+            "renamed or sent to the Trash. Change what is inside it."
+        )
+    if code == "file_change_unknown":
+        where = f" to {path}" if isinstance(path, str) and path else ""
+        return (
+            f"It is not known whether the change{where} was applied on the Mac "
+            f"({_unknown_cause(refusal)}). {_CHECK}"
+        )
+    if code == "files_change_unsupported":
+        return (
+            f"Orbit on that Mac (version {refusal.get('device_version') or 'not reported'}) is older "
+            "and cannot change files; it has to be updated. Nothing was changed."
+        )
     kind = KINDS.get(refusal.get("content"), "files")
     return (
         f"{path} is {refusal.get('bytes')} bytes and Orbit reads {kind} up to "
         f"{refusal.get('max_bytes')} bytes, so it did not open it."
+    )
+
+
+def _unknown_cause(refusal: dict) -> str:
+    cause = refusal.get("cause")
+    kind = cause.get("kind") if isinstance(cause, dict) else refusal.get("code")
+    if kind == "timeout" and isinstance(cause, dict):
+        return f"the Mac did not answer within {cause.get('deadline_ms')} ms"
+    interruption = refusal.get("interruption")
+    if kind == "interrupted" and isinstance(interruption, dict):
+        return f"the request ended on the Mac: {interruption.get('code')}"
+    return {
+        "helper_restarted": "the Orbit helper restarted before answering",
+        "helper_gone": "the Orbit helper stopped before answering",
+        "reply_invalid": "the Mac's answer could not be read",
+        "receipt_lost": "the answer was lost on its way",
+        "device_reply_timeout": "the Mac did not answer in time",
+        "partly_written": file_cause(cause) if isinstance(cause, dict) else "it was partly written",
+    }.get(kind, f"cause {kind}")
+
+
+def change_failure(answer: dict, capability: str) -> HubClientError:
+    """A change that did not happen, or may have: the error its tool says.
+    An older Mac does not know the capability (`invalid_parameter` on the
+    request's identifier): it is told to update, not to fix a parameter."""
+    refusal = answer.get("refusal") if isinstance(answer.get("refusal"), dict) else {}
+    code = answer.get("code") if isinstance(answer.get("code"), str) else refusal.get("code")
+    expected = refusal.get("expected")
+    if (
+        code == "invalid_parameter"
+        and refusal.get("parameter") == "request"
+        and isinstance(expected, dict)
+        and expected.get("kind") == "valid_identifier"
+    ):
+        code, refusal = "files_change_unsupported", {"device_version": answer.get("device_version")}
+    elif answer.get("outcome") == "unknown":
+        refusal = {"code": code, **refusal}
+        code = "file_change_unknown"
+    detail = {"refusal": refusal, "capability": capability}
+    return HubClientError(code if isinstance(code, str) else "file_change_unknown", detail=detail)
+
+
+def render_change(result: dict) -> str:
+    change = result["change"]
+    if change == "written":
+        done = {"create": "Created", "replace": "Replaced", "append": "Appended to"}[result["mode"]]
+        return (
+            f"{done} {result['path']}: {result['bytes_written']} bytes written; the file has "
+            f"{result['size_bytes']} bytes."
+        )
+    if change == "folder_made":
+        return f"Created the folder {result['path']}/."
+    if change == "moved":
+        return f"Moved {result['from']} to {result['to']}."
+    return (
+        f"Sent {result['path']} to the Mac's Trash: it is at {result['trashed_to']} and can be "
+        "put back from there."
     )
 
 
@@ -129,10 +241,15 @@ def render_list(result: dict) -> str:
                 if isinstance(unavailable, dict)
                 else ""
             )
-            lines.append(f"- {entry['name']}/{note}")
+            level = LEVELS.get(entry.get("level"))
+            shown = f" ({level})" if level else ""
+            lines.append(f"- {entry['name']}/{shown}{note}")
         if not lines:
             return "The Orbit user has not given the assistant any folders."
-        return "Folders the assistant can read on this Mac:\n" + "\n".join(lines)
+        return (
+            "Folders the assistant can use on this Mac; it can read each one, and change files "
+            "only in those at «Read and change»:\n" + "\n".join(lines)
+        )
     start = result["after_index"]
     total = result["total"]
     lines = []

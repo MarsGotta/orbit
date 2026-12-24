@@ -119,6 +119,13 @@ public enum NativeWireCommand: Decodable, Sendable {
     case assistantFilesList(NativeWireEnvelope<AssistantFilesListFields>)
     case assistantFilesSearch(NativeWireEnvelope<AssistantFilesSearchFields>)
     case assistantFilesRead(NativeWireEnvelope<AssistantFilesReadFields>)
+    /// Changes in a folder at «Leer y cambiar», and the bookmark renewed
+    /// before one is raised to it (`AssistantFolders.swift`).
+    case assistantFolderRenew(NativeWireEnvelope<AssistantFolderRenewFields>)
+    case assistantFilesWrite(NativeWireEnvelope<AssistantFilesWriteFields>)
+    case assistantFilesMakeFolder(NativeWireEnvelope<AssistantFilesTargetFields>)
+    case assistantFilesMove(NativeWireEnvelope<AssistantFilesMoveFields>)
+    case assistantFilesTrash(NativeWireEnvelope<AssistantFilesTargetFields>)
     /// «Adjuntar ventana»'s text and a HEIC photo as JPEG (`WindowText.swift`).
     case windowText(NativeWireEnvelope<NativeWindowTextFields>)
     case photoJPEG(NativeWireEnvelope<NativePhotoJPEGFields>)
@@ -150,6 +157,10 @@ public enum NativeWireCommand: Decodable, Sendable {
         case .assistantFilesList(let value): return (value.v, value.id)
         case .assistantFilesSearch(let value): return (value.v, value.id)
         case .assistantFilesRead(let value): return (value.v, value.id)
+        case .assistantFolderRenew(let value): return (value.v, value.id)
+        case .assistantFilesWrite(let value): return (value.v, value.id)
+        case .assistantFilesMakeFolder(let value), .assistantFilesTrash(let value): return (value.v, value.id)
+        case .assistantFilesMove(let value): return (value.v, value.id)
         case .windowText(let value): return (value.v, value.id)
         case .photoJPEG(let value): return (value.v, value.id)
         }
@@ -221,6 +232,11 @@ public enum NativeWireCommand: Decodable, Sendable {
         case "assistant_files_list": self = .assistantFilesList(try .init(from: decoder))
         case "assistant_files_search": self = .assistantFilesSearch(try .init(from: decoder))
         case "assistant_files_read": self = .assistantFilesRead(try .init(from: decoder))
+        case "assistant_folder_renew": self = .assistantFolderRenew(try .init(from: decoder))
+        case "assistant_files_write": self = .assistantFilesWrite(try .init(from: decoder))
+        case "assistant_files_make_folder": self = .assistantFilesMakeFolder(try .init(from: decoder))
+        case "assistant_files_move": self = .assistantFilesMove(try .init(from: decoder))
+        case "assistant_files_trash": self = .assistantFilesTrash(try .init(from: decoder))
         case "window_text": self = .windowText(try .init(from: decoder))
         case "photo_jpeg": self = .photoJPEG(try .init(from: decoder))
         default: throw DecodingError.dataCorruptedError(forKey: .command,
@@ -263,6 +279,11 @@ public enum NativeWireCommand: Decodable, Sendable {
         case .assistantFilesList: "assistant_files_list"
         case .assistantFilesSearch: "assistant_files_search"
         case .assistantFilesRead: "assistant_files_read"
+        case .assistantFolderRenew: "assistant_folder_renew"
+        case .assistantFilesWrite: "assistant_files_write"
+        case .assistantFilesMakeFolder: "assistant_files_make_folder"
+        case .assistantFilesMove: "assistant_files_move"
+        case .assistantFilesTrash: "assistant_files_trash"
         case .windowText: "window_text"
         case .photoJPEG: "photo_jpeg"
         }
@@ -277,6 +298,8 @@ public enum NativeWireCommand: Decodable, Sendable {
         "screenshot", "selected_text",
         "assistant_folder_pick", "assistant_folders", "assistant_files_list",
         "assistant_files_search", "assistant_files_read",
+        "assistant_folder_renew", "assistant_files_write", "assistant_files_make_folder",
+        "assistant_files_move", "assistant_files_trash",
         "window_text", "photo_jpeg"
     ]
 }

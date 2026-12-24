@@ -307,6 +307,18 @@
   color: var(--o-warn);
 }
 
+/* Its level, «Solo leer» or «Leer y cambiar», and what it says beside it. */
+.folderLevel {
+  display: grid;
+  gap: var(--o-space-4);
+  justify-items: end;
+}
+
+.folderLevel [data-level-state="refused"],
+.folderLevel [data-level-state="stored_unreadable"] {
+  color: var(--o-warn);
+}
+
 /* Meetings › Diccionarios. */
 /* Several dictionaries: one card each, a little apart. */
 .cards {

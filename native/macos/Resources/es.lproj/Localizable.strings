@@ -1,2 +1,2 @@
 "folder_add" = "Añadir";
-"folder_read_only" = "Elige una carpeta que el asistente pueda leer. No podrá cambiar nada en ella.";
+"folder_panel" = "Elige una carpeta para tus asistentes. Podrán leerla; en Ajustes eliges si también pueden cambiarla.";

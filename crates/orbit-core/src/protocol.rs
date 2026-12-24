@@ -205,6 +205,10 @@ pub enum Command {
     AssistantFolderRemove {
         id: String,
     },
+    /// «Solo leer» or «Leer y cambiar» for one folder: lowering it is kept at
+    /// once; raising it is kept once the helper renewed its bookmark. A
+    /// folder that is not there is refused (`not_found`).
+    AssistantFolderSetLevel(crate::assistant_files::LevelOrder),
     /// Ajustes › Agentes: one read or order of an agent's configuration on
     /// the hub, answered with its outcome (`AgentResponse`), never queued.
     #[cfg_attr(feature = "ts", ts(skip))]
@@ -301,7 +305,8 @@ pub enum Command {
     },
     /// A call from the app. The retired duration argument is ignored.
     CallStart {
-        #[serde(default = "default_call_minutes")]
+        // Absent is 0: the retired duration means nothing either way.
+        #[serde(default)]
         #[cfg_attr(feature = "ts", ts(as = "Option<u16>", optional))]
         duration_minutes: u16,
     },
@@ -392,9 +397,9 @@ impl Command {
             | Self::MeetingDiscard { .. }
             | Self::MicrophoneMute { .. } => Some(FeatureId::Recording),
             Self::Calendar { .. } => Some(FeatureId::Agenda),
-            Self::AssistantFolderAdd | Self::AssistantFolderRemove { .. } => {
-                Some(FeatureId::Control)
-            }
+            Self::AssistantFolderAdd
+            | Self::AssistantFolderRemove { .. }
+            | Self::AssistantFolderSetLevel(_) => Some(FeatureId::Control),
             Self::Permissions { .. } => Some(FeatureId::Permissions),
             Self::SessionOpen { .. }
             | Self::Chat { .. }
@@ -449,10 +454,6 @@ pub fn recording_title(
     };
     let minute = now_ms.saturating_add(offset).rem_euclid(86_400_000) / 60_000;
     format!("{meeting_label} {:02}:{:02}", minute / 60, minute % 60)
-}
-
-fn default_call_minutes() -> u16 {
-    0
 }
 
 fn default_meeting_minutes() -> u16 {

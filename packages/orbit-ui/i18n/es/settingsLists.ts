@@ -5,19 +5,32 @@ const number = (value: number) => value.toLocaleString(getLocale());
 
 /** Settings' lists: the assistant's folders and what a detected call does. */
 export const settingsLists = {
-  // The assistant's folders: choosing one in the macOS panel is the whole
-  // permission; nothing here switches it on or off.
+  // The assistant's folders: choosing one in the macOS panel, and its level,
+  // is the whole permission; nothing here switches it on or off.
   folders: {
-    section: "Carpetas que pueden leer",
-    help: "Las mismas para todos tus asistentes. Pueden leer estos archivos, nunca cambiarlos.",
+    section: "Carpetas de tus asistentes",
+    help: "Las comparten todos tus asistentes. Con «Solo leer» pueden leer los archivos. Con «Leer y cambiar» también crearlos, editarlos, moverlos y mandarlos a la Papelera.",
     count: (count: number, max: number) =>
       `${numberFormat().format(count)} de ${numberFormat().format(max)}`,
     add: "Añadir carpeta",
     opening: "Abriendo…",
     remove: (name: string) => `Quitar ${name}`,
     removeLabel: "Quitar",
-    empty: "Todavía no hay carpetas. Añade una para que los asistentes puedan leerla.",
-    accessible: "Se puede leer",
+    empty: "Todavía no hay carpetas. Añade una para que los asistentes puedan usarla.",
+    accessible: "Disponible",
+    levels: { read: "Solo leer", change: "Leer y cambiar" },
+    level: (name: string) => `Qué pueden hacer en ${name}`,
+    renewing: "Pidiendo a macOS el permiso para cambiarla…",
+    levelsUnreadable: "No se pudo leer su nivel guardado: cuenta como «Solo leer».",
+    levelRefused: {
+      readd: "Vuelve a añadir la carpeta.",
+      helperNotRunning: "No se pudo cambiar: el ayudante de Orbit no está en marcha.",
+      helperRestarted: "No se pudo cambiar: el ayudante de Orbit se reinició. Inténtalo de nuevo.",
+      timeout: (seconds: number) =>
+        `No se pudo cambiar: macOS no contestó en ${numberFormat().format(seconds)} s. Inténtalo de nuevo.`,
+      helperFailed: (code: string) => `No se pudo cambiar: macOS no lo permitió (${code}).`,
+      notSaved: "No se pudo guardar el nivel. Inténtalo de nuevo.",
+    },
     unknown: "Comprobando…",
     unreadable: "No se pudieron leer las carpetas guardadas.",
     full: (max: number) =>

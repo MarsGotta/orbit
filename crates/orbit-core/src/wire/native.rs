@@ -307,7 +307,9 @@ pub enum NativeCommand {
     #[serde(rename = "assistant_folder_pick")]
     AssistantFolderPick { v: u8, id: String },
     /// Opens each folder's bookmark and says whether it still opens; with
-    /// `path`, also where that path leads (links and `..` followed).
+    /// `path`, also where that path leads (links and `..` followed); with
+    /// `entries`, for a change, where each one's folder leads and what is at
+    /// its last name, not followed.
     #[serde(rename = "assistant_folders")]
     AssistantFolders {
         v: u8,
@@ -315,6 +317,47 @@ pub enum NativeCommand {
         folders: Vec<crate::assistant_files::FolderBookmark>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         path: Option<String>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        entries: Vec<String>,
+    },
+    /// A new bookmark of one folder, made without read-only scope, before
+    /// the person's choice of «Leer y cambiar» is kept.
+    #[serde(rename = "assistant_folder_renew")]
+    AssistantFolderRenew {
+        v: u8,
+        id: String,
+        folder: crate::assistant_files::FolderBookmark,
+    },
+    /// `text` written at an admitted place as `mode` says.
+    #[serde(rename = "assistant_files_write")]
+    AssistantFilesWrite {
+        v: u8,
+        id: String,
+        target: crate::assistant_files::ChangeTarget,
+        text: String,
+        mode: crate::assistant_files::WriteMode,
+    },
+    /// A new folder at an admitted place.
+    #[serde(rename = "assistant_files_make_folder")]
+    AssistantFilesMakeFolder {
+        v: u8,
+        id: String,
+        target: crate::assistant_files::ChangeTarget,
+    },
+    /// One admitted place renamed to another, never over what is there.
+    #[serde(rename = "assistant_files_move")]
+    AssistantFilesMove {
+        v: u8,
+        id: String,
+        from: crate::assistant_files::ChangeTarget,
+        to: crate::assistant_files::ChangeTarget,
+    },
+    /// An admitted place sent to the Trash.
+    #[serde(rename = "assistant_files_trash")]
+    AssistantFilesTrash {
+        v: u8,
+        id: String,
+        target: crate::assistant_files::ChangeTarget,
     },
     /// One folder's entries, by name, from `after_index`. `path` is the
     /// canonical path the folders admitted.
@@ -462,6 +505,11 @@ impl NativeCommand {
             "assistant_files_list",
             "assistant_files_search",
             "assistant_files_read",
+            "assistant_folder_renew",
+            "assistant_files_write",
+            "assistant_files_make_folder",
+            "assistant_files_move",
+            "assistant_files_trash",
             "window_text",
             "photo_jpeg",
         ]

@@ -16,6 +16,7 @@ const commands: Record<AppCommand["command"], string> = {
   ask_orbit_about: "ask about this meeting",
   assistant_folder_add: "add the folder",
   assistant_folder_remove: "remove the folder",
+  assistant_folder_set_level: "change the folder’s level",
   audio_sources_refresh: "list available recording sources",
   calendar: "save the calendar change",
   calendar_refresh: "refresh the calendar",

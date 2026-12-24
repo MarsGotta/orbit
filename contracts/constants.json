@@ -1689,6 +1689,39 @@
   {
     "copies": [
       {
+        "file": "crates/orbit-core/src/assistant_files.rs",
+        "name": "MAX_FILE_WRITE_BYTES",
+        "unit": "bytes"
+      },
+      {
+        "file": "server/orbit_mcp/bridge.py",
+        "name": "MAX_FILE_WRITE_BYTES",
+        "unit": "bytes"
+      }
+    ],
+    "name": "MAX_FILE_WRITE_BYTES",
+    "resource": "text one files_write carries: the page a read answers with, so a file is written as it is read (create, then append); not a file size limit",
+    "source": "registry",
+    "unit": "bytes",
+    "value": 48000
+  },
+  {
+    "copies": [
+      {
+        "file": "server/orbit_hub/bridge_route.py",
+        "name": "FILE_CHANGE_REQUEST_BYTES",
+        "unit": "bytes"
+      }
+    ],
+    "name": "MAX_BRIDGE_FILE_CHANGE_BODY_BYTES",
+    "resource": "private request body of a files_write|make_folder|move|trash: 48,000 bytes of text at two bytes each once escaped, a 1,024-byte path at six and the measured 945-byte envelope; below the hub's 128 KiB frame",
+    "source": "registry",
+    "unit": "bytes",
+    "value": 103089
+  },
+  {
+    "copies": [
+      {
         "file": "server/orbit_hub/meetings_bridge/page.py",
         "name": "MAX_ANSWER_CHARS",
         "unit": "characters"
@@ -1805,7 +1838,11 @@
       "files": [
         "orbit_files_list",
         "orbit_files_search",
-        "orbit_files_read"
+        "orbit_files_read",
+        "orbit_files_write",
+        "orbit_files_make_folder",
+        "orbit_files_move",
+        "orbit_files_trash"
       ],
       "generated_ui": [
         "emit_ui",
@@ -1885,8 +1922,12 @@
       "calendar_read": "calendar",
       "control_tools": "control",
       "files_list": "folders",
+      "files_make_folder": "folders",
+      "files_move": "folders",
       "files_read": "folders",
       "files_search": "folders",
+      "files_trash": "folders",
+      "files_write": "folders",
       "perform_action": "control",
       "screen_sources": "screen",
       "screenshot": "screen",

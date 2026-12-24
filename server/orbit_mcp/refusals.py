@@ -28,7 +28,8 @@ from .refusal_messages import (
     TYPED_PERMISSION_MESSAGES,
 )
 
-# The device capabilities of the assistant's folders (`files.py`).
+# The device capabilities that read the assistant's folders (`files.py`); a
+# change's refusals are said by `files.change_failure`.
 FILES_CAPABILITIES = frozenset({"files_list", "files_search", "files_read"})
 
 

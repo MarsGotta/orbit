@@ -26,7 +26,9 @@ final class HelperCopyTests: XCTestCase {
         XCTAssertEqual(HelperCopy.text(.folderAdd, locale: .englishUS, bundle: bundle), "Add")
         XCTAssertEqual(HelperCopy.text(.folderAdd, locale: .englishGB, bundle: bundle), "Add")
         XCTAssertEqual(HelperCopy.text(.folderAdd, locale: .spanish, bundle: bundle), "Añadir")
-        XCTAssertTrue(HelperCopy.text(.folderReadOnly, locale: .englishUS, bundle: bundle).hasPrefix("Choose a folder"))
-        XCTAssertTrue(HelperCopy.text(.folderReadOnly, locale: .spanish, bundle: bundle).hasPrefix("Elige una carpeta"))
+        XCTAssertTrue(HelperCopy.text(.folderPanel, locale: .englishUS, bundle: bundle).hasPrefix("Choose a folder"))
+        XCTAssertTrue(HelperCopy.text(.folderPanel, locale: .spanish, bundle: bundle).hasPrefix("Elige una carpeta"))
+        // The panel no longer says the folder can never be changed: its level does.
+        XCTAssertTrue(HelperCopy.text(.folderPanel, locale: .spanish, bundle: bundle).contains("Ajustes"))
     }
 }

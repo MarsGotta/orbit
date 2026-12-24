@@ -37,7 +37,15 @@ TOOLS = MappingProxyType(
         "control": ("orbit_control_tools", "orbit_perform_action", "orbit_action_result"),
         "calendar": ("orbit_calendar",),
         "meetings": ("orbit_meetings", "orbit_transcript", "orbit_note"),
-        "files": ("orbit_files_list", "orbit_files_search", "orbit_files_read"),
+        "files": (
+            "orbit_files_list",
+            "orbit_files_search",
+            "orbit_files_read",
+            "orbit_files_write",
+            "orbit_files_make_folder",
+            "orbit_files_move",
+            "orbit_files_trash",
+        ),
         ACCESS_GROUP: UI_TOOL_NAMES,
     }
     | dict(
@@ -62,6 +70,10 @@ CAPABILITY_GROUP = MappingProxyType(
         "files_list": "files",
         "files_search": "files",
         "files_read": "files",
+        "files_write": "files",
+        "files_make_folder": "files",
+        "files_move": "files",
+        "files_trash": "files",
     }
 )
 

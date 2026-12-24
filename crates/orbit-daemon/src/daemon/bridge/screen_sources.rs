@@ -18,6 +18,26 @@ use orbit_core::wire::native::{
 };
 use serde_json::{Value, json};
 
+/// What a window capture of `capability` is taken as; nothing for one that
+/// is not a capture of a window.
+fn source_format(capability: Capability) -> Option<orbit_core::sources::SourceFormat> {
+    match capability {
+        Capability::Screenshot => Some(orbit_core::sources::SourceFormat::Png),
+        Capability::SelectedText => Some(orbit_core::sources::SourceFormat::SelectedText),
+        Capability::ScreenSources
+        | Capability::ControlTools
+        | Capability::PerformAction
+        | Capability::CalendarRead
+        | Capability::FilesList
+        | Capability::FilesSearch
+        | Capability::FilesRead
+        | Capability::FilesWrite
+        | Capability::FilesMakeFolder
+        | Capability::FilesMove
+        | Capability::FilesTrash => None,
+    }
+}
+
 impl Runtime {
     /// A capture Deimos asked for, refused with its cause and its numbers,
     /// as fields the translator can act on.
@@ -140,16 +160,8 @@ impl Runtime {
             };
             return self.refuse_bridge_request(ask, code).await;
         };
-        let format = match ask.capability {
-            Capability::Screenshot => orbit_core::sources::SourceFormat::Png,
-            Capability::SelectedText => orbit_core::sources::SourceFormat::SelectedText,
-            Capability::ScreenSources
-            | Capability::ControlTools
-            | Capability::PerformAction
-            | Capability::CalendarRead
-            | Capability::FilesList
-            | Capability::FilesSearch
-            | Capability::FilesRead => return Ok(()),
+        let Some(format) = source_format(ask.capability) else {
+            return Ok(());
         };
         if self
             .source_capture_as(&token, "Deimos".to_owned(), format)
@@ -239,7 +251,11 @@ impl Runtime {
                 | Capability::CalendarRead
                 | Capability::FilesList
                 | Capability::FilesSearch
-                | Capability::FilesRead => return Ok(()),
+                | Capability::FilesRead
+                | Capability::FilesWrite
+                | Capability::FilesMakeFolder
+                | Capability::FilesMove
+                | Capability::FilesTrash => return Ok(()),
             };
         let sent = self.send_frame(hub::command(
             &ask.id,

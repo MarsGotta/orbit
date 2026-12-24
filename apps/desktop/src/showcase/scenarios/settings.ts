@@ -101,10 +101,10 @@ export const settingsScenarios: Scenario[] = [
   }),
   settings({
     id: "ajustes-carpetas",
-    state: "Asistentes · carpetas, una con error",
+    state: "Asistentes · carpetas en cada nivel, una con error",
     description:
-      "Las carpetas que pueden leer todos los asistentes, «3 de 8»; macOS no deja abrir una y la fila dice qué hacer. Debajo, lo que han hecho en este Mac, sin avatar: el hub aún no dice quién.",
-    steps: [open("Asistentes"), { scroll: region("Carpetas que pueden leer") }],
+      "Las carpetas de todos los asistentes, «3 de 8»: una en «Leer y cambiar», otra en «Solo leer»; macOS no deja abrir la tercera y la fila dice qué hacer. Debajo, lo que han hecho en este Mac, sin avatar: el hub aún no dice quién.",
+    steps: [open("Asistentes"), { scroll: region("Carpetas de tus asistentes") }],
   }),
   // A skill is written in an assistant's own settings, behind its gear.
   {

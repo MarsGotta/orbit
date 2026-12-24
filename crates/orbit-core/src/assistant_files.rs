@@ -1,32 +1,45 @@
 //! The folders the user gave the assistant on this Mac, and what it may read
-//! in them.
+//! and change in them.
 //!
-//! Choosing a folder in the macOS panel is the whole decision: nothing here
-//! asks again, expires or switches it off, and removing the folder in Ajustes
-//! is the only way back. Everything is read-only.
+//! Choosing a folder in the macOS panel, and its level in Ajustes («Solo
+//! leer» or «Leer y cambiar»), is the whole decision: nothing here asks again,
+//! expires or switches it off, and removing the folder is the only way back.
+//! Every folder can be read; only one in `FolderLevel::Change` can be changed,
+//! and what is deleted goes to the Trash.
 //!
 //! What is decided here, without a disk: whether a path the helper resolved
 //! (symbolic links and `..` followed, by `realpath` on the Mac) lies inside one
-//! of the folders, what each kind of file may weigh, and how much of a file one
-//! answer carries. The helper reports facts; the daemon passes them in.
+//! of the folders and at which level, what each kind of file may weigh, and
+//! how much of a file one answer carries. The helper reports facts; the daemon
+//! passes them in.
 //!
 //! The pieces: `admission` decides whether a requested path may be read,
-//! `saved_folders` edits the list the user keeps, `helper_messages` is what
-//! the helper is asked and answers, and `page_fit` cuts an answer to its page.
+//! `change_admission` whether it may be changed, `saved_folders` edits the
+//! list the user keeps, `helper_messages` and `change_messages` are what the
+//! helper is asked and answers, and `page_fit` cuts an answer to its page.
 use crate::refusal::{Expected, Parameter, Refusal};
 use serde::{Deserialize, Serialize};
 
 mod admission;
+mod change_admission;
+mod change_messages;
 mod helper_messages;
+mod levels;
 mod page_fit;
 mod saved_folders;
 
 pub use admission::{
     Admitted, Asked, EntryKind, FolderReport, FoldersReply, RequestedPath, admit, folder_paths,
 };
+pub use change_admission::{AdmittedChange, Changing, admit_change, change_name};
+pub use change_messages::{ChangeInterruption, ChangeTarget, FilesChanged, RenewReply, WriteMode};
 pub use helper_messages::{
     Entry, ListReply, PdfPage, PickReply, ReadAs, ReadReply, SearchHit, SearchLimit, SearchLimits,
     SearchReply, SearchRoot, SearchStop,
+};
+pub use levels::{
+    FolderLevel, FolderLevels, LevelOrder, LevelRefusal, LevelState, MAX_LEVEL_TEXT_BYTES,
+    check_write_text, level_of, levels_without, with_level,
 };
 pub use page_fit::{
     encoded_len, fit_entries, fit_hits, fit_pages, fit_text, fitting_prefix, page_budget,
@@ -86,6 +99,24 @@ pub const MAX_PAGE_BYTES: usize = 96 * 1024;
 /// the header; a byte is never fewer than one character, so the page fits. The
 /// rest of the file is one `after_index` away; this is not a file size limit.
 pub const MAX_TEXT_PAGE_BYTES: u32 = 48_000;
+
+/// How many bytes of text one `files_write` carries.
+///
+/// Protects: the request body on its way through the hub and the frame that
+/// carries it to the Mac, and the helper's one write. Why 48 000: the page a
+/// read answers with (`MAX_TEXT_PAGE_BYTES`), so a file is written as it is
+/// read, a page at a time: `create`, then `append` for the rest. Text is
+/// refused with both sizes above it, never cut. Not a limit on a file's size.
+/// Copied in `server/orbit_mcp/bridge.py` and compared by the guard of
+/// `contracts/constants.json`.
+pub const MAX_FILE_WRITE_BYTES: usize = 48_000;
+
+/// The longest last name a change gives a file or folder, in bytes.
+///
+/// Protects: the helper's `openat`/`mkdirat`/`renameat`, which refuse a
+/// longer one. Why 255: APFS's `NAME_MAX`. Not a limit on the whole path,
+/// which is `MAX_PATH_BYTES`.
+pub const MAX_NAME_BYTES: usize = 255;
 
 /// The most pages of a PDF one answer extracts.
 ///
@@ -247,6 +278,13 @@ pub struct FolderView {
     pub id: String,
     pub path: String,
     pub access: FolderAccess,
+    /// «Solo leer» or «Leer y cambiar»; `Read` when none was ever chosen.
+    pub level: FolderLevel,
+    /// What Ajustes says beside the level: being renewed, why the last
+    /// change of level did not happen, or why the levels could not be read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub level_state: Option<LevelState>,
 }
 
 /// The longest error domain kept from Foundation, in bytes.
@@ -274,11 +312,42 @@ impl FolderCause {
     }
 }
 
-/// Why a path inside a folder cannot be read.
+/// Why a path inside a folder cannot be read or changed as asked.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum FileCause {
     NotFound,
+    /// The folder a new file or folder would go in does not exist: folders
+    /// are made one at a time.
+    ParentNotFound,
+    /// Something is already there: a change never replaces what it did not
+    /// name (`create`, a new folder, the destination of a move).
+    AlreadyExists,
+    /// It is a symbolic link: nothing is changed through one, nor is the
+    /// link itself.
+    Link,
+    /// Its volume has no Trash (a network or external disk without one).
+    NoTrash,
+    /// A move between two volumes, which would be a copy and a deletion.
+    CrossVolume,
+    /// The disk is full (`ENOSPC`).
+    NoSpace,
+    /// macOS refused the change (`EACCES` or `EPERM`).
+    PermissionDenied {
+        errno: i32,
+    },
+    /// The volume is mounted read-only (`EROFS`).
+    ReadOnlyVolume,
+    /// Any other failure of the change (`errno`); nothing was changed.
+    WriteFailed {
+        errno: i32,
+    },
+    /// An `append` stopped after `written_bytes` and could not be undone:
+    /// part of the text is in the file.
+    PartlyWritten {
+        written_bytes: u64,
+        errno: i32,
+    },
     /// A folder or something else was given where a file was asked.
     NotAFile,
     /// A file was given where a folder was asked.
@@ -294,8 +363,9 @@ pub enum FileCause {
         smallest_png_bytes: u64,
         max_png_bytes: u64,
     },
-    /// It changed between being resolved and being read (a link replaced a
-    /// folder on the way, for instance); nothing was read.
+    /// It changed between being resolved and being read or changed (a link
+    /// replaced a folder on the way, for instance); nothing was read or
+    /// changed.
     Changed,
     /// The system refused or failed the read (`errno`).
     ReadFailed {
@@ -315,6 +385,38 @@ pub enum FileCause {
         after_page: u32,
         page_count: u32,
     },
+}
+
+impl FileCause {
+    /// A cause after which the file is not what it was before and not what
+    /// was asked: its effect has to be checked. Every other cause changed
+    /// nothing.
+    pub fn retry(&self) -> crate::refusal::Retry {
+        match self {
+            Self::PartlyWritten { .. } => crate::refusal::Retry::CheckOutcome,
+            Self::NotFound
+            | Self::ParentNotFound
+            | Self::AlreadyExists
+            | Self::Link
+            | Self::NoTrash
+            | Self::CrossVolume
+            | Self::NoSpace
+            | Self::PermissionDenied { .. }
+            | Self::ReadOnlyVolume
+            | Self::WriteFailed { .. }
+            | Self::NotAFile
+            | Self::NotAFolder
+            | Self::NotText
+            | Self::PdfUnreadable
+            | Self::ImageUnreadable
+            | Self::ImageDoesNotFit { .. }
+            | Self::Changed
+            | Self::ReadFailed { .. }
+            | Self::PastEnd { .. }
+            | Self::NotCharacterBoundary { .. }
+            | Self::PastLastPage { .. } => crate::refusal::Retry::AfterFix,
+        }
+    }
 }
 
 /// What a file is read as, decided by its extension. Anything that is not a

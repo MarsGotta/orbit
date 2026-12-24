@@ -32,12 +32,24 @@ export const control: NonNullable<Views["control"]> = {
     state: "known",
     max: 8,
     folders: [
-      { id: "f1", path: "/Users/lucia/Documents/Nubaria", access: { state: "accessible" } },
-      { id: "f2", path: "/Users/lucia/Desktop/Piloto Ribera", access: { state: "accessible" } },
+      // One folder at each level, and one that does not open.
+      {
+        id: "f1",
+        path: "/Users/lucia/Documents/Nubaria",
+        access: { state: "accessible" },
+        level: "change",
+      },
+      {
+        id: "f2",
+        path: "/Users/lucia/Desktop/Piloto Ribera",
+        access: { state: "accessible" },
+        level: "read",
+      },
       {
         id: "f3",
         path: "/Volumes/Archivo/Contratos 2025",
         access: { state: "unavailable", cause: { kind: "access_denied", errno: 13 } },
+        level: "read",
       },
     ],
   },

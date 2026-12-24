@@ -54,6 +54,7 @@ macro_rules! assistant_orders {
             | Command::MeetingQuestionHold { .. }
             | Command::AssistantFolderAdd
             | Command::AssistantFolderRemove { .. }
+            | Command::AssistantFolderSetLevel(_)
     };
 }
 

@@ -128,6 +128,17 @@ ARGUMENTS = {
     "orbit_files_list": {},
     "orbit_files_search": {"query": "plan"},
     "orbit_files_read": {"path": "/Users/ejemplo/Proyectos/plan.md"},
+    "orbit_files_write": {
+        "path": "/Users/ejemplo/Proyectos/acta.md",
+        "text": "x",
+        "mode": "create",
+    },
+    "orbit_files_make_folder": {"path": "/Users/ejemplo/Proyectos/2026"},
+    "orbit_files_move": {
+        "from_path": "/Users/ejemplo/Proyectos/a.md",
+        "to_path": "/Users/ejemplo/Proyectos/b.md",
+    },
+    "orbit_files_trash": {"path": "/Users/ejemplo/Proyectos/a.md"},
     "orbit_attachment": {"attachment_id": "00000000-0000-4000-8000-000000000003"},
 }
 

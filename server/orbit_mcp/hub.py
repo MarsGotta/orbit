@@ -10,6 +10,7 @@ import httpx
 from pydantic import ValidationError
 
 from orbit_hub.assistant.access import GROUPS
+from orbit_hub.bridge_outcomes import JOURNALED
 from orbit_hub.bridge_route import ACCESS_PATH, ACTION_RESULT_PATH, DEVICES_PATH, SKILL_PATH
 from orbit_hub.bridge_route import IN_FLIGHT as IN_FLIGHT_OUTCOME
 from orbit_hub.bridge_route import PATH as BRIDGE_PATH
@@ -186,9 +187,7 @@ def validate_mac_payload(capability, payload):
                 "refusal": {
                     "code": "device_reply_invalid",
                     **details,
-                    "retry": {
-                        "kind": "check_outcome" if capability == "perform_action" else "after_fix"
-                    },
+                    "retry": {"kind": "check_outcome" if capability in JOURNALED else "after_fix"},
                 },
             },
         ) from None
@@ -310,12 +309,12 @@ class HubClient:
             # «Pending» means the Mac has it, not that anyone is being asked.
             return _in_flight(operation_id)
         if (
-            capability == "perform_action"
+            capability in JOURNALED
             and response.status_code < 400
             and payload.get("state") == "answered"
             and "outcome" in payload
         ):
-            return self._action_payload(payload, response.status_code)
+            return self._action_payload(payload, response.status_code, capability)
         if payload.get("state") == "refused":
             # Old Macs' refused+code replies are deliberately no longer accepted.
             if not isinstance(payload.get("refusal"), dict):
@@ -403,9 +402,9 @@ class HubClient:
             raise
         return answer if ran_on is None else {**answer, "device_id": ran_on}
 
-    def _action_payload(self, payload: dict, status_code: int) -> dict:
+    def _action_payload(self, payload: dict, status_code: int, capability="perform_action") -> dict:
         if "result" in payload or "refusal" in payload:
-            validate_mac_payload("perform_action", payload)
+            validate_mac_payload(capability, payload)
         outcome = payload.get("outcome")
         if outcome in IN_FLIGHT_OUTCOMES:
             # Still running. Say that, and say where to look again.

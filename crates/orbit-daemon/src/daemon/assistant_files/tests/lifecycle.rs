@@ -270,7 +270,8 @@ async fn what_ajustes_knows_follows_the_folders_kept_and_the_second_step() -> Re
     assert_eq!(
         mac.folders_topic()?["value"],
         json!([{"id":id,"path":PROJECTS,
-            "access":{"state":"unavailable","cause":{"kind":"access_denied","errno":1}}}])
+            "access":{"state":"unavailable","cause":{"kind":"access_denied","errno":1}},
+            "level":"read"}])
     );
     Ok(())
 }

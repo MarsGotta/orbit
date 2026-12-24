@@ -25,7 +25,8 @@ use serde::{Deserialize, Serialize};
 ///
 /// Twenty control rows with bounded authors, and the assistant's folders at
 /// their costliest (eight 1024-byte paths of control characters, six bytes
-/// each once escaped, with their causes) fit together within 80 KiB
+/// each once escaped, with their causes and their levels' states) fit
+/// together within 80 KiB
 /// (`maximal_recent_record_fits_the_control_topic_ceiling`). It excludes
 /// the paged tool catalog and limits neither the record nor the files.
 pub const MAX_BYTES: usize = 80 * 1024;
@@ -392,6 +393,15 @@ mod tests {
                                     code: i64::MIN,
                                 },
                             },
+                            level: crate::assistant_files::FolderLevel::Change,
+                            // The longest state: the store's cause at its
+                            // bound, every byte escaped.
+                            level_state: Some(
+                                crate::assistant_files::LevelState::StoredUnreadable {
+                                    cause: "\u{01}"
+                                        .repeat(crate::assistant_files::MAX_LEVEL_TEXT_BYTES),
+                                },
+                            ),
                         })
                         .collect(),
                     as_of_ms: None,
