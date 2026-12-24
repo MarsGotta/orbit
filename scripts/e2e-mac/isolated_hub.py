@@ -39,6 +39,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import hub_tools  # beside this file, which also runs as a script
+
 SERVER = ROOT / "server"
 PYTHON = SERVER / ".venv" / "bin" / "python"
 TAILNET = ipaddress.ip_network("100.64.0.0/10")
@@ -138,6 +141,10 @@ def prepare_secrets(paths: Paths) -> list[str]:
     if not paths.hermes_token.exists():
         write_private(paths.hermes_token, secrets.token_urlsafe(32).encode())
         created.append(str(paths.hermes_token))
+    # The test hub's device bridge key, which orbit-mcp signs with (check 27).
+    if not hub_tools.key_path(paths.base).exists():
+        write_private(hub_tools.key_path(paths.base), hub_tools.new_key())
+        created.append(str(hub_tools.key_path(paths.base)))
     return created
 
 
@@ -176,15 +183,14 @@ hermes_url = "http://127.0.0.1:{hermes_port}"
 hermes_credential_file = "{paths.hermes_token}"
 profile = "{profile}"
 allow_insecure_localhost = true
-allowed_hosts = ["{host}"]
+allowed_hosts = {json.dumps(list(dict.fromkeys((host, hub_tools.LOOPBACK))))}
 
 [meeting_transcription]
 endpoint = {json.dumps(transcription_url, ensure_ascii=False)}
 model = {json.dumps(environment["ORBIT_TEST_WHISPER_MODEL"], ensure_ascii=False)}
 language = "{language}"
 
-{diarization}
-"""
+{diarization}{hub_tools.bridge_section(paths.base)}"""
 
 
 def port_free(host: str, port: int) -> bool:
@@ -389,6 +395,9 @@ def start_hub(
             host,
             "--port",
             str(port),
+            # Check 28's frames, beside the hub's log in the run's directory.
+            "--frames",
+            str(log.with_name("hub-frames.jsonl")),
         ],
         log,
         {**os.environ, **provider_environment(providers)},
@@ -558,6 +567,7 @@ def serve(arguments: list[str]) -> None:
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--host", required=True)
     parser.add_argument("--port", type=int, required=True)
+    parser.add_argument("--frames", type=Path, required=True)
     options = parser.parse_args(arguments)
     address = ipaddress.ip_address(options.host)
     if not (address in TAILNET or address.is_loopback):
@@ -576,9 +586,12 @@ def serve(arguments: list[str]) -> None:
         raise SystemExit(f"cannot configure test AI: {refusal.code}: {refusal}{details}") from None
     except (RuntimeError, ValueError) as cause:
         raise SystemExit(f"cannot configure test AI: {cause}") from None
-    # The same server options as `orbit-hub serve` (orbit_hub/cli.py).
-    uvicorn.run(
-        tailnet_is_secure(create_app(settings)),
+    import hub_frames
+
+    # The same server options as `orbit-hub serve` (orbit_hub/cli.py), on the
+    # tailnet and on loopback for orbit-mcp (hub_tools.py).
+    configuration = uvicorn.Config(
+        hub_frames.recorder(tailnet_is_secure(create_app(settings)), options.frames),
         host=options.host,
         port=options.port,
         ws_max_size=settings.max_frame_bytes,
@@ -587,6 +600,9 @@ def serve(arguments: list[str]) -> None:
         access_log=False,
         proxy_headers=False,
     )
+    # bind_socket says «Uvicorn running on …», as uvicorn.run does.
+    sockets = [configuration.bind_socket(), *hub_tools.loopback(options.host, options.port)]
+    uvicorn.Server(configuration).run(sockets=sockets)
 
 
 if __name__ == "__main__":

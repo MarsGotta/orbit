@@ -13,7 +13,9 @@ with CuaDriver scoped to check 21's two read-only accessibility samples, with th
 («Silenciar»), sends Deimos a voice note and opens a call with it over Orbit
 Pruebas's socket, distills the first meeting into an invented vault and undoes it, throws a
 second recording away («Terminar sin guardar»),
-deletes the first meeting («Borrar reunión»), quits Orbit Pruebas right
+deletes the first meeting («Borrar reunión»), has Deimos change a folder of
+the run in Documents added with the macOS panel (check 27), queues messages
+while Deimos answers (check 28), quits Orbit Pruebas right
 after typing a draft (the Dock's quit) and opens it again, runs the
 checks and cleans up, also when something fails. During the meeting it also
 moves the system's pointer over the floating panel that shows Deimos's
@@ -51,18 +53,24 @@ sys.path.insert(0, str(DIRECTORY))
 
 import accessibility
 import all_checks
+import assistant_folders
 import audio_route
 import checks
 import drafts_panel
 import first_run
 import hub_audio
+import hub_frames
+import hub_tools
 import hub_traces
 import isolated_hub
 import mac as mac_side
 import mac_controls
+import mac_folders
+import mac_native
 import meeting_controls
 import meeting_language
 import native_checks
+import queued_messages
 import remote_audio
 import silence_recording
 import vault_distillation
@@ -242,6 +250,8 @@ def bounds() -> dict[str, tuple[float, str]]:
         **audio_route.BOUNDS,
         **native_checks.BOUNDS,
         **drafts_panel.bounds(_rust_constant),
+        **assistant_folders.BOUNDS,
+        **queued_messages.BOUNDS,
         **silence_recording.bounds(_rust_constant),
         **vault_distillation.bounds(),
     }
@@ -321,6 +331,7 @@ class RemoteMac:
                 str(DIRECTORY / "mac_bridge.py"),
                 str(DIRECTORY / "mac_drafts_panel.py"),
                 str(DIRECTORY / "mac_engine.py"),
+                str(DIRECTORY / "mac_folders.py"),
                 str(DIRECTORY / "mac_system.py"),
                 str(DIRECTORY / "mac_waits.py"),
                 str(DIRECTORY / "mac_silence.py"),
@@ -467,6 +478,12 @@ class RemoteMac:
     def command(self, name):
         return self._call(30, "command", name)
 
+    def folders(self, action, run, data=None):
+        # The panel: three waits for its fields and some ten keys, each one
+        # Orbit Pruebas Teclas opened anew (mac_native.KEYS_ANSWER_S).
+        bound = 3 * mac_folders.PANEL_S + 10 * mac_native.KEYS_ANSWER_S if action == "pick" else 30
+        return self._call(bound, "folders", action, run, *([data] if data is not None else []))
+
 
 class InProcessMac:
     """mac.py's own steps, called in this process (the dry run)."""
@@ -542,6 +559,11 @@ class RealTest:
         self.hub_remote_audio = lambda recording: hub_audio.read_remote(paths.config, recording)
         # Check 26's invented vault, read back from disk (the dry run replays it).
         self.vault_files = lambda phase: vault_distillation.read_vault(directory / "vault")
+        # Check 27's file changes as the hub journaled them, and check 28's
+        # frames as the hub passed them (the dry run replays both).
+        self.journal_end = lambda: hub_traces.journal_end(paths.config)
+        self.journal_changes = lambda after: hub_traces.changes(paths.config, after)
+        self.hub_frames = lambda ids: hub_frames.read(directory / "hub-frames.jsonl", ids)
         self.processes: list[isolated_hub.Process] = []
         # The codes that are failures though they are silent on screen,
         # read from the one place that decides it (NoticeCode::is_failure).
@@ -631,6 +653,8 @@ class RealTest:
                 encoding="utf-8",
             )
             isolated_hub.init_store(self.paths)
+            # What the test Hermes's orbit-mcp reads to reach this Mac (check 27).
+            hub_tools.write_mcp_config(self.paths.base, self.port, DEVICE_NAME)
             process = isolated_hub.start_hub(
                 self.paths, self.host, self.port, self.directory / "hub.log", self.providers
             )
@@ -936,6 +960,8 @@ class RealTest:
         meeting_controls.delete_first_meeting(self)
         silence_recording.record_without_answer(self)
         remote_audio.exercise(self)
+        assistant_folders.exercise(self)
+        queued_messages.exercise(self)
         native_checks.exercise(self)
         # Last: it quits Orbit Pruebas and opens it again.
         drafts_panel.drafts_survive_quitting(self)
@@ -991,6 +1017,8 @@ class RealTest:
             self.ev["stopped"] = [p.stop(self.bounds["stop"][0]) for p in reversed(self.processes)]
             log = self.directory / "hub.log"
             self.ev["hub_log"] = log.read_text(encoding="utf-8") if log.exists() else None
+        with self.step("read the test hub's chat frames", (28,), critical=False):
+            queued_messages.collect(self)
 
     def run(self) -> list[dict]:
         with language_scope(self.language):
@@ -1065,6 +1093,8 @@ def write_report(directory: Path, ev: dict, results: list[dict]) -> None:
         "privacy": ev.get("privacy"),
         "lifecycle": ev.get("lifecycle"),
         "native_edit": ev.get("native_edit"),
+        "folders": ev.get("folders"),
+        "queue": ev.get("queue"),
         "listening_choice": ev.get("listening_choice"),
         "voice_note": {
             "phrase": voice.get("phrase"),
@@ -1146,10 +1176,11 @@ def run_real(language: str = "es") -> int:
     try:
         isolated_hub.config_text(paths, "127.0.0.1", isolated_hub.HERMES_PORT, language=language)
         isolated_hub.required_environment("ORBIT_TEST_HERMES_TOKEN_ENV")
-        if not paths.hermes_token.exists() or paths.hermes_token.stat().st_mode & 0o077:
-            raise SystemExit(
-                f"{paths.hermes_token} with mode 0600 is missing: run «real_test.py prepare» first"
-            )
+        for secret in (paths.hermes_token, hub_tools.key_path(paths.base)):
+            if not secret.exists() or secret.stat().st_mode & 0o077:
+                raise SystemExit(
+                    f"{secret} with mode 0600 is missing: run «real_test.py prepare» first"
+                )
         mac = RemoteMac(
             os.environ.get("ORBIT_MAC_HOST", ""),
             os.environ.get("ORBIT_MAC_SSH_KEY", ""),
@@ -1159,6 +1190,8 @@ def run_real(language: str = "es") -> int:
         raise SystemExit(f"cannot start: {cause}") from None
     for address, port in (
         (host, isolated_hub.HUB_PORT),
+        # The test hub listens on loopback too, for orbit-mcp (hub_tools.py).
+        ("127.0.0.1", isolated_hub.HUB_PORT),
         ("127.0.0.1", isolated_hub.HERMES_PORT),
     ):
         if not isolated_hub.port_free(address, port):

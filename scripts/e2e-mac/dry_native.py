@@ -31,7 +31,10 @@ class DryNative:
 
     def native_key(self, action, text):
         fixture = self.example.json("native.json")
-        if action == "privacy":
+        if action == "return":
+            # Enter in the composer: the message waits in the queue (check 28).
+            self.view.follow("key:return")
+        elif action == "privacy":
             self.example.native_phase = "stopped"
             self.view.screen = "native-stopped"
         elif action == "close":

@@ -30,9 +30,12 @@ if args.count == 2, args[1] == "trust" {
     let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
     answer("{\"trusted\":\(AXIsProcessTrustedWithOptions(options))}", code: 0)
 }
+// The app, or its helper OrbitNative, which shows the folder panel (check 27):
+// either by the bundle macOS gives it or by an executable inside Orbit Pruebas.
 guard args.count >= 3, let pid = Int32(args[1]),
       let app = NSRunningApplication(processIdentifier: pid),
-      app.bundleIdentifier == "app.orbit.companion.pruebas" else {
+      app.bundleIdentifier == "app.orbit.companion.pruebas"
+        || app.executableURL?.path.contains("/Orbit Pruebas.app/Contents/MacOS/") == true else {
     fail("expected Orbit Pruebas PID and action")
 }
 let action = args[2]
@@ -65,7 +68,24 @@ if action == "dock" {
     repeat {
         RunLoop.current.run(until: Date().addingTimeInterval(0.05))
     } while NSWorkspace.shared.frontmostApplication?.processIdentifier != pid && Date() < deadline
-    guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else {
+    let front = NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
+    // «focus» posts nothing: the role of the focused element, so a key waits for
+    // the field it is meant for (the panel's «Go to folder»). Roles only.
+    if action == "focus" {
+        let target = AXUIElementCreateApplication(pid)
+        var element: CFTypeRef?
+        var role: CFTypeRef?
+        var kind: CFTypeRef?
+        if AXUIElementCopyAttributeValue(target, kAXFocusedUIElementAttribute as CFString, &element) == .success,
+           let element, CFGetTypeID(element) == AXUIElementGetTypeID() {
+            AXUIElementCopyAttributeValue(element as! AXUIElement, kAXRoleAttribute as CFString, &role)
+            AXUIElementCopyAttributeValue(element as! AXUIElement, kAXSubroleAttribute as CFString, &kind)
+        }
+        let focused = String(reflecting: (role as? String) ?? "none")
+        let subrole = String(reflecting: (kind as? String) ?? "none")
+        answer("{\"front\":\(front),\"focused\":\(focused),\"subrole\":\(subrole)}", code: 0)
+    }
+    guard front else {
         fail("Orbit Pruebas is not frontmost; no key posted")
     }
     guard CGPreflightPostEventAccess() else { fail("posting keys requires the system Accessibility permission") }
@@ -75,6 +95,8 @@ if action == "dock" {
         "undo": (6, .maskCommand), "redo": (6, [.maskCommand, .maskShift]),
         "copy": (8, .maskCommand), "paste": (9, .maskCommand),
         "select-all": (0, .maskCommand), "end": (124, .maskCommand),
+        // The folder panel's «Go to folder» (check 27), and Return and Escape.
+        "goto": (5, [.maskCommand, .maskShift]), "return": (36, []), "escape": (53, []),
     ]
     let key: CGKeyCode
     let flags: CGEventFlags
@@ -107,7 +129,7 @@ if action == "dock" {
     up.post(tap: .cghidEventTap)
     RunLoop.current.run(until: Date().addingTimeInterval(0.05))
     let window = (subrole as? String) ?? "none"
-    let front = NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
-    answer("{\"posted\":true,\"window\":\(String(reflecting: window)),\"front_after\":\(front)}", code: 0)
+    let frontAfter = NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
+    answer("{\"posted\":true,\"window\":\(String(reflecting: window)),\"front_after\":\(frontAfter)}", code: 0)
 }
 answer("{\"posted\":true}", code: 0)

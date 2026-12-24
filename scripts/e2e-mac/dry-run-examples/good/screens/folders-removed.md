@@ -1,0 +1,12 @@
+- AXWindow "Orbit"
+  - AXWebArea
+    - AXGroup (Principal)
+      - [1] AXButton "Grabar reunión" [actions=[press]]
+      - AXLink "Hoy"
+      - [3] AXLink "Reuniones" [actions=[press]]
+      - [4] AXLink "Asistente" [actions=[press]]
+      - [5] AXLink "Ajustes" [actions=[press]]
+    - [10] AXLink "Asistentes" [actions=[press]]
+    - AXGroup (Carpetas de tus asistentes)
+      - AXStaticText = "Todavía no hay carpetas. Añade una para que los asistentes puedan usarla."
+      - [15] AXButton "Añadir carpeta" [actions=[press]]

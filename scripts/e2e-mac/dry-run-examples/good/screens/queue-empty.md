@@ -1,0 +1,18 @@
+- AXWindow "Orbit"
+  - AXWebArea
+    - AXGroup (Principal)
+      - [1] AXButton "Grabar reunión" [actions=[press]]
+      - AXLink "Hoy"
+      - [3] AXLink "Reuniones" [actions=[press]]
+      - [4] AXLink "Asistente" [actions=[press]]
+      - [5] AXLink "Ajustes" [actions=[press]]
+    - AXHeading
+      - AXStaticText = "Asistente"
+    - AXGroup
+      - AXStaticText = "Deimos"
+      - AXStaticText = "1. Agua de abril."
+    - [6] AXTextArea = "" (Mensaje para Deimos) [actions=[confirm]]
+    - [7] AXButton (Grabar nota de voz) [actions=[press]]
+    - [8] AXButton (Enviar) [actions=[press]]
+    - AXGroup (Asistentes y conversaciones)
+      - [31] AXButton (Nueva conversación) [actions=[press]]

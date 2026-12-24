@@ -10,10 +10,21 @@ asked, not a list of them, so a table the hub adds later is counted too.
 The database is opened read-only, as a second reader beside the running
 test hub (WAL lets both read); nothing here writes to it. Only counts leave
 it, never a row.
+
+Check 27 reads one more thing: the hub's journal of the file changes an
+agent asked the Mac for (`operations`, server/orbit_hub/storage/operations.py).
+Each change is reserved there before it reaches the Mac and keeps the Mac's
+answer once it comes: what was done, or the refusal with its code
+(bridge_outcomes.change_outcome). The rows are read in the order the hub
+reserved them (SQLite's rowid), after a mark taken before the turn, so the
+check tells a turn whose agent asked for no change from a change that failed.
+The answers are sealed with the hub's storage key, opened here with the hub's
+own Store; the chat's own receipts in that journal are left out.
 """
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from pathlib import Path
 
@@ -63,3 +74,46 @@ def kept(path: Path, recording: str) -> dict:
 def _ids(connection: sqlite3.Connection, table: str, recording: str) -> list[str]:
     query = f'SELECT id FROM "{table}" WHERE recording=?'
     return [row[0] for row in connection.execute(query, (recording,))]
+
+
+def journal_end(config: Path) -> int:
+    """Where the journal ends now: the mark the next `changes` reads after."""
+    store = _store(config)
+    try:
+        with store.read_snapshot() as db:
+            (end,) = db.execute("SELECT coalesce(max(rowid), 0) FROM operations").fetchone()
+    finally:
+        store.close()
+    return end
+
+
+def changes(config: Path, after: int) -> list[dict]:
+    """The answers of the file changes journaled after the mark `after`, in
+    the hub's order; one still without the Mac's answer is `pending`."""
+    store = _store(config)
+    found = []
+    try:
+        with store.read_snapshot() as db:
+            rows = db.execute(
+                "SELECT device_id,id,status,response FROM operations WHERE rowid>? ORDER BY rowid",
+                (after,),
+            ).fetchall()
+            for device, ident, status, sealed in rows:
+                if sealed is None:
+                    found.append({"outcome": "pending", "status": status})
+                    continue
+                answer = json.loads(store.decrypt(sealed, f"operation:{device}:{ident}"))
+                # A chat frame's receipt is a hub event; a change's answer has an outcome.
+                if isinstance(answer, dict) and "outcome" in answer and "event" not in answer:
+                    found.append(answer)
+    finally:
+        store.close()
+    return found
+
+
+def _store(config: Path):
+    from orbit_hub.config import Settings
+    from orbit_hub.storage import Store
+
+    settings = Settings.load(config)
+    return Store(settings.data_dir, settings.key_file)

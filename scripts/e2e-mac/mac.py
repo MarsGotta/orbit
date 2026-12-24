@@ -1,8 +1,8 @@
 """The Mac side of the real test: what runs on the test Mac, over SSH.
 
 The orchestrator on the test server copies this file, the modules it imports
-(mac_bridge.py, mac_controls.py, mac_drafts_panel.py, mac_engine.py, mac_system.py,
-mac_vault.py and mac_waits.py), the Swift scripts and the meeting script to
+(mac_bridge.py, mac_controls.py, mac_drafts_panel.py, mac_engine.py, mac_folders.py,
+mac_system.py, mac_vault.py and mac_waits.py), the Swift scripts and the meeting script to
 `~/.orbit-pruebas/harness/` on the Mac and calls one subcommand at a time;
 each prints one JSON object and exits 0, or prints `{"error": …}` and
 exits 1.
@@ -14,6 +14,7 @@ exits 1.
     say PART                  says one part of the script into BlackHole (PARTS)
     remote-audio ACTION       check 25 preflight, fixture player, speech and cleanup
     vault JSON                one vault call of the app (check 26: connect, disconnect)
+    folders ACTION RUN [JSON] check 27's folder: prepare, pick (the panel), disk, cleanup
     distillation ID AFTER --max S  waits for meeting ID's proposal to settle past status AFTER
     voice-note                a voice note to Deimos: voice_start, one phrase into BlackHole, voice_end
     command call_start|call_stop  starts or stops a call with Deimos
@@ -65,6 +66,7 @@ from mac_bridge import TestBridge
 from mac_controls import PARTS, MacFailure, script_parts
 from mac_drafts_panel import RELAUNCH_WATCH_S, DraftsAndPanel
 from mac_engine import CuaDriver
+from mac_folders import MacFolders
 from mac_native import NativeChecks
 from mac_remote_audio import RemoteAudio
 from mac_system import BLACKHOLE, System
@@ -121,6 +123,9 @@ class Paths:
         self.privacy_latch = (
             home / "Library" / "Application Support" / "Orbit" / "native-privacy-stop"
         )
+        # Check 27's folder lives in Documents; what it throws away, in the Trash.
+        self.documents = home / "Documents"
+        self.trash = home / ".Trash"
 
 
 CUA_ENGINE_RELATIVE_PATH = "Helpers/Orbit Engine.app/Contents/MacOS/cua-driver"
@@ -325,7 +330,7 @@ def required_voices(listing: str) -> list[str]:
 # ── The steps ───────────────────────────────────────────────────────────────
 
 
-class Mac(DraftsAndPanel, CuaDriver, NativeChecks, RemoteAudio, VaultCalls):
+class Mac(DraftsAndPanel, CuaDriver, MacFolders, NativeChecks, RemoteAudio, VaultCalls):
     def __init__(
         self,
         paths: Paths,

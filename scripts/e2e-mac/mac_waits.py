@@ -16,6 +16,7 @@ from harness_copy import language
 from harness_copy import text as copy_text
 from mac_controls import CONTROL_WAITS, MacFailure, notes_list
 from mac_drafts_panel import PANEL_WAITS
+from mac_folders import FOLDER_WAITS
 from mac_native import progress
 from mac_silence import silence_question
 
@@ -234,6 +235,60 @@ def voice_note(state: dict, _arg):
     return result
 
 
+def queue_busy(state: dict, text):
+    """The turn of `text` while the agent works on it (check 28): its id."""
+    assistant = _value(state.get("assistant")) or {}
+    user = _turn(state).get("user") or {}
+    if user.get("text") != text:
+        state["seen"] = "the turn in progress is another one"
+        return None
+    if assistant.get("turn_in_flight") and assistant.get("activity") in ("thinking", "responding"):
+        return {"turn": user.get("id"), "activity": assistant["activity"]}
+    if not assistant.get("turn_in_flight") and (_turn(state).get("answer") or {}).get("complete"):
+        raise MacFailure("the turn ended before it was seen working; nothing could queue behind it")
+    state["seen"] = f"the turn is at «{assistant.get('activity')}»"
+    return None
+
+
+def _queue(state: dict) -> dict:
+    return _value(state.get("chat_queue")) or {}
+
+
+def queued(state: dict, text):
+    """`text` waiting in the open conversation's queue: its id and place."""
+    if (_turn(state).get("user") or {}).get("text") == text:
+        raise MacFailure("the message went out as a turn instead of waiting in the queue")
+    waiting = _queue(state).get("queued") or []
+    found = [at for at, message in enumerate(waiting) if message.get("text") == text]
+    if not found:
+        state["seen"] = f"{len(waiting)} messages queued, not this one"
+        return None
+    return {
+        "id": waiting[found[0]].get("id"),
+        "position": found[0],
+        "total": _queue(state).get("total"),
+        "turn_in_flight": bool((_value(state.get("assistant")) or {}).get("turn_in_flight")),
+    }
+
+
+def queue_removed(state: dict, ident):
+    """The queued message `ident` gone with «Quitar», never as a turn."""
+    if (_turn(state).get("user") or {}).get("id") == ident:
+        raise MacFailure("it left the queue as a turn: the turn before it ended before «Quitar»")
+    queue = _queue(state)
+    if not state.get("chat_queue") or any(
+        m.get("id") == ident for m in (queue.get("queued") or []) + (queue.get("elsewhere") or [])
+    ):
+        state["seen"] = "it is still queued"
+        return None
+    assistant = _value(state.get("assistant")) or {}
+    return {
+        "removed": True,
+        "turn_in_flight": bool(assistant.get("turn_in_flight")),
+        "turn": (_turn(state).get("user") or {}).get("id"),
+    }
+
+
 def call_listening(state: dict, _arg):
     """The call once it listens: the daemon says `listening` only after the
     helper confirmed the microphone open with voice processing (CallReady).
@@ -296,6 +351,10 @@ WAITS = {
     "call-heard": (("assistant",), call_heard, None),
     "silence-question": (("recording", "notices"), silence_question, None),
     "silence-saved": (("recording", "notes"), saved, notes_list),
+    "queue-busy": (("assistant",), queue_busy, None),
+    "queued": (("assistant", "chat_queue"), queued, None),
+    "queue-removed": (("assistant", "chat_queue"), queue_removed, None),
     **CONTROL_WAITS,
     **PANEL_WAITS,
+    **FOLDER_WAITS,
 }

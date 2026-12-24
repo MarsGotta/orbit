@@ -12,9 +12,11 @@ import re
 from functools import lru_cache
 from pathlib import Path
 
+from assistant_folders import WRITTEN
 from harness_copy import NATIVE, UI, language_scope
 from mac_controls import script_parts
 from meeting_language import question, script_path, voice_note_phrase
+from queued_messages import MESSAGES
 
 
 @lru_cache(maxsize=1)
@@ -40,6 +42,9 @@ def replacements():
             mapping[source] = target
     mapping[questions[0]] = questions[1]
     mapping[phrases[0]] = phrases[1]
+    # Checks 27 and 28: what the agent is asked to write, and the queued messages.
+    mapping.update(zip(WRITTEN["es"], WRITTEN["en"], strict=True))
+    mapping.update({MESSAGES["es"][key]: MESSAGES["en"][key] for key in MESSAGES["es"]})
     # This is the language of this meeting, not the option to choose Spanish.
     mapping[UI["es"]["notes.languages.es"]] = UI["en"]["notes.languages.en"]
     content = Path(__file__).with_name("dry-language-content.json")
