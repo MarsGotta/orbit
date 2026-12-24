@@ -1,6 +1,8 @@
-//! The app's orders to the assistant: a message, a new conversation or a
-//! handover to another agent, and the answers to the agent's questions.
+//! The app's orders to the assistant: a message, sent or queued, a new
+//! conversation or a handover to another agent, and the answers to the
+//! agent's questions.
 use super::*;
+use orbit_core::{QueueEvent, QueuedAction};
 
 impl Runtime {
     /// Routes an order to the assistant: the conversation, its answers, its
@@ -34,6 +36,27 @@ impl Runtime {
                 self.meeting_question_interrupted();
                 self.apply(Event::Interrupt).await?;
             }
+            // «Enviar ya» waits for the voice work under way, which the
+            // interrupt would otherwise cut; a question asked during a
+            // meeting that it interrupts ends as «Interrumpir» ends it.
+            Command::ChatQueued {
+                id,
+                action: QueuedAction::SendNow,
+            } => {
+                self.ensure_conversation_can_change()?;
+                let assistant = &self.state.durable.assistant;
+                if assistant
+                    .open_conversation_queue()
+                    .any(|queued| queued.id == id)
+                {
+                    self.meeting_question_interrupted();
+                }
+                self.apply(Event::Queue(QueueEvent::SendNow { id })).await?;
+            }
+            Command::ChatQueued {
+                id,
+                action: QueuedAction::Remove,
+            } => self.apply(Event::Queue(QueueEvent::Remove { id })).await?,
             Command::Approval { approved, choice } => {
                 self.approval_command(approved, choice).await?
             }
@@ -65,17 +88,15 @@ impl Runtime {
         Ok(())
     }
 
-    /// A message from the app: refused while a voice turn runs, and checked
-    /// against the hub's attachment ceilings before any frame leaves.
+    /// A message from the app, checked against the hub's attachment
+    /// ceilings before any frame leaves: sent, or queued while a turn, a
+    /// voice note or a call turn is under way.
     pub(super) async fn chat_command(
         &mut self,
         text: String,
         attachments: Vec<orbit_core::attachments::Attachment>,
         primary: bool,
     ) -> Result<()> {
-        if self.capture.buffer.voice.is_some() || self.assistant.voice_task.active().is_some() {
-            bail!("Finish or interrupt the current turn before sending another message");
-        }
         // The message's files against the hub's ceilings, before any
         // frame leaves; a 0.9.0 hub takes none.
         orbit_core::attachments::admit_message(
@@ -92,11 +113,14 @@ impl Runtime {
             })
             .await?;
         }
-        self.apply(Event::Submit {
+        self.apply(Event::Queue(QueueEvent::Write {
             id: id(),
             text,
             attachments,
-        })
+            voice_in_progress: self
+                .assistant
+                .voice_in_progress(self.capture.buffer.voice.is_some()),
+        }))
         .await?;
         Ok(())
     }

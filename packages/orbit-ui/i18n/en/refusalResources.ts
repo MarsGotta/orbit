@@ -15,6 +15,7 @@ const resources: Record<import("../es/refusalResources").RefusalResource, string
   folder: "folder",
   file: "file",
   voice_note: "voice note",
+  queued_message: "queued message",
 };
 
 export function refusalResource(resource: unknown): string {

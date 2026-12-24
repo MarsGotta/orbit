@@ -42,6 +42,20 @@
   {
     "copies": [
       {
+        "file": "packages/orbit-ui/features/assistant/queue.ts",
+        "name": "MAX_QUEUED_MESSAGES",
+        "unit": "messages"
+      }
+    ],
+    "name": "MAX_QUEUED_MESSAGES",
+    "resource": "messages waiting on this Mac for the turn under way",
+    "source": "rust",
+    "unit": "messages",
+    "value": 4
+  },
+  {
+    "copies": [
+      {
         "file": "server/orbit_hub/assistant/roster.py",
         "name": "MAX_AGENTS",
         "unit": "agents"

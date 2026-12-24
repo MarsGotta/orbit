@@ -131,7 +131,8 @@ fn project_call(input: &FeatureInput<'_>) -> (Option<CallSnapshot>, FeatureAvail
             | TopicData::Agenda(_)
             | TopicData::Notes(_)
             | TopicData::Control(_)
-            | TopicData::Notices(_) => (
+            | TopicData::Notices(_)
+            | TopicData::ChatQueue(_) => (
                 None,
                 FeatureAvailability::Unknown {
                     cause: "assistant_topic_type_mismatch".into(),

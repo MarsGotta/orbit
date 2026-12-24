@@ -75,9 +75,11 @@ fn classify(event: &Event) -> (usize, bool) {
         Event::VoiceUnheard { .. } => (51, false),
         // «Terminar sin guardar» stops the capture; it never latches.
         Event::DiscardMeeting { .. } => (52, false),
+        // The chat's queue: what the person wrote, sent or removed.
+        Event::Queue(_) => (58, false),
     }
 }
-const VARIANTS: usize = 58;
+const VARIANTS: usize = 59;
 
 #[test]
 fn voice_transcription_retires_with_authority_but_survives_hub_link_changes() {
@@ -253,6 +255,16 @@ fn samples() -> Vec<Event> {
             ended_at_ms: 3,
             cause: "helper_lost".into(),
         },
+        Event::Queue(orbit_core::QueueEvent::Write {
+            id: "q".into(),
+            text: "hola".into(),
+            attachments: Vec::new(),
+            voice_in_progress: false,
+        }),
+        Event::Queue(orbit_core::QueueEvent::SendNext),
+        Event::Queue(orbit_core::QueueEvent::SendNow { id: "q".into() }),
+        Event::Queue(orbit_core::QueueEvent::Remove { id: "q".into() }),
+        Event::Queue(orbit_core::QueueEvent::Kept("q".into())),
     ]
 }
 

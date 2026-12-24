@@ -29,6 +29,10 @@ pub(super) struct DurableWire {
     turn: Option<Turn>,
     #[serde(default)]
     pending_voice: Vec<crate::PendingVoiceNote>,
+    /// Omitted while empty, so a state with nothing queued, and every
+    /// state saved before the queue, stays byte-identical.
+    #[serde(default)]
+    queued: Vec<crate::QueuedMessage>,
     recording: Option<Recording>,
     #[serde(default)]
     discarding: Option<String>,
@@ -63,6 +67,8 @@ impl From<DurableWire> for DurableState {
                 turn: wire.turn,
                 pending_voice: wire.pending_voice,
                 pending_approval: wire.pending_approval,
+                queue: wire.queued,
+                queue_sent: None,
             },
             capture: CaptureState {
                 recording: wire.recording,
@@ -85,7 +91,7 @@ impl From<DurableWire> for DurableState {
 impl Serialize for DurableState {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let (privacy, assistant) = (&self.privacy, &self.assistant);
-        let mut wire = serializer.serialize_struct("DurableState", 19)?;
+        let mut wire = serializer.serialize_struct("DurableState", 20)?;
         wire.serialize_field("schema", &self.schema)?;
         wire.serialize_field("generation", &privacy.generation)?;
         wire.serialize_field("privacy_stopped", &privacy.stopped)?;
@@ -99,6 +105,11 @@ impl Serialize for DurableState {
             wire.skip_field("pending_voice")?;
         } else {
             wire.serialize_field("pending_voice", &assistant.pending_voice)?;
+        }
+        if assistant.queue.is_empty() {
+            wire.skip_field("queued")?;
+        } else {
+            wire.serialize_field("queued", &assistant.queue)?;
         }
         wire.serialize_field("recording", &self.capture.recording)?;
         optional(&mut wire, "discarding", &self.capture.discarding)?;

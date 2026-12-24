@@ -1,21 +1,26 @@
 //! The assistant and the chat: the open conversation and its agent, the
-//! turn in flight, the agent's question and the voice notes this Mac keeps
-//! for the hub. The conversation itself is the hub's.
+//! turn in flight, the agent's question, the messages written meanwhile and
+//! the voice notes this Mac keeps for the hub. The conversation itself is
+//! the hub's.
 //!
 //! Reads of other domains: the privacy stop and the hub link before a
 //! turn is sent, and the microphone (`voice_call`) before a voice note is
 //! transcribed again.
 use super::{Effect, Step};
 use crate::authority::AuthorityChange;
+use crate::chat_queue::QueuedMessage;
 use crate::model::{Approval, Message, Turn, VoiceTranscriptionFailure};
 use crate::notice::{Notice, NoticeCode, NoticeKey};
 use crate::pending_voice::PendingVoiceNote;
 
 mod chat;
+mod queue;
 mod voice_drafts;
 mod voice_notes;
 
 pub(super) use chat::{approval, completed, delta, submit};
+pub(crate) use queue::next as next_queued;
+pub(super) use queue::{kept, remove as remove_queued, send_next, send_now, write};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AssistantState {
@@ -33,6 +38,14 @@ pub struct AssistantState {
     /// again from the WAV this Mac keeps.
     pub pending_voice: Vec<PendingVoiceNote>,
     pub pending_approval: Option<Approval>,
+    /// The messages written while the agent was busy, in the order they
+    /// were written, at most [`crate::MAX_QUEUED_MESSAGES`] across every
+    /// conversation: each sent, one per turn, in its own conversation.
+    pub queue: Vec<QueuedMessage>,
+    /// The message the turn in flight took from the queue, until the hub
+    /// keeps it: refused before that, it goes back first. Not saved: a
+    /// restart loses the turn as any other (`recovered`).
+    pub(crate) queue_sent: Option<String>,
 }
 
 impl AssistantState {
@@ -73,10 +86,29 @@ impl AssistantState {
             .map(|note| &note.message)
     }
 
+    /// The messages waiting in the open conversation, oldest first.
+    pub fn open_conversation_queue(&self) -> impl Iterator<Item = &QueuedMessage> {
+        self.queue.iter().filter(|queued| queued.belongs_to(self))
+    }
+
+    /// The messages waiting in conversations other than the open one,
+    /// oldest first: shown apart, so none waits unseen, and removable here.
+    pub fn queue_elsewhere(&self) -> impl Iterator<Item = &QueuedMessage> {
+        self.queue.iter().filter(|queued| !queued.belongs_to(self))
+    }
+
+    /// What the queue's ceiling counts: every conversation's waiting
+    /// messages, and the one sent from it that the hub has not kept yet,
+    /// which may come back.
+    pub fn queued_total(&self) -> usize {
+        self.queue.len() + usize::from(self.queue_sent.is_some())
+    }
+
     /// The turn in flight and its question end, without an answer.
     pub(super) fn retire_request(&mut self) {
         self.active_request = None;
         self.pending_approval = None;
+        self.queue_sent = None;
     }
 
     /// A restart forgets the turn in flight and its question; a voice note
@@ -132,6 +164,7 @@ pub(super) fn session(
     if first {
         // Match the view's agent before the hub resolves its default agent.
         voice_notes::adopt_new_conversation_notes(assistant, &id);
+        queue::adopt_new_conversation(assistant, &id);
     }
     if first && assistant.agent_id.is_none() {
         assistant.agent_id = agent_id;
@@ -162,14 +195,15 @@ pub(super) fn open_session(
     assistant.agent_id = agent_id;
 }
 
-/// The paired device changed: nothing of the conversation is its.
+/// The paired device changed: nothing of the conversation is its, nor
+/// what waited for that hub's conversations.
 pub(super) fn device_changed(assistant: &mut AssistantState, cx: &mut Step) {
     cx.authority(AuthorityChange::Device);
     voice_drafts::abandon_new_view(assistant);
     assistant.session_id = None;
     assistant.agent_id = None;
-    assistant.active_request = None;
-    assistant.pending_approval = None;
+    assistant.retire_request();
+    assistant.queue.clear();
 }
 
 pub(super) fn interrupt(assistant: &mut AssistantState, cx: &mut Step) {
@@ -180,15 +214,16 @@ pub(super) fn interrupt(assistant: &mut AssistantState, cx: &mut Step) {
 }
 
 /// A failed chat turn, said with the hub's code and the numbers and closed
-/// tokens of its refusal. A conversation the hub no longer has is left.
+/// tokens of its refusal. A conversation the hub no longer has is left, and
+/// what waited for it waits in the new one.
 pub(super) fn failure(
     assistant: &mut AssistantState,
     code: &str,
     numbers: Vec<(NoticeKey, String)>,
     cx: &mut Step,
 ) {
-    let notice = if code == "session_not_found" {
-        leave_conversation(assistant);
+    let lost = code == "session_not_found";
+    let notice = if lost {
         NoticeCode::AssistantSessionNotFound
     } else {
         NoticeCode::AssistantFailed
@@ -197,6 +232,11 @@ pub(super) fn failure(
         Notice::new(notice).with_token(NoticeKey::Code, code),
         |notice, (key, value)| notice.with_token(key, &value),
     );
+    if lost {
+        queue::send_back(assistant, &notice);
+        queue::follow_lost_conversation(assistant, &notice);
+        leave_conversation(assistant);
+    }
     fail_turn(assistant, notice, cx);
 }
 
@@ -207,7 +247,11 @@ pub(super) fn hub_lost(assistant: &mut AssistantState, cx: &mut Step) {
     }
 }
 
+/// The turn ends without an answer; a message it took from the queue that
+/// the hub never kept goes back first, with this cause.
 fn fail_turn(assistant: &mut AssistantState, notice: impl Into<Notice>, cx: &mut Step) {
+    let notice = notice.into();
+    queue::send_back(assistant, &notice);
     cx.say(notice);
     assistant.retire_request();
 }

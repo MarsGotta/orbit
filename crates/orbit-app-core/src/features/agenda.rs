@@ -253,7 +253,8 @@ fn block_by_status(view: &mut View, input: &FeatureInput<'_>) {
             | TopicData::Notes(_)
             | TopicData::Assistant(_)
             | TopicData::Control(_)
-            | TopicData::Notices(_),
+            | TopicData::Notices(_)
+            | TopicData::ChatQueue(_),
         ) => {}
     }
 }

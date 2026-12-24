@@ -233,6 +233,21 @@ app_type! {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         pub pending_voice: Option<Vec<ChatMessage>>,
+        /// The messages written in the open conversation while the agent was
+        /// busy, oldest first, each with «Enviar ya» and «Quitar».
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        #[ts(as = "Option<Vec<orbit_core::QueuedMessage>>", optional)]
+        pub queued: Vec<orbit_core::QueuedMessage>,
+        /// The messages waiting in other conversations, oldest first: listed
+        /// apart under «En cola», each with «Quitar».
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        #[ts(as = "Option<Vec<orbit_core::QueuedMessage>>", optional)]
+        pub queued_elsewhere: Vec<orbit_core::QueuedMessage>,
+        /// What the queue's ceiling counts, every conversation's messages
+        /// included; absent while the queue's topic is not known.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(type = "number", optional)]
+        pub queued_total: Option<u64>,
         /// The last voice note the user asked to hear, once its audio arrived.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(optional)]

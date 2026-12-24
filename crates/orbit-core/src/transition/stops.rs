@@ -2,7 +2,7 @@
 //! user's privacy stop, a call that ends, a cut, Orbit closing and the
 //! clock. Each is routed to every domain it concerns, in a fixed order, and
 //! each domain changes only its own part; this module owns no state.
-use super::{AssistantState, Effect, Step, assistant, capture, voice_call};
+use super::{AssistantState, Effect, QueueEvent, Step, assistant, capture, voice_call};
 use crate::attachments::Attachment;
 use crate::authority::AuthorityChange;
 use crate::model::{Connection, DurableState};
@@ -23,6 +23,33 @@ pub(super) fn submit(
 ) -> Result<(), Refusal> {
     assistant::submit(assistant, id, text, attachments, cx)?;
     voice_call::forget_short_note(short_note);
+    Ok(())
+}
+
+/// The chat's queue. What the person wrote is sent or queued, and a note
+/// too short to send is forgotten once they send something else, as with
+/// any message.
+pub(super) fn queue(
+    assistant: &mut AssistantState,
+    short_note: &mut Option<ShortVoiceNote>,
+    event: QueueEvent,
+    cx: &mut Step,
+) -> Result<(), Refusal> {
+    match event {
+        QueueEvent::Write {
+            id,
+            text,
+            attachments,
+            voice_in_progress,
+        } => {
+            assistant::write(assistant, id, text, attachments, voice_in_progress, cx)?;
+            voice_call::forget_short_note(short_note);
+        }
+        QueueEvent::SendNext => assistant::send_next(assistant, cx)?,
+        QueueEvent::SendNow { id } => assistant::send_now(assistant, &id, cx)?,
+        QueueEvent::Remove { id } => assistant::remove_queued(assistant, &id)?,
+        QueueEvent::Kept(id) => assistant::kept(assistant, &id),
+    }
     Ok(())
 }
 

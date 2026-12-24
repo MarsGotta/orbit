@@ -48,7 +48,7 @@ non-macOS development requires that mode. There is no production fallback.
 
 | Data | Location | Writer/reader | Retention |
 |---|---|---|---|
-| `DurableState`: privacy latch/requester, generation, connection, selected session ID, current turn, recording/call, pending approval and notices | `settings`, `snapshot` | Actor writes/coalesces; startup reads | Replaced on change |
+| `DurableState`: privacy latch/requester, generation, connection, selected session ID, current turn, messages queued while a turn runs, recording/call, pending approval and notices | `settings`, `snapshot` | Actor writes/coalesces; startup reads | Replaced on change |
 | Durable queue and receipts | `jobs` | Daemon | Rows remain; terminal states do not revert |
 | Audio | `chunks` receipts and `store/chunks/` | Actor seals/prunes; uploaders and local playback read | Meeting chunks removed after authenticated durable hub ACK, or when the meeting is deleted or thrown away; unconfirmed audio retained; voice-note audio retained until the note is discarded or nothing was heard in it, also after the hub keeps its own copy |
 | Temporary capture receipts without audio | `records`, `uploaded_chunks:<recording>` | Actor writes on audio release; finalization/recovery read | Until hub confirms closure; not added after closure |
@@ -57,9 +57,16 @@ non-macOS development requires that mode. There is no production fallback.
 | Call-detection preference | `settings`, `call_preference_v1` | Daemon | Until changed |
 | Key check | `settings`, `key_check` | Creation/open | Permanent |
 
-The current turn is the only conversation content in `DurableState.turn`.
-Startup reports `AssistantTurnLostByRestart` if a restart interrupted it.
-Conversation pages come from `GET /v1/sessions/{id}/messages`.
+The conversation content `DurableState` holds is the current turn
+(`DurableState.turn`), the voice notes waiting for the hub and the messages
+the person wrote while a turn was under way (`queued`, at most
+`MAX_QUEUED_MESSAGES`, four, across every conversation, each with the
+conversation it was written in). Startup reports `AssistantTurnLostByRestart`
+if a restart interrupted the turn; the queue survives it and its messages
+leave one at a time, one per turn, once the hub is online. A message the hub
+refused before keeping it waits first with its cause until the person sends it
+now or removes it. Conversation pages come from
+`GET /v1/sessions/{id}/messages`.
 
 Pending voice notes belong to one conversation. Before the hub names a new
 conversation, only notes spoken in that open view can be adopted. Leaving the

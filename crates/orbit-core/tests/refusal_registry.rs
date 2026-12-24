@@ -6,7 +6,7 @@ use orbit_core::refusal::{
 };
 use serde_json::json;
 
-fn too_large_resources() -> [Resource; 16] {
+fn too_large_resources() -> [Resource; 17] {
     [
         Resource::Subscriptions,
         Resource::IpcResponse,
@@ -24,6 +24,7 @@ fn too_large_resources() -> [Resource; 16] {
         Resource::Folder,
         Resource::File,
         Resource::VoiceNote,
+        Resource::QueuedMessage,
     ]
 }
 
@@ -44,7 +45,8 @@ fn expected_too_large_retry(resource: Resource) -> Retry {
         | Resource::Storage
         | Resource::Folder
         | Resource::File
-        | Resource::VoiceNote => Retry::AfterFix,
+        | Resource::VoiceNote
+        | Resource::QueuedMessage => Retry::AfterFix,
     }
 }
 

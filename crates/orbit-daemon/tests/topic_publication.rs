@@ -147,6 +147,14 @@ fn assert_initial_data(data: &TopicData, revision: u64) -> Result<(), Box<dyn Er
         TopicData::Notices(other) => {
             panic!("notices publish their text from startup: {other:?}")
         }
+        // The chat's queue is the state's from startup: nothing waits.
+        TopicData::ChatQueue(Knowledge::Present { value, .. }) => {
+            assert!(value.queued.is_empty());
+            assert_eq!(value.total, 0);
+        }
+        TopicData::ChatQueue(other) => {
+            panic!("the queue publishes its observed head: {other:?}")
+        }
         other => assert_eq!(*other, TopicData::not_observed(other.id())),
     }
     Ok(())
@@ -171,6 +179,7 @@ async fn real_daemon_accepts_a_topic_subscription_and_sends_all_heads() -> Resul
         "assistant",
         "control",
         "notices",
+        "chat_queue",
     ];
     let mut request = serde_json::to_vec(&json!({
         "v": 1, "id": "topics-wire", "body": {"command": "subscribe_topics", "topics": names}

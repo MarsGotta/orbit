@@ -9,6 +9,7 @@ import type { AssistantCursor, MessagesPage } from "../../bridge/reads";
 import {
   conversationView,
   turnInFlight,
+  withEndedTurn,
   withNewest,
   withOlder,
   withPendingVoice,
@@ -43,6 +44,33 @@ function useNewestReads(inFlight: boolean) {
   }, [inFlight]);
   const again = useCallback(() => setToken((value) => value + 1), []);
   return [token, again] as const;
+}
+
+/**
+ * The turn the one in view replaced in the same conversation, as it was last
+ * shown: a message from the queue starts its turn as the last one ends.
+ */
+function useEndedTurn(sessionId: string | null, turn: ChatMessage[]): ChatMessage[] {
+  const last = useRef({ sessionId, turn });
+  const [ended, setEnded] = useState<{ sessionId: string | null; turn: ChatMessage[] }>({
+    sessionId,
+    turn: [],
+  });
+  useEffect(() => {
+    const before = last.current;
+    last.current = { sessionId, turn };
+    const was = before.turn.find((message) => message.role === "user")?.id;
+    const now = turn.find((message) => message.role === "user")?.id;
+    if (before.sessionId === sessionId && was !== undefined && now !== undefined && was !== now)
+      setEnded({ sessionId, turn: before.turn });
+  }, [sessionId, turn]);
+  return ended.sessionId === sessionId ? ended.turn : [];
+}
+
+/** What the thread shows: the hub's pages, the turn that just ended, the turn. */
+function useShownMessages(stored: ChatMessage[], chat: AppSnapshot["chat"]): ChatMessage[] {
+  const ended = useEndedTurn(chat.session_id, chat.turn);
+  return conversationView(withEndedTurn(stored, ended), chat.turn, turnInFlight(chat));
 }
 
 /**
@@ -105,7 +133,7 @@ export function useConversation(chat: AppSnapshot["chat"], read?: Reader) {
       .finally(() => setLoading(false));
   }, [loading, older, read, sessionId]);
 
-  const messages = conversationView(stored, chat.turn, turnInFlight(chat));
+  const messages = useShownMessages(stored, chat);
   const first = firstPage(read !== undefined && sessionId !== null, sessionId, answered);
   // With no older page, the thread holds the conversation's start.
   useRememberedOpening(sessionId, first === "read" && older === null ? messages : null);

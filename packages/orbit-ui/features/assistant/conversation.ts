@@ -57,6 +57,18 @@ export function speakingShown(
   return shown?.role === "assistant" ? shown.id : speaking;
 }
 
+/**
+ * The turn that ended just before the one in view, after what the hub holds
+ * until the page read again holds its question: a queued message's turn
+ * follows the last one at once, and the answer just finished never blinks
+ * out meanwhile.
+ */
+export function withEndedTurn(stored: ChatMessage[], ended: ChatMessage[]): ChatMessage[] {
+  const question = ended.find((message) => message.role === "user");
+  if (question === undefined || stored.some((message) => message.id === question.id)) return stored;
+  return [...stored, ...ended];
+}
+
 /** `older` before `known`, each message once. */
 export function withOlder(known: ChatMessage[], older: ChatMessage[]): ChatMessage[] {
   const ids = new Set(known.map((message) => message.id));

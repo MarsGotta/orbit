@@ -121,6 +121,9 @@ fn empty_chat() -> ChatSnapshot {
         history_revision: None,
         ui_actions: Default::default(),
         pending_voice: None,
+        queued: Vec::new(),
+        queued_elsewhere: Vec::new(),
+        queued_total: None,
         voice_audio: None,
         pending_contract: None,
         voice: VoiceSnapshot {

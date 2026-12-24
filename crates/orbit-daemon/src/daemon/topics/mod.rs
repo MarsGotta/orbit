@@ -10,6 +10,7 @@ use tokio::sync::watch;
 
 mod agenda;
 mod assistant;
+mod chat_queue;
 mod control;
 mod notes;
 mod notices;
@@ -37,6 +38,7 @@ fn project(id: TopicId, source: &TopicSource<'_>) -> TopicData {
         TopicId::Assistant => assistant::Projector.project(source),
         TopicId::Control => control::Projector.project(source),
         TopicId::Notices => notices::Projector.project(source),
+        TopicId::ChatQueue => chat_queue::Projector.project(source),
     }
 }
 
@@ -77,7 +79,8 @@ fn reproject_interval_ms(id: TopicId, source: &TopicSource<'_>) -> Option<u64> {
         | TopicId::Agenda
         | TopicId::Assistant
         | TopicId::Control
-        | TopicId::Notices => None,
+        | TopicId::Notices
+        | TopicId::ChatQueue => None,
     }
 }
 

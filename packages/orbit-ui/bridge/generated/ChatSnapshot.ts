@@ -5,6 +5,7 @@ import type { ChatMessage } from "./ChatMessage";
 import type { ChatPending } from "./ChatPending";
 import type { DeviceLink } from "./DeviceLink";
 import type { FeatureAvailability } from "./FeatureAvailability";
+import type { QueuedMessage } from "./QueuedMessage";
 import type { UiActionStatus } from "./UiActionStatus";
 import type { VoiceNoteAudioSnapshot } from "./VoiceNoteAudioSnapshot";
 import type { VoiceSnapshot } from "./VoiceSnapshot";
@@ -30,6 +31,21 @@ turn: Array<ChatMessage>, waiting_sessions?: { [key in string]?: string }, histo
  * first: shown, each with «Reintentar transcripción».
  */
 pending_voice?: Array<ChatMessage>, 
+/**
+ * The messages written in the open conversation while the agent was
+ * busy, oldest first, each with «Enviar ya» and «Quitar».
+ */
+queued?: Array<QueuedMessage>, 
+/**
+ * The messages waiting in other conversations, oldest first: listed
+ * apart under «En cola», each with «Quitar».
+ */
+queued_elsewhere?: Array<QueuedMessage>, 
+/**
+ * What the queue's ceiling counts, every conversation's messages
+ * included; absent while the queue's topic is not known.
+ */
+queued_total?: number, 
 /**
  * The last voice note the user asked to hear, once its audio arrived.
  */

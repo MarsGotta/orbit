@@ -7,6 +7,15 @@ English and Spanish; labels quoted below may use either language.
 
 ## [Unreleased]
 
+### Changed
+
+- What you write while the assistant works is queued instead of refused:
+  «Send» and Enter work, and the message waits «Queued» above the box, up to
+  4 messages, and goes when the turn ends, one per turn, in the conversation
+  where you wrote it. «Send now» interrupts the turn and sends that message at
+  once; «Remove» takes it out. A message the hub refuses comes back first with
+  the reason, and waits for you. The queue survives quitting Orbit.
+
 ## [0.18.4] - 2026-12-24
 
 ### Changed
