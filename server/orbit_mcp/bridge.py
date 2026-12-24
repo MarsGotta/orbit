@@ -15,7 +15,8 @@ def present_value(value):
 
 class WireModel(BaseModel):
     # Rust fixtures pin this boundary; additions require updating this consumer.
-    model_config = ConfigDict(strict=True, extra="forbid")
+    # A field named as the wire names it (`from`, a keyword) dumps by that name.
+    model_config = ConfigDict(strict=True, extra="forbid", serialize_by_alias=True)
 
 
 # Retains the existing 1024-character filter metadata budget, independently
@@ -38,6 +39,10 @@ MAX_PATH_BYTES = 1024
 # A search text: an APFS file name is at most 255 bytes, so a longer text
 # matches none. A copy of orbit_core::assistant_files::MAX_QUERY_BYTES.
 MAX_QUERY_BYTES = 256
+# Text one files_write carries: the page a read answers with, so a file is
+# written as it is read (create, then append). A copy of
+# orbit_core::assistant_files::MAX_FILE_WRITE_BYTES, compared by the guard.
+MAX_FILE_WRITE_BYTES = 48_000
 
 
 class EmptyParameters(WireModel):
@@ -221,6 +226,49 @@ class FilesReadParameters(WireModel):
     _bounded_path = field_validator("path")(bounded_path)
 
 
+def plain_text(value):
+    """What files_write writes: at most MAX_FILE_WRITE_BYTES of text without
+    a control character other than tab, line feed and carriage return (the
+    hub's body bound counts on it, and text files do not hold them)."""
+    size = len(value.encode("utf-8"))
+    if size > MAX_FILE_WRITE_BYTES:
+        expected = f"text of at most {MAX_FILE_WRITE_BYTES} bytes; write the rest with mode append"
+        context = {"field": "text", "expected": expected, "bytes": size}
+        raise PydanticCustomError(
+            "file_text", "Text too long", context | {"max_bytes": MAX_FILE_WRITE_BYTES}
+        )
+    control = next((c for c in value if c < " " and c not in "\t\n\r"), None)
+    if control is not None:
+        expected = "text without control characters other than tab, line feed and carriage return"
+        context = {"field": "text", "expected": expected, "code_point": ord(control)}
+        raise PydanticCustomError("file_text", "Not plain text", context)
+    return value
+
+
+class FilesWriteParameters(WireModel):
+    path: str
+    text: str
+    mode: Literal["create", "replace", "append"]
+
+    _bounded_path = field_validator("path")(bounded_path)
+    _plain_text = field_validator("text")(plain_text)
+
+
+class FilesPathParameters(WireModel):
+    """The one path of a new folder or of what goes to the Trash."""
+
+    path: str
+
+    _bounded_path = field_validator("path")(bounded_path)
+
+
+class FilesMoveParameters(WireModel):
+    from_path: str = Field(alias="from")
+    to: str
+
+    _bounded_path = field_validator("from_path", "to")(bounded_path)
+
+
 PARAMETER_MODELS = {
     "screenshot": ScreenshotParameters,
     "screen_sources": EmptyParameters,
@@ -231,6 +279,10 @@ PARAMETER_MODELS = {
     "files_list": FilesListParameters,
     "files_search": FilesSearchParameters,
     "files_read": FilesReadParameters,
+    "files_write": FilesWriteParameters,
+    "files_make_folder": FilesPathParameters,
+    "files_move": FilesMoveParameters,
+    "files_trash": FilesPathParameters,
 }
 
 
@@ -417,6 +469,8 @@ class FileEntry(WireModel):
     size_bytes: int | None = None
     modified_ms: int | None = None
     unavailable: FolderCause | None = None
+    # In the list of the folders themselves: what the assistant may do there.
+    level: Literal["read", "change"] | None = None
 
 
 class FilesListResult(WireModel):
@@ -498,6 +552,48 @@ class FilesReadResult(WireModel):
         return self
 
 
+class FilesChangedResult(WireModel):
+    """What a change did, tagged by `change`, with the canonical paths."""
+
+    change: Literal["written", "folder_made", "moved", "trashed"]
+    path: str | None = None
+    mode: Literal["create", "replace", "append"] | None = None
+    bytes_written: int | None = None
+    size_bytes: int | None = None
+    from_path: str | None = Field(default=None, alias="from")
+    to: str | None = None
+    trashed_to: str | None = None
+
+    @model_validator(mode="after")
+    def complete_change(self):
+        required = {
+            "written": ("path", "mode", "bytes_written", "size_bytes"),
+            "folder_made": ("path",),
+            "moved": ("from_path", "to"),
+            "trashed": ("path", "trashed_to"),
+        }[self.change]
+        for field in required:
+            if getattr(self, field) is None:
+                raise PydanticCustomError(
+                    "file_content",
+                    "Incomplete change",
+                    {"field": field, "expected": f"field of {self.change}"},
+                )
+        return self
+
+
+class FilesWriteResult(FilesChangedResult): ...
+
+
+class FilesMakeFolderResult(FilesChangedResult): ...
+
+
+class FilesMoveResult(FilesChangedResult): ...
+
+
+class FilesTrashResult(FilesChangedResult): ...
+
+
 RESULT_MODELS = {
     "screenshot": ScreenshotResult,
     "screen_sources": ScreenSourcesResult,
@@ -508,6 +604,10 @@ RESULT_MODELS = {
     "files_list": FilesListResult,
     "files_search": FilesSearchResult,
     "files_read": FilesReadResult,
+    "files_write": FilesWriteResult,
+    "files_make_folder": FilesMakeFolderResult,
+    "files_move": FilesMoveResult,
+    "files_trash": FilesTrashResult,
 }
 
 
@@ -562,6 +662,7 @@ def validation_detail(error, prefix):
         "folder_path",
         "search_query",
         "file_content",
+        "file_text",
     }:
         field = context["field"]
         expected = context.get("expected", expected)

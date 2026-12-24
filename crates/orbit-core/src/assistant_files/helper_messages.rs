@@ -31,6 +31,10 @@ pub struct Entry {
     /// In the list of the folders themselves: why this one cannot be read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unavailable: Option<FolderCause>,
+    /// In the list of the folders themselves: what the assistant may do in
+    /// it, so it knows where it can write before trying.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level: Option<super::FolderLevel>,
 }
 
 /// The helper's answer to `assistant_files_list`: entries sorted by name,

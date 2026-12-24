@@ -149,6 +149,16 @@ impl TimedReader {
     }
 
     #[track_caller]
+    pub(super) fn load_assistant_folder_levels(
+        &self,
+    ) -> Result<orbit_core::assistant_files::FolderLevels> {
+        self.timed(
+            Location::caller(),
+            ReadOnlyStore::load_assistant_folder_levels,
+        )
+    }
+
+    #[track_caller]
     pub(super) fn load_call_preference(
         &self,
     ) -> Result<Option<orbit_core::call_detection::CallPreference>> {

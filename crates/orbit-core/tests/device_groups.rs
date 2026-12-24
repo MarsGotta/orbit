@@ -75,7 +75,11 @@ fn the_registry_names_the_group_of_every_order_the_hub_relays_as_rust_does() -> 
             "calendar_read": "calendar",
             "files_list": "folders",
             "files_search": "folders",
-            "files_read": "folders"
+            "files_read": "folders",
+            "files_write": "folders",
+            "files_make_folder": "folders",
+            "files_move": "folders",
+            "files_trash": "folders"
         })
     );
     assert_eq!(registered("DEVICE_CAPABILITY_GROUPS")?, rust);

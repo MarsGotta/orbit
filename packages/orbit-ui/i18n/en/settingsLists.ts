@@ -5,19 +5,32 @@ const number = (value: number) => value.toLocaleString(getLocale());
 
 /** Settings' lists: the assistant's folders and what a detected call does. */
 export const settingsLists = {
-  // The assistant's folders: choosing one in the macOS panel is the whole
-  // permission; nothing here switches it on or off.
+  // The assistant's folders: choosing one in the macOS panel, and its level,
+  // is the whole permission; nothing here switches it on or off.
   folders: {
-    section: "Folders they can read",
-    help: "Shared by all your assistants. They can read these files, never change them.",
+    section: "Your assistants’ folders",
+    help: "Shared by all your assistants. With “Read only” they can read the files. With “Read and change” they can also create, edit, move and send them to the Trash.",
     count: (count: number, max: number) =>
       `${numberFormat().format(count)} of ${numberFormat().format(max)}`,
     add: "Add folder",
     opening: "Opening…",
     remove: (name: string) => `Remove ${name}`,
     removeLabel: "Remove",
-    empty: "No folders yet. Add one for your assistants to read.",
-    accessible: "Readable",
+    empty: "No folders yet. Add one for your assistants to use.",
+    accessible: "Available",
+    levels: { read: "Read only", change: "Read and change" },
+    level: (name: string) => `What they can do in ${name}`,
+    renewing: "Asking macOS for permission to change it…",
+    levelsUnreadable: "Couldn’t read its saved level: it counts as “Read only”.",
+    levelRefused: {
+      readd: "Add the folder again.",
+      helperNotRunning: "Couldn’t change it: Orbit’s helper isn’t running.",
+      helperRestarted: "Couldn’t change it: Orbit’s helper restarted. Try again.",
+      timeout: (seconds: number) =>
+        `Couldn’t change it: macOS didn’t answer within ${numberFormat().format(seconds)} s. Try again.`,
+      helperFailed: (code: string) => `Couldn’t change it: macOS didn’t allow it (${code}).`,
+      notSaved: "Couldn’t save the level. Try again.",
+    },
     unknown: "Checking…",
     unreadable: "Couldn’t read saved folders.",
     full: (max: number) =>

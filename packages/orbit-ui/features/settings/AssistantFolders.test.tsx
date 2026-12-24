@@ -45,7 +45,7 @@ function renderSettings(folders: unknown, send = vi.fn()) {
   return send;
 }
 
-it("lists each folder by name and place, with whether it opens, and sends add and remove orders", () => {
+it("lists each folder by name, place and level, with whether it opens, and sends add and remove orders", () => {
   const send = renderSettings({
     state: "known",
     max: 8,
@@ -62,9 +62,12 @@ it("lists each folder by name and place, with whether it opens, and sends add an
       { id: "c", path: "/Users/ejemplo/Fotos", access: { state: "unknown" } },
     ],
   });
-  const section = screen.getByRole("region", { name: "Carpetas que pueden leer" });
+  const section = screen.getByRole("region", { name: "Carpetas de tus asistentes" });
   expect(within(section).getByText("3 de 8")).toBeTruthy();
-  expect(section.textContent).toContain("ProyectosDocumentos › ProyectosSe puede leer");
+  // Name, place, its level and whether it opens, in the order the row shows them.
+  expect(section.textContent).toContain(
+    "ProyectosDocumentos › ProyectosSolo leerLeer y cambiarDisponible",
+  );
   // The error is said inside its row, with what fixes it.
   const lost = within(section).getByText("Disco «Disco» › Notas").closest("[data-warn]");
   expect(lost?.textContent).toContain(
@@ -100,7 +103,7 @@ it("shows a list it could not read as unreadable, never as empty", () => {
 
 it("shows the folders' shape while the daemon has not reported them", () => {
   renderSettings({ state: "unknown", max: 8, folders: [] });
-  const section = screen.getByRole("region", { name: "Carpetas que pueden leer" });
+  const section = screen.getByRole("region", { name: "Carpetas de tus asistentes" });
   expect(section.querySelector("[aria-busy='true']")).toBeTruthy();
   expect(screen.queryByText(/Todavía no hay carpetas/)).toBeNull();
 });

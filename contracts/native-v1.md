@@ -456,23 +456,34 @@ Sources: [AXPosition](https://developer.apple.com/documentation/applicationservi
 
 ### Assistant folders
 
-These five commands never take the general command lane: a panel waits for a
+These ten commands never take the general command lane: a panel waits for a
 person and a search walks the disk, and neither may delay a recording. The
 daemon sends one of each at a time. The privacy latch refuses them.
 
 - `assistant_folder_pick {}` opens `NSOpenPanel` for one folder and returns
-  `{state:"chosen",path,bookmark_base64}` (a security-scoped, read-only
+  `{state:"chosen",path,bookmark_base64}` (a security-scoped bookmark,
+  without `.securityScopeAllowOnlyReadAccess`: Orbit is not sandboxed, and a
+  folder's level is enforced by the daemon and this helper, not by the
   bookmark; a plain one where macOS makes no scoped bookmark) or
   `{state:"cancelled"}`. A second panel while one is open is
   `assistant_folder_panel_busy`.
-- `assistant_folders {folders:[{id,bookmark_base64}],path?}` opens each
+- `assistant_folders {folders:[{id,bookmark_base64}],path?,entries?}` opens each
   bookmark (starting its security-scoped access for this order only) and
   answers `{folders:[{state:"accessible",id,path,renewed_bookmark_base64?} |
   {state:"unavailable",id,cause}],requested?}`. `path` is canonical
   (`realpath`); a stale bookmark is renewed. `requested` is
   `{state:"found",path,kind,size_bytes,modified_ms?}`, `{state:"not_found"}`
-  or `{state:"unavailable",cause}`. The helper does not decide containment:
-  the daemon does, on these canonical paths.
+  or `{state:"unavailable",cause}`. With `entries` (a change's paths), it
+  also answers `entries`, in their order: each path's folder resolved with
+  `realpath` and its last name described with `lstat`, never followed —
+  `{state:"found",path,kind,size_bytes,modified_ms?}` (`kind:"link"` for a
+  link), `{state:"parent_found",parent}` when nothing is there yet,
+  `{state:"not_found"}` when its folder does not exist, or
+  `{state:"unavailable",cause}`. The helper does not decide containment or
+  level: the daemon does, on these canonical paths.
+- `assistant_folder_renew {folder}` opens the bookmark and answers
+  `{path,bookmark_base64}`, a new bookmark made without read-only scope, before
+  the daemon keeps a folder at «Leer y cambiar».
 - `assistant_files_list {folder,path,after_index,max_entries}`,
   `assistant_files_search {roots:[{folder,path}],query,content,limits}` and
   `assistant_files_read {folder,path,read}` run only on a path the daemon
@@ -482,8 +493,20 @@ daemon sends one of each at a time. The privacy latch refuses them.
   is `{as:"text",after_index,max_bytes}`, `{as:"pdf",after_page,after_index,
   max_bytes,max_pages}` or `{as:"image",max_png_bytes,max_width,max_height}`;
   every bound travels in the command, so the helper keeps no copy of it.
+- `assistant_files_write {target,text,mode}`, `assistant_files_make_folder
+  {target}`, `assistant_files_move {from,to}` and `assistant_files_trash
+  {target}` change a place the daemon admitted, `target` being
+  `{folder,parent,name}`. The helper opens `parent` only while it is still
+  canonical, with `O_DIRECTORY|O_NOFOLLOW`, checks it again with `F_GETPATH`,
+  and works from that descriptor: `create` is `openat(O_CREAT|O_EXCL)`,
+  `replace` a new file beside it renamed over it with `renameat`, `append`
+  `O_APPEND` (undone with `ftruncate` when it stops part way), a folder
+  `mkdirat`, a move `renameatx_np` with `RENAME_EXCL` (`EEXIST` and `EXDEV`
+  refused), the Trash `FileManager.trashItem`. A link is never written through
+  nor moved. Each answers `{change,…}` as `hub-v1.md` («Assistant folders»)
+  says; a move's refusal names which of its paths in `detail.path`.
 
-Refusals use `ok:false` with `assistant_file_unavailable {cause}` or
+Refusals use `ok:false` with `assistant_file_unavailable {cause,path?}` or
 `assistant_folder_unavailable {id,cause}`, the causes of `hub-v1.md`
 («Assistant folders»). Fixtures: `commands/assistant_*.json` and
 `results/assistant_*.json`. No path or content is logged.

@@ -32,8 +32,11 @@ from pydantic import Field, ValidationError
 from .assistant.access import CAPABILITY_GROUP
 from .assistant.skills import MAX_NAME_CHARS
 from .bridge_outcomes import (
+    FILE_CHANGES,
+    JOURNALED,
     RESULT_PROTOCOL,
     action_outcome,
+    change_outcome,
     failure,
     publish_failed,
     receipt_lost,
@@ -83,6 +86,23 @@ ACTION_ENVELOPE_BYTES = 235
 REQUEST_BYTES = MAX_ACTION_BYTES + ACTION_ENVELOPE_BYTES
 # Preserve the old gate for requests that do not carry an action.
 NON_ACTION_REQUEST_BYTES = 8192
+# A change to the assistant's folders carries up to 48,000 bytes of text
+# (`MAX_FILE_WRITE_BYTES`) and a path of up to 1,024 (`MAX_PATH_BYTES`); a
+# move, two paths and no text. Measured worst case once `canonical` encodes
+# it (ensure_ascii=False, so non-ASCII text stays UTF-8): two bytes for each
+# byte of text (`"`, `\`, tab, line feed and carriage return; orbit-mcp and
+# the Mac refuse every other control character, whose escape takes six), six
+# for each byte of the path (`\u0001`…), and a 945-byte envelope with a
+# 128-character device id of control characters and a 32-character agent id
+# (`test_a_file_change_body_fits_at_its_worst`). 103,089 bytes, under the
+# hub's 128 KiB frame. It bounds the private HTTP allocation, not a file.
+FILE_CHANGE_ENVELOPE_BYTES = 945
+FILE_CHANGE_REQUEST_BYTES = 2 * 48_000 + 6 * 1024 + FILE_CHANGE_ENVELOPE_BYTES
+# What one request body may hold, by capability: an action, a file change or
+# anything else.
+BODY_BYTES = {"perform_action": REQUEST_BYTES} | dict.fromkeys(
+    FILE_CHANGES, FILE_CHANGE_REQUEST_BYTES
+)
 # Two at once, not more: the Mac serves one request at a time by design, so a
 # deeper queue here would only buy longer waits and a fuller memory.
 CONCURRENT_REQUESTS = 2
@@ -270,7 +290,7 @@ class BridgeService:
             self.bridge.open(request_id, request.device_id, request.capability, self.monotonic())
         except BridgeRefused as refusal:
             raise BridgeError(429, refusal.code, refusal.numbers) from None
-        if request.capability == "perform_action":
+        if request.capability in JOURNALED:
             try:
                 write = self.store.operations.reserve if reserve is None else reserve
                 write(request.device_id, request_id, request.model_dump(mode="json"))
@@ -305,10 +325,9 @@ class BridgeService:
             ) from None
         except (ValueError, TypeError, UnicodeError, RecursionError):
             raise BridgeError(400, "invalid_request") from None
-        if request.capability != "perform_action" and len(body) > NON_ACTION_REQUEST_BYTES:
-            raise BridgeError(
-                400, "invalid_request", {"bytes": len(body), "max_bytes": NON_ACTION_REQUEST_BYTES}
-            )
+        limit = BODY_BYTES.get(request.capability, NON_ACTION_REQUEST_BYTES)
+        if len(body) > limit:
+            raise BridgeError(400, "invalid_request", {"bytes": len(body), "max_bytes": limit})
         return request
 
     def _device_frame(self, request, request_id):
@@ -396,7 +415,7 @@ class BridgeService:
             self.bridge.resolve(request_id, request.device_id)
             self.store.operations.finish(request.device_id, request_id, publish_failed())
         else:
-            task = asyncio.create_task(self._finish_action(request.device_id, request_id, waiter))
+            task = asyncio.create_task(self._finish_action(request, request_id, waiter))
             self._action_tasks.add(task)
             task.add_done_callback(self._action_tasks.discard)
             self._active_action_operations.add(request_id)
@@ -404,8 +423,12 @@ class BridgeService:
             # Wait for the journal writer, not just the reply: both entry points
             # must expose the same durable result. asyncio.wait leaves the task
             # running at timeout or caller cancellation; it never repeats input.
+            # A file change is waited for whole (its task ends at its reply's
+            # deadline): its outcome has no other read.
             inline_wait = (
-                self.configuration.action_inline_wait_seconds
+                None
+                if request.capability in FILE_CHANGES
+                else self.configuration.action_inline_wait_seconds
                 if self.configuration is not None
                 else ACTION_INLINE_WAIT_MS / 1000
             )
@@ -431,24 +454,26 @@ class BridgeService:
             },
         )
 
-    async def _finish_action(self, device_id: str, operation_id: str, waiter) -> None:
+    async def _finish_action(self, request, operation_id: str, waiter) -> None:
+        device_id, capability = request.device_id, request.capability
+        outcome = change_outcome if capability in FILE_CHANGES else action_outcome
         try:
             answer = await self.wait_for_reply(waiter, ACTION_REPLY_TIMEOUT_SECONDS)
             self.store.devices.mark_seen(device_id, self.timestamp() / 1000)
             self.store.operations.finish(
                 device_id,
                 operation_id,
-                {**action_outcome(answer), "device_version": answer.get("device_version")},
+                {**outcome(answer), "device_version": answer.get("device_version")},
             )
         except asyncio.CancelledError:
             raise
         except TimeoutError:
             self.bridge.expire(self.monotonic(), operation_id)
-            deadline_ms = int(ACTION_REPLY_TIMEOUT_SECONDS * 1000)
-            self.store.operations.finish(device_id, operation_id, reply_timeout(deadline_ms))
+            timeout = reply_timeout(int(ACTION_REPLY_TIMEOUT_SECONDS * 1000), capability)
+            self.store.operations.finish(device_id, operation_id, timeout)
         except Exception:  # noqa: BLE001 - operation stays unknown rather than being retried
             report(event="device_action_receipt_failed", code="receipt_lost", device=device_id)
-            self.store.operations.finish(device_id, operation_id, receipt_lost())
+            self.store.operations.finish(device_id, operation_id, receipt_lost(capability))
         finally:
             self.waiters.pop(operation_id, None)
             self.bridge.resolve(operation_id, device_id)
@@ -577,7 +602,9 @@ def mount(app, service, transport_allowed):
     route(
         PATH,
         request_device,
-        REQUEST_BYTES,
+        # The largest body any capability may have; `parse_request` holds each
+        # to its own (`BODY_BYTES`).
+        max(REQUEST_BYTES, FILE_CHANGE_REQUEST_BYTES),
         requests=service.requests,
         methods=["POST", "GET", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"],
     )

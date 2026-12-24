@@ -56,6 +56,9 @@ impl Runtime {
             }
             Command::AssistantFolderAdd => self.add_assistant_folder()?,
             Command::AssistantFolderRemove { id } => self.remove_assistant_folder(&id).await?,
+            Command::AssistantFolderSetLevel(order) => {
+                self.set_assistant_folder_level(order).await?
+            }
             off_loop_orders!()
             | device_orders!()
             | recording_orders!()

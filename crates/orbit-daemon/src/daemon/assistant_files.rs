@@ -1,21 +1,25 @@
 //! The assistant's folders: chosen in the macOS panel, kept encrypted with
-//! their bookmarks, checked by the helper, and read for Deimos's `files_*`
-//! requests.
+//! their bookmarks and levels, checked by the helper, and read or changed for
+//! Deimos's `files_*` requests.
 //!
-//! The panel choice is the user's whole decision: nothing here asks again,
-//! expires or switches the folders off. Every request takes two steps with the
-//! helper. The first opens the bookmarks and resolves the path asked for —
-//! links and `..` followed on the Mac — and `orbit_core::assistant_files::admit`
-//! decides on the answer, without the disk; only an admitted canonical path
-//! reaches the second step, which lists, searches or reads it. Read-only.
+//! The panel choice and the level chosen in Ajustes are the user's whole
+//! decision: nothing here asks again, expires or switches the folders off.
+//! Every request takes two steps with the helper. The first opens the
+//! bookmarks and resolves the path asked for — links and `..` followed on the
+//! Mac — and `orbit_core::assistant_files::admit` (or `admit_change`, with
+//! each folder's level) decides on the answer, without the disk; only an
+//! admitted canonical path reaches the second step, which lists, searches,
+//! reads or changes it (`changes`). A change whose answer is lost is said to
+//! be unknown, never repeated.
 //!
 //! Paths and file contents never enter the daemon's log: only codes.
 use super::{BridgeAsk, BridgeKind, Runtime, hub};
 use anyhow::{Context, Result};
 use orbit_core::assistant_files::{
-    self as files, Admitted, Asked, ContentKind, Entry, EntryKind, Folder, FolderAccess,
-    FolderBookmark, FolderCause, FolderReport, FolderView, FoldersReply, ListReply, PickReply,
-    ReadAs, ReadReply, SearchLimits, SearchReply, SearchRoot,
+    self as files, Admitted, AdmittedChange, Asked, ChangeInterruption, ContentKind, Entry,
+    EntryKind, Folder, FolderAccess, FolderBookmark, FolderCause, FolderLevels, FolderReport,
+    FolderView, FoldersReply, LevelState, ListReply, PickReply, ReadAs, ReadReply, SearchLimits,
+    SearchReply, SearchRoot, WriteMode,
 };
 use orbit_core::notice::{Notice, NoticeCode, NoticeKey};
 use orbit_core::refusal::{Expected, Operation, Parameter, Refusal};
@@ -29,8 +33,9 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
+mod changes;
 mod folders;
-
+mod levels;
 mod steps;
 
 /// What a `files_*` request asked, validated before the helper hears of it.
@@ -49,6 +54,22 @@ pub(super) enum FilesAsk {
         path: String,
         after_index: u64,
         after_page: u32,
+    },
+    /// The four that change something, already checked (`changes::ask`).
+    Write {
+        path: String,
+        text: String,
+        mode: WriteMode,
+    },
+    MakeFolder {
+        path: String,
+    },
+    Move {
+        from: String,
+        to: String,
+    },
+    Trash {
+        path: String,
     },
 }
 
@@ -82,6 +103,10 @@ impl FilesAsk {
                 after_index: parameters.after_index.unwrap_or(0),
                 after_page: parameters.after_page.unwrap_or(0),
             },
+            BridgeRequest::FilesWrite { .. }
+            | BridgeRequest::FilesMakeFolder { .. }
+            | BridgeRequest::FilesMove { .. }
+            | BridgeRequest::FilesTrash { .. } => return changes::ask(request).map(Some),
             BridgeRequest::Screenshot { .. }
             | BridgeRequest::ScreenSources { .. }
             | BridgeRequest::SelectedText { .. }
@@ -95,18 +120,28 @@ impl FilesAsk {
         Ok(Some(ask))
     }
 
+    /// The path a read names, or the first a change names (a move's `from`).
     fn path(&self) -> Option<&str> {
         match self {
             Self::List { path, .. } | Self::Search { path, .. } => path.as_deref(),
-            Self::Read { path, .. } => Some(path),
+            Self::Read { path, .. }
+            | Self::Write { path, .. }
+            | Self::MakeFolder { path }
+            | Self::Trash { path } => Some(path),
+            Self::Move { from, .. } => Some(from),
         }
     }
 
+    /// What a read asks of its path; a change is decided by `changes`.
     fn asked(&self) -> Asked {
         match self {
             Self::List { .. } => Asked::List,
             Self::Search { .. } => Asked::Search,
-            Self::Read { .. } => Asked::Read,
+            Self::Read { .. }
+            | Self::Write { .. }
+            | Self::MakeFolder { .. }
+            | Self::Move { .. }
+            | Self::Trash { .. } => Asked::Read,
         }
     }
 }
@@ -124,6 +159,9 @@ enum Stage {
         admitted: Option<Admitted>,
         open: Vec<(String, String)>,
     },
+    /// The admitted change is with the helper: from here on, an answer that
+    /// does not come leaves its outcome unknown.
+    Changing { changes: Vec<AdmittedChange> },
 }
 
 #[derive(Debug, Clone)]
@@ -144,6 +182,13 @@ struct InFlight {
 pub(super) struct FilesHandle {
     /// `None` until read from the store; an unreadable row is its cause.
     folders: Option<Result<Vec<Folder>, String>>,
+    /// Each folder's level, read with the folders; an unreadable row is its
+    /// cause, and every folder is then `Read`.
+    levels: Option<Result<FolderLevels, String>>,
+    /// The one bookmark being renewed to raise a folder to `Change`.
+    renewal: Option<levels::Renewal>,
+    /// What Ajustes says beside a level after the last change of it.
+    level_states: BTreeMap<String, LevelState>,
     /// The last word on each folder, by id; absent is unknown, never «no».
     access: BTreeMap<String, FolderAccess>,
     /// The panel the helper has open.
@@ -164,7 +209,17 @@ impl Runtime {
         self.files.access.clear();
         self.files.pick = None;
         self.files.check = None;
+        let restarted = matches!(cause, Refusal::ReadInterrupted { .. });
+        self.files.renewal_lost(restarted);
         if let Some(request) = self.files.request.take() {
+            let cause = changes::unknown(&request, || {
+                if restarted {
+                    ChangeInterruption::HelperRestarted
+                } else {
+                    ChangeInterruption::HelperGone
+                }
+            })
+            .unwrap_or(cause);
             self.refuse_files(&request.ask_id, cause);
         }
     }
@@ -193,7 +248,10 @@ impl Runtime {
         }
         let bookmarks: Vec<FolderBookmark> = saved.iter().map(FolderBookmark::from).collect();
         let mut fields = json!({ "folders": bookmarks });
-        if let Some(path) = request.path() {
+        let entries = changes::entries(&request);
+        if !entries.is_empty() {
+            fields["entries"] = json!(entries);
+        } else if let Some(path) = request.path() {
             fields["path"] = Value::from(path);
         }
         let native_id = self
@@ -214,6 +272,7 @@ impl Runtime {
     /// counted from its start, is refused with both numbers, so the folders'
     /// bridge slot is free before the hub gives up.
     pub(super) fn check_files_timeout(&mut self) {
+        self.files.check_renewal_timeout();
         let expired = self
             .files
             .request
@@ -223,15 +282,19 @@ impl Runtime {
             return;
         }
         if let Some(request) = self.files.request.take() {
-            self.refuse_files(
-                &request.ask_id,
-                Refusal::Timeout {
-                    operation: Operation::Files,
-                    waited_ms: u64::try_from(request.started.elapsed().as_millis())
-                        .unwrap_or(u64::MAX),
-                    deadline_ms: files::HELPER_REQUEST_TIMEOUT_MS,
-                },
-            );
+            let waited_ms =
+                u64::try_from(request.started.elapsed().as_millis()).unwrap_or(u64::MAX);
+            let deadline_ms = files::HELPER_REQUEST_TIMEOUT_MS;
+            let refusal = changes::unknown(&request, || ChangeInterruption::Timeout {
+                waited_ms,
+                deadline_ms,
+            })
+            .unwrap_or(Refusal::Timeout {
+                operation: Operation::Files,
+                waited_ms,
+                deadline_ms,
+            });
+            self.refuse_files(&request.ask_id, refusal);
         }
     }
 
@@ -270,6 +333,12 @@ impl Runtime {
             self.on_folder_picked(&response).await?;
             return Ok(true);
         }
+        if self.files.is_renewal(&response.id) {
+            if !self.files.on_renewed(&self.store_actor, &response).await {
+                self.log("assistant_folder_level_unsaved", &[]);
+            }
+            return Ok(true);
+        }
         if self.files.check.as_deref() == Some(response.id.as_str()) {
             self.files.check = None;
             match Self::folders_reply(&response) {
@@ -297,6 +366,11 @@ impl Runtime {
                 let open = open.clone();
                 self.on_worked(&request, admitted.as_ref(), &open, &response)
                     .await
+            }
+            Stage::Changing { changes } => {
+                self.files.note_step_folder(&request, &response);
+                changes::changed(&request, changes, &response)
+                    .map(|result| self.answer_files(&request.ask_id, result))
             }
         };
         if let Err(refusal) = outcome {
@@ -356,9 +430,14 @@ impl Runtime {
                 }
             }
             "assistant_file_unavailable" => {
+                // A move's helper names which of its two paths failed.
+                let path = detail
+                    .and_then(|detail| detail.get("path"))
+                    .and_then(Value::as_str)
+                    .or(request.ask.path());
                 match cause.and_then(|cause| serde_json::from_value(cause).ok()) {
                     Some(cause) => Refusal::FileUnavailable {
-                        path: request.ask.path().unwrap_or_default().to_owned(),
+                        path: path.unwrap_or_default().to_owned(),
                         cause,
                     },
                     None => invalid_detail("assistant_file_unavailable"),
@@ -406,36 +485,6 @@ impl crate::daemon::assistant::AssistantHandle {
 }
 
 impl FilesHandle {
-    /// The folders as the control topic publishes them.
-    pub(super) fn folders_knowledge(&self) -> Knowledge<Vec<FolderView>> {
-        match &self.folders {
-            None => Knowledge::Unknown {
-                why: TopicPending::NotObservedYet,
-            },
-            Some(Err(cause)) => Knowledge::Absent {
-                refusal: Refusal::StorageFailed {
-                    operation: Operation::Files,
-                    cause: Some(cause.clone().into()),
-                },
-            },
-            Some(Ok(folders)) => Knowledge::Present {
-                value: folders
-                    .iter()
-                    .map(|folder| FolderView {
-                        id: folder.id.clone(),
-                        path: folder.path.clone(),
-                        access: self
-                            .access
-                            .get(&folder.id)
-                            .cloned()
-                            .unwrap_or(FolderAccess::Unknown),
-                    })
-                    .collect(),
-                as_of_ms: None,
-            },
-        }
-    }
-
     /// A folder the second step could not open is said in Ajustes as the
     /// first step's report would have said it.
     fn note_step_folder(&mut self, request: &InFlight, response: &NativeResponseFields) {

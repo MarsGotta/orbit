@@ -40,7 +40,8 @@ package enum CalendarBridge {
              .playbackClip, .applicationSources,
              .screenSources, .screenshot, .selectedText,
              .assistantFolderPick, .assistantFolders, .assistantFilesList, .assistantFilesSearch,
-             .assistantFilesRead, .windowText, .photoJPEG:
+             .assistantFilesRead, .assistantFolderRenew, .assistantFilesWrite, .assistantFilesMakeFolder,
+             .assistantFilesMove, .assistantFilesTrash, .windowText, .photoJPEG:
             throw CalendarFailure.invalidRequest
         }
     }

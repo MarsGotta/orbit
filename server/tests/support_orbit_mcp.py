@@ -97,10 +97,15 @@ TOOL_NAMES = (
     "orbit_notes_search",
     "orbit_note_read",
     "orbit_notes_index",
-    # The folders the user gave the assistant, read-only.
+    # The folders the user gave the assistant: read in any, changed in those
+    # at «Read and change».
     "orbit_files_list",
     "orbit_files_search",
     "orbit_files_read",
+    "orbit_files_write",
+    "orbit_files_make_folder",
+    "orbit_files_move",
+    "orbit_files_trash",
     # A file the user attached to a message.
     "orbit_attachment",
     # The agent's own enabled skills, kept by the hub.

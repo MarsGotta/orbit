@@ -67,6 +67,10 @@ fn every_bridge_capability_has_a_consumed_request_and_both_replies() -> Result<(
                         | ("files_list", BridgeResult::FilesList(_))
                         | ("files_search", BridgeResult::FilesSearch(_))
                         | ("files_read", BridgeResult::FilesRead(_))
+                        | (
+                            "files_write" | "files_make_folder" | "files_move" | "files_trash",
+                            BridgeResult::FilesChanged(_)
+                        )
                 );
                 assert!(shape_matches, "wrong result for {name}");
             }

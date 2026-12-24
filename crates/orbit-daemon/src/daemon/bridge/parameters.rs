@@ -32,7 +32,8 @@ pub(super) fn invalid_parameter_refusal(raw: &Value, capability: Capability) -> 
 fn failing_field(parameters: Option<&Value>, capability: Capability) -> String {
     use orbit_core::wire::bridge::{
         CalendarReadParameters, ControlToolsParameters, EmptyParameters, FilesListParameters,
-        FilesReadParameters, FilesSearchParameters, PerformActionParameters, ScreenshotParameters,
+        FilesMakeFolderParameters, FilesMoveParameters, FilesReadParameters, FilesSearchParameters,
+        FilesTrashParameters, FilesWriteParameters, PerformActionParameters, ScreenshotParameters,
         SelectedTextParameters,
     };
     fn path<T: serde::de::DeserializeOwned>(value: &Value) -> Option<String> {
@@ -55,6 +56,10 @@ fn failing_field(parameters: Option<&Value>, capability: Capability) -> String {
         Capability::FilesList => path::<FilesListParameters>(parameters),
         Capability::FilesSearch => path::<FilesSearchParameters>(parameters),
         Capability::FilesRead => path::<FilesReadParameters>(parameters),
+        Capability::FilesWrite => path::<FilesWriteParameters>(parameters),
+        Capability::FilesMakeFolder => path::<FilesMakeFolderParameters>(parameters),
+        Capability::FilesMove => path::<FilesMoveParameters>(parameters),
+        Capability::FilesTrash => path::<FilesTrashParameters>(parameters),
     }
     .unwrap_or_else(|| "parameters".into());
     if capability == Capability::CalendarRead {
@@ -109,7 +114,11 @@ pub(super) fn unknown_capture_filter(raw: &Value, capability: Capability) -> Opt
         | Capability::CalendarRead
         | Capability::FilesList
         | Capability::FilesSearch
-        | Capability::FilesRead => return None,
+        | Capability::FilesRead
+        | Capability::FilesWrite
+        | Capability::FilesMakeFolder
+        | Capability::FilesMove
+        | Capability::FilesTrash => return None,
     };
     let parameters = raw.get("parameters")?.as_object()?;
     let key = parameters

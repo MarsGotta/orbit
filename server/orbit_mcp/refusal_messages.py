@@ -170,6 +170,10 @@ ERROR_MESSAGES = {
     "folder_unavailable": "That assistant folder cannot be opened now.",
     "file_unavailable": "That file in the assistant's folders cannot be read as requested.",
     "file_too_large": "That file is larger than Orbit reads for its type.",
+    "folder_read_only": "That folder is at «Read only»: the assistant can read it but not change it.",
+    "folder_root": "A folder the Orbit user gave the assistant is never moved, renamed or sent to the Trash.",
+    "file_change_unknown": "It is not known whether that change was applied on the Mac. Check with orbit_files_list or orbit_files_read before repeating it.",
+    "files_change_unsupported": "Orbit on that Mac is older and cannot change files; it has to be updated.",
     "plugin_call_too_large": "The plugin call is larger than the stated maximum; it never reached the hub. Send a smaller input.",
     "plugin_response_too_large": "The plugin's call reached the hub and may have taken effect; its answer is larger than the stated maximum the device reads, and nothing of it was delivered. Check its outcome before calling again.",
     # A folder request that ended without an answer: nothing to check after

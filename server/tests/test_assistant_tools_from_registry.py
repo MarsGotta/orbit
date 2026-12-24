@@ -42,7 +42,15 @@ TODAY_TOOLS = {
     "control": ("orbit_control_tools", "orbit_perform_action", "orbit_action_result"),
     "calendar": ("orbit_calendar",),
     "meetings": ("orbit_meetings", "orbit_transcript", "orbit_note"),
-    "files": ("orbit_files_list", "orbit_files_search", "orbit_files_read"),
+    "files": (
+        "orbit_files_list",
+        "orbit_files_search",
+        "orbit_files_read",
+        "orbit_files_write",
+        "orbit_files_make_folder",
+        "orbit_files_move",
+        "orbit_files_trash",
+    ),
     "generated_ui": ("emit_ui", "ui_components"),
     "notes": NOTES_TOOLS,
 }

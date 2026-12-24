@@ -44,6 +44,10 @@ fn request_name(request: &BridgeRequest) -> &'static str {
         BridgeRequest::FilesList { .. } => "files_list",
         BridgeRequest::FilesSearch { .. } => "files_search",
         BridgeRequest::FilesRead { .. } => "files_read",
+        BridgeRequest::FilesWrite { .. } => "files_write",
+        BridgeRequest::FilesMakeFolder { .. } => "files_make_folder",
+        BridgeRequest::FilesMove { .. } => "files_move",
+        BridgeRequest::FilesTrash { .. } => "files_trash",
     }
 }
 
@@ -60,6 +64,10 @@ fn asked_code(ask: &BridgeAsk) -> &'static str {
         Capability::FilesList => "files_list",
         Capability::FilesSearch => "files_search",
         Capability::FilesRead => "files_read",
+        Capability::FilesWrite => "files_write",
+        Capability::FilesMakeFolder => "files_make_folder",
+        Capability::FilesMove => "files_move",
+        Capability::FilesTrash => "files_trash",
     }
 }
 
@@ -107,7 +115,11 @@ fn ask_fields(request: BridgeRequest) -> Result<AskFields, Refusal> {
         BridgeRequest::ScreenSources { .. }
         | BridgeRequest::FilesList { .. }
         | BridgeRequest::FilesSearch { .. }
-        | BridgeRequest::FilesRead { .. } => AskFields::default(),
+        | BridgeRequest::FilesRead { .. }
+        | BridgeRequest::FilesWrite { .. }
+        | BridgeRequest::FilesMakeFolder { .. }
+        | BridgeRequest::FilesMove { .. }
+        | BridgeRequest::FilesTrash { .. } => AskFields::default(),
     })
 }
 

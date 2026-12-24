@@ -6,6 +6,7 @@ import type { AssistantFoldersSnapshot } from "../../bridge/generated/AssistantF
 import type { FolderAccess } from "../../bridge/generated/FolderAccess";
 import type { FolderView } from "../../bridge/generated/FolderView";
 import { Button } from "../../design/Button";
+import { causeText, FolderLevelChoice } from "./FolderLevelChoice";
 
 import { Group, List, SkeletonRows } from "../../shared/SettingsLayout";
 import styles from "./SettingsView.module.css";
@@ -19,21 +20,8 @@ export function accessText(access: FolderAccess): string {
       return getCopy().folders.accessible;
     case "unknown":
       return getCopy().folders.unknown;
-    case "unavailable": {
-      const cause = access.cause;
-      switch (cause.kind) {
-        case "bookmark_unresolvable":
-          return getCopy().folders.missing;
-        case "not_a_folder":
-          return getCopy().folders.notAFolder;
-        case "access_denied":
-          return getCopy().folders.accessDenied;
-        case "path_too_long":
-          return getCopy().folders.tooLong(cause.bytes, cause.max_bytes);
-        case "bookmark_too_large":
-          return getCopy().folders.bookmarkTooLarge(cause.bytes, cause.max_bytes);
-      }
-    }
+    case "unavailable":
+      return causeText(access.cause);
   }
 }
 
@@ -69,6 +57,7 @@ function FolderRow({ folder, send }: { folder: FolderView; send: (command: AppCo
           {place}
         </div>
       </div>
+      <FolderLevelChoice folder={folder} name={name} send={send} />
       <div className={styles.folderState} data-state={state}>
         {accessText(folder.access)}
         {state === "unavailable" && <div>{copy.readdHint}</div>}
@@ -124,10 +113,11 @@ function addReason(
 }
 
 /**
- * «Carpetas que pueden leer · 3 de 8», the same for every assistant.
+ * «Carpetas de tus asistentes · 3 de 8», the same for every assistant.
  * «Añadir carpeta» opens the macOS panel; the folder chosen there is the
- * assistants' to read, and «Quitar» forgets it. Nothing else asks, expires or switches it off. Each error is said
- * inside its row, with what fixes it.
+ * assistants' to read, at «Solo leer» until the person chooses «Leer y
+ * cambiar» in its row, and «Quitar» forgets it. Nothing else asks, expires or
+ * switches it off. Each error is said inside its row, with what fixes it.
  */
 export function AssistantFolders({
   daemonReady,

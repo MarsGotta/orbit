@@ -41,6 +41,15 @@ pub enum Capability {
     FilesSearch,
     /// One file in those folders: text, a PDF's text or an image.
     FilesRead,
+    /// A text file created, replaced or added to, in a folder the person
+    /// left at «Leer y cambiar».
+    FilesWrite,
+    /// A folder made in one of those.
+    FilesMakeFolder,
+    /// A file or folder moved or renamed between those, never over another.
+    FilesMove,
+    /// A file or folder sent to the Trash from one of those.
+    FilesTrash,
 }
 
 /// Which permission of macOS governs a capability.
@@ -55,14 +64,15 @@ pub enum Class {
     Computer(SystemPermissions),
     /// Reads the calendar: the macOS calendar permission and nothing else.
     Calendar,
-    /// Reads the folders the user chose in the macOS panel. That choice is
-    /// the permission, and it lives in the folders themselves: there is no
-    /// system permission to consult, only the helper that opens them.
+    /// Reads, and in a folder at «Leer y cambiar» changes, the folders the
+    /// user chose in the macOS panel. That choice and its level are the
+    /// permission, and they live with the folders: there is no system
+    /// permission to consult, only the helper that opens them.
     Files,
 }
 
 impl Capability {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 13] = [
         Self::Screenshot,
         Self::ScreenSources,
         Self::SelectedText,
@@ -72,6 +82,10 @@ impl Capability {
         Self::FilesList,
         Self::FilesSearch,
         Self::FilesRead,
+        Self::FilesWrite,
+        Self::FilesMakeFolder,
+        Self::FilesMove,
+        Self::FilesTrash,
     ];
 
     pub const fn wire_name(self) -> &'static str {
@@ -85,6 +99,10 @@ impl Capability {
             Self::FilesList => "files_list",
             Self::FilesSearch => "files_search",
             Self::FilesRead => "files_read",
+            Self::FilesWrite => "files_write",
+            Self::FilesMakeFolder => "files_make_folder",
+            Self::FilesMove => "files_move",
+            Self::FilesTrash => "files_trash",
         }
     }
 
@@ -99,6 +117,10 @@ impl Capability {
             "files_list" => Some(Self::FilesList),
             "files_search" => Some(Self::FilesSearch),
             "files_read" => Some(Self::FilesRead),
+            "files_write" => Some(Self::FilesWrite),
+            "files_make_folder" => Some(Self::FilesMakeFolder),
+            "files_move" => Some(Self::FilesMove),
+            "files_trash" => Some(Self::FilesTrash),
             _ => None,
         }
     }
@@ -113,7 +135,13 @@ impl Capability {
             Self::SelectedText => DeviceGroup::SelectedText,
             Self::ControlTools | Self::PerformAction => DeviceGroup::Control,
             Self::CalendarRead => DeviceGroup::Calendar,
-            Self::FilesList | Self::FilesSearch | Self::FilesRead => DeviceGroup::Folders,
+            Self::FilesList
+            | Self::FilesSearch
+            | Self::FilesRead
+            | Self::FilesWrite
+            | Self::FilesMakeFolder
+            | Self::FilesMove
+            | Self::FilesTrash => DeviceGroup::Folders,
         }
     }
 
@@ -130,8 +158,23 @@ impl Capability {
                 Class::Computer(SystemPermissions::ENGINE)
             }
             Self::CalendarRead => Class::Calendar,
-            Self::FilesList | Self::FilesSearch | Self::FilesRead => Class::Files,
+            Self::FilesList
+            | Self::FilesSearch
+            | Self::FilesRead
+            | Self::FilesWrite
+            | Self::FilesMakeFolder
+            | Self::FilesMove
+            | Self::FilesTrash => Class::Files,
         }
+    }
+
+    /// Whether this changes something on the Mac, so its answer may be lost
+    /// after it took effect and must never be repeated for that.
+    pub const fn changes_files(self) -> bool {
+        matches!(
+            self,
+            Self::FilesWrite | Self::FilesMakeFolder | Self::FilesMove | Self::FilesTrash
+        )
     }
 }
 
@@ -1064,8 +1107,17 @@ mod tests {
             ("files_list", Capability::FilesList),
             ("files_search", Capability::FilesSearch),
             ("files_read", Capability::FilesRead),
+            ("files_write", Capability::FilesWrite),
+            ("files_make_folder", Capability::FilesMakeFolder),
+            ("files_move", Capability::FilesMove),
+            ("files_trash", Capability::FilesTrash),
         ] {
             assert_eq!(capability.class(), Class::Files);
+            // Only the four that change something are never repeated.
+            assert_eq!(
+                capability.changes_files(),
+                !name.ends_with("_list") && !name.ends_with("_search") && !name.ends_with("_read")
+            );
             assert_eq!(capability.wire_name(), name);
             assert_eq!(admits(name, nothing_granted), Ok(capability));
             assert_eq!(

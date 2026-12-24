@@ -211,7 +211,10 @@ Tools: `orbit_devices`, `orbit_windows`, `orbit_screenshot`,
 `orbit_look`, `orbit_selected_text`, `orbit_control_tools`,
 `orbit_perform_action`, `orbit_action_result`, `orbit_calendar`,
 `orbit_meetings`, `orbit_transcript`, `orbit_note`, `orbit_files_list`,
-`orbit_files_search`, `orbit_files_read`, `orbit_attachment` (a file the
+`orbit_files_search`, `orbit_files_read`, `orbit_files_write`,
+`orbit_files_make_folder`, `orbit_files_move`, `orbit_files_trash` (the last
+four only in a folder the user set to «Leer y cambiar»; what is deleted goes
+to the Mac's Trash), `orbit_attachment` (a file the
 user attached to a message, by the id the message gives) and `orbit_skill`,
 which loads an `openai` or official vendor agent's enabled skill.
 Each agent's access groups (`orbit_hub/assistant/access.py`) decide which of

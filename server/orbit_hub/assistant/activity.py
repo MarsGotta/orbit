@@ -45,6 +45,10 @@ ORBIT_TOOLS = (
     "orbit_files_list",
     "orbit_files_search",
     "orbit_files_read",
+    "orbit_files_write",
+    "orbit_files_make_folder",
+    "orbit_files_move",
+    "orbit_files_trash",
     "orbit_attachment",
     "orbit_skill",
 )
@@ -65,7 +69,16 @@ MAC_TOOLS = frozenset(
         "orbit_files_list",
         "orbit_files_search",
         "orbit_files_read",
+        "orbit_files_write",
+        "orbit_files_make_folder",
+        "orbit_files_move",
+        "orbit_files_trash",
     }
+)
+# The four that change the Mac's folders share one label: what changed is in
+# the result, not in the line the chat shows while it runs.
+FILE_CHANGE_TOOLS = frozenset(
+    {"orbit_files_write", "orbit_files_make_folder", "orbit_files_move", "orbit_files_trash"}
 )
 
 _FIXED = {
@@ -153,6 +166,8 @@ def tool_copy(name: str, arguments: dict | None) -> tuple[dict | None, str | Non
     tool = orbit_tool(name)
     if tool in _FIXED:
         return {"code": tool}, _FIXED[tool]
+    if tool in FILE_CHANGE_TOOLS:
+        return {"code": "orbit_files_change"}, "folders"
     if tool == "orbit_screenshot":
         app = one_line(arguments.get("application"), MAX_ITEM_SUBJECT_CHARS)
         return (

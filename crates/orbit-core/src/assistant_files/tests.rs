@@ -40,6 +40,7 @@ fn reply(requested: RequestedPath) -> FoldersReply {
     FoldersReply {
         folders: vec![open("projects", PROJECTS), open("notes", NOTES)],
         requested: Some(requested),
+        entries: Vec::new(),
     }
 }
 
@@ -177,6 +178,7 @@ fn nested_folders_belong_to_the_innermost() {
     let reply = FoldersReply {
         folders: vec![open("outer", "/Users/ejemplo"), open("inner", PROJECTS)],
         requested: Some(found("/Users/ejemplo/Proyectos/a.txt", EntryKind::File, 1)),
+        entries: Vec::new(),
     };
     let admitted = admit(
         Asked::Read,
@@ -276,6 +278,7 @@ fn a_folder_whose_bookmark_no_longer_opens_says_so_for_paths_inside_it() {
             },
         ],
         requested: Some(RequestedPath::NotFound),
+        entries: Vec::new(),
     };
     assert_eq!(
         admit(
@@ -465,6 +468,7 @@ fn entry(index: usize) -> Entry {
         size_bytes: Some(1_024),
         modified_ms: Some(1_790_200_800_000),
         unavailable: None,
+        level: None,
     }
 }
 
@@ -589,6 +593,37 @@ fn the_native_result_fixtures_decode_into_the_replies() -> Result<(), serde_json
         panic!("the read fixture is not text");
     };
     assert_eq!(text.len() as u64, size_bytes);
+    let renewed: RenewReply = serde_json::from_str(include_str!(
+        "../../../../contracts/fixtures/native/results/assistant_folder_renew.json"
+    ))?;
+    assert!(!renewed.bookmark_base64.is_empty());
+    for (fixture, change) in [
+        (
+            include_str!(
+                "../../../../contracts/fixtures/native/results/assistant_files_write.json"
+            ),
+            "written",
+        ),
+        (
+            include_str!(
+                "../../../../contracts/fixtures/native/results/assistant_files_make_folder.json"
+            ),
+            "folder_made",
+        ),
+        (
+            include_str!("../../../../contracts/fixtures/native/results/assistant_files_move.json"),
+            "moved",
+        ),
+        (
+            include_str!(
+                "../../../../contracts/fixtures/native/results/assistant_files_trash.json"
+            ),
+            "trashed",
+        ),
+    ] {
+        let changed: FilesChanged = serde_json::from_str(fixture)?;
+        assert_eq!(serde_json::to_value(&changed)?["change"], change);
+    }
     Ok(())
 }
 
@@ -620,4 +655,5 @@ fn a_relative_path_from_the_panel_is_an_invalid_reply_not_a_long_one() {
     );
 }
 
+mod change;
 mod outside;

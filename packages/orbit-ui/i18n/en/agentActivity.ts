@@ -35,6 +35,7 @@ const labels: Record<Exclude<ActivityLabelCode, "unknown">, string> = {
   orbit_note: "Reading a meeting note",
   orbit_files_list: "Looking at the Mac folders",
   orbit_files_search: "Searching the Mac folders",
+  orbit_files_change: "Changing files",
   orbit_files_read: "Reading a Mac file",
   orbit_attachment: "Reading a message attachment",
   orbit_skill: "Loading one of its skills",

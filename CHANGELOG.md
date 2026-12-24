@@ -7,6 +7,27 @@ English and Spanish; labels quoted below may use either language.
 
 ## [Unreleased]
 
+### Added
+
+- Each folder you give your assistants has its level, in Ajustes › tus
+  asistentes: «Solo leer», where every folder starts, or «Leer y cambiar».
+  With «Leer y cambiar» your assistants also create, edit, move, rename and
+  send files and folders to the Trash there (`orbit_files_write`,
+  `orbit_files_make_folder`, `orbit_files_move`, `orbit_files_trash`); a move
+  never replaces anything, and nothing is deleted outright. Choosing the level
+  is the whole decision: nothing asks again. Raising it first renews the
+  folder's permission with macOS, and a refusal is said in its row. A change
+  whose answer is lost is said to be unknown, never repeated: the assistant
+  checks the folder first.
+
+### Compatibility
+
+- Upgrade the hub first, then the Mac. A Mac with Orbit 0.18.4 does not know
+  the four changes: it refuses them, and the assistant is told that Orbit on
+  that Mac has to be updated. Reading works as before.
+- The levels are kept apart from the folders, in a row of their own: going
+  back to Orbit 0.18.4 keeps every folder, at «Solo leer».
+
 ## [0.18.4] - 2026-12-24
 
 ### Changed

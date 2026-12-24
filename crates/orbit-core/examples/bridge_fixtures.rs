@@ -1,6 +1,8 @@
 //! Generate bridge fixtures through the production core wire types.
 use orbit_core::{
-    assistant_files::{Entry, EntryKind, PdfPage, SearchHit, SearchLimit, SearchStop},
+    assistant_files::{
+        Entry, EntryKind, FilesChanged, PdfPage, SearchHit, SearchLimit, SearchStop, WriteMode,
+    },
     calendar::{
         CalendarFieldStatus, CalendarInvitee, CalendarOccurrence, CalendarOversizedEvent,
         CalendarReference,
@@ -86,6 +88,29 @@ fn main() -> Result<(), Box<dyn Error>> {
                 path: "/Users/ejemplo/Proyectos/manual.pdf".into(),
                 after_index: Some(0),
                 after_page: Some(2),
+            },
+        },
+        BridgeRequest::FilesWrite {
+            parameters: FilesWriteParameters {
+                path: "/Users/ana/Proyectos/Nubaria/acta.md".into(),
+                text: "# Acta sintética\n".into(),
+                mode: WriteMode::Create,
+            },
+        },
+        BridgeRequest::FilesMakeFolder {
+            parameters: FilesMakeFolderParameters {
+                path: "/Users/ana/Proyectos/Nubaria/2026".into(),
+            },
+        },
+        BridgeRequest::FilesMove {
+            parameters: FilesMoveParameters {
+                from: "/Users/ana/Proyectos/Nubaria/acta.md".into(),
+                to: "/Users/ana/Proyectos/Nubaria/2026/acta.md".into(),
+            },
+        },
+        BridgeRequest::FilesTrash {
+            parameters: FilesTrashParameters {
+                path: "/Users/ana/Proyectos/Nubaria/borrador.md".into(),
             },
         },
     ];
@@ -211,6 +236,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                     size_bytes: None,
                     modified_ms: Some(1_790_200_800_000),
                     unavailable: None,
+                    level: None,
                 },
                 Entry {
                     name: "plan.md".into(),
@@ -218,6 +244,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                     size_bytes: Some(2_048),
                     modified_ms: Some(1_790_200_800_000),
                     unavailable: None,
+                    level: None,
                 },
             ],
             total: 202,
@@ -259,6 +286,23 @@ fn main() -> Result<(), Box<dyn Error>> {
                 next_after_page: Some(3),
                 next_after_index: Some(0),
             },
+        }),
+        BridgeResult::FilesChanged(FilesChanged::Written {
+            path: "/Users/ana/Proyectos/Nubaria/acta.md".into(),
+            mode: WriteMode::Create,
+            bytes_written: 18,
+            size_bytes: 18,
+        }),
+        BridgeResult::FilesChanged(FilesChanged::FolderMade {
+            path: "/Users/ana/Proyectos/Nubaria/2026".into(),
+        }),
+        BridgeResult::FilesChanged(FilesChanged::Moved {
+            from: "/Users/ana/Proyectos/Nubaria/acta.md".into(),
+            to: "/Users/ana/Proyectos/Nubaria/2026/acta.md".into(),
+        }),
+        BridgeResult::FilesChanged(FilesChanged::Trashed {
+            path: "/Users/ana/Proyectos/Nubaria/borrador.md".into(),
+            trashed_to: "/Users/ana/.Trash/borrador.md".into(),
         }),
     ];
     for ((capability, request), result) in Capability::ALL.into_iter().zip(requests).zip(results) {

@@ -70,6 +70,11 @@ fn command_name(command: &NativeCommand) -> &'static str {
         NativeCommand::AssistantFilesList { .. } => "assistant_files_list",
         NativeCommand::AssistantFilesSearch { .. } => "assistant_files_search",
         NativeCommand::AssistantFilesRead { .. } => "assistant_files_read",
+        NativeCommand::AssistantFolderRenew { .. } => "assistant_folder_renew",
+        NativeCommand::AssistantFilesWrite { .. } => "assistant_files_write",
+        NativeCommand::AssistantFilesMakeFolder { .. } => "assistant_files_make_folder",
+        NativeCommand::AssistantFilesMove { .. } => "assistant_files_move",
+        NativeCommand::AssistantFilesTrash { .. } => "assistant_files_trash",
         NativeCommand::WindowText { .. } => "window_text",
         NativeCommand::PhotoJpeg { .. } => "photo_jpeg",
     }
@@ -139,6 +144,11 @@ fn every_native_variant_has_one_consumed_fixture() -> Result<(), Box<dyn Error>>
         "assistant_files_list",
         "assistant_files_search",
         "assistant_files_read",
+        "assistant_folder_renew",
+        "assistant_files_write",
+        "assistant_files_make_folder",
+        "assistant_files_move",
+        "assistant_files_trash",
         "window_text",
     ]
     .into_iter()

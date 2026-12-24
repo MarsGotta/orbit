@@ -224,6 +224,9 @@ fn refused_engine(refusal: &Refusal, retry_at_ms: Option<i64>) -> crate::EngineS
         | Refusal::FolderUnavailable { .. }
         | Refusal::FileUnavailable { .. }
         | Refusal::FileTooLarge { .. }
+        | Refusal::FolderReadOnly { .. }
+        | Refusal::FolderRoot { .. }
+        | Refusal::FileChangeUnknown { .. }
         | Refusal::PluginCallTooLarge { .. }
         | Refusal::PluginResponseTooLarge { .. }
         | Refusal::DeviceCapabilityMissing { .. } => crate::EngineSnapshot::Unknown,
@@ -359,6 +362,8 @@ mod topic_tests {
             access: FolderAccess::Unavailable {
                 cause: FolderCause::NotAFolder,
             },
+            level: orbit_core::assistant_files::FolderLevel::Read,
+            level_state: None,
         };
         let listed = with(Knowledge::Present {
             value: vec![folder.clone()],

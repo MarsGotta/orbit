@@ -1,0 +1,15 @@
+{
+  "method": "device.reply",
+  "v": 1,
+  "id": "00000000-0000-4000-8000-000000000405",
+  "params": {
+    "request_id": "00000000-0000-4000-8000-000000000405",
+    "result": {
+      "change": "written",
+      "path": "/Users/ana/Proyectos/Nubaria/acta.md",
+      "mode": "create",
+      "bytes_written": 18,
+      "size_bytes": 18
+    }
+  }
+}

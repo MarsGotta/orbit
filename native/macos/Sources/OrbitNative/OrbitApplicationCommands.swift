@@ -62,7 +62,8 @@ extension OrbitApplication {
         // Nor do a window's text, which waits on another app, and a photo's
         // JPEG, which decodes a whole image: each is the user's one attachment.
         case .assistantFolderPick, .assistantFolders, .assistantFilesList, .assistantFilesSearch,
-             .assistantFilesRead, .windowText, .photoJPEG:
+             .assistantFilesRead, .assistantFolderRenew, .assistantFilesWrite, .assistantFilesMakeFolder,
+             .assistantFilesMove, .assistantFilesTrash, .windowText, .photoJPEG:
             guard connected else {
                 channel.reject(command, code: "daemon_disconnected", message: "Restart Orbit to restore the local connection.")
                 return
@@ -276,6 +277,16 @@ extension OrbitApplication {
             return try await assistantFiles.search(wire.fields)
         case .assistantFilesRead(let wire):
             return try await assistantFiles.read(wire.fields)
+        case .assistantFolderRenew(let wire):
+            return try await assistantFiles.renew(wire.fields)
+        case .assistantFilesWrite(let wire):
+            return try await assistantFiles.write(wire.fields)
+        case .assistantFilesMakeFolder(let wire):
+            return try await assistantFiles.makeFolder(wire.fields)
+        case .assistantFilesMove(let wire):
+            return try await assistantFiles.move(wire.fields)
+        case .assistantFilesTrash(let wire):
+            return try await assistantFiles.trash(wire.fields)
         case .windowText(let wire):
             return try await windowText.read(wire.fields)
         case .photoJPEG(let wire):

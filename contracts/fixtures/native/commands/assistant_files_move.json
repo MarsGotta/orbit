@@ -1,0 +1,21 @@
+{
+  "command": "assistant_files_move",
+  "v": 1,
+  "id": "00000000-0000-4000-8000-000000000911",
+  "from": {
+    "folder": {
+      "id": "00000000-0000-4000-8000-000000000913",
+      "bookmark_base64": "Ym9va21hcms="
+    },
+    "parent": "/Users/ana/Proyectos/Nubaria",
+    "name": "acta.md"
+  },
+  "to": {
+    "folder": {
+      "id": "00000000-0000-4000-8000-000000000913",
+      "bookmark_base64": "Ym9va21hcms="
+    },
+    "parent": "/Users/ana/Proyectos/Nubaria/2026",
+    "name": "acta.md"
+  }
+}

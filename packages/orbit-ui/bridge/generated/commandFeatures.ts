@@ -6,6 +6,7 @@ export const commandFeature = {
   "ask_orbit_about": "note",
   "assistant_folder_add": "control",
   "assistant_folder_remove": "control",
+  "assistant_folder_set_level": "control",
   "audio_sources_refresh": "recording",
   "calendar": "agenda",
   "calendar_refresh": "agenda",

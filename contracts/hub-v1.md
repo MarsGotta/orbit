@@ -763,7 +763,7 @@ what a device can answer. The microphone is not a group; every device has one.
 | `system_audio` | system and app audio | — (the device's own work) |
 | `screen` | windows and screenshots | `screen_sources`, `screenshot` |
 | `selected_text` | the selected text | `selected_text` |
-| `folders` | the assistant's folders | `files_list`, `files_search`, `files_read` |
+| `folders` | the assistant's folders | `files_list`, `files_search`, `files_read`, `files_write`, `files_make_folder`, `files_move`, `files_trash` |
 | `calendar` | local calendars | `calendar_read` |
 | `call_detection` | microphone activity | — (the device's own work) |
 | `shortcuts` | global shortcuts | — (the device's own work) |
@@ -1033,17 +1033,21 @@ at most 16384 bytes. Uncertain outcomes never authorize repetition.
 
 ### Assistant folders
 
-Remote `files_list`, `files_search` and `files_read` read, never change, the
-folders the user chose in Ajustes with the macOS panel. That choice is the only
-consent: there is no confirmation, expiry or switch. No macOS permission is
-consulted; the privacy stop refuses them and a missing helper is
-`helper_not_running`. Parameters (pinned in `fixtures/device-bridge-request-v1.json`):
+Remote `files_list`, `files_search` and `files_read` read the folders the
+user chose in Ajustes with the macOS panel, at any level; `files_write`,
+`files_make_folder`, `files_move` and `files_trash` change them only where the
+user set the folder to «Leer y cambiar» (`change`; every folder starts at
+`read`). That choice and that level are the only consent: there is no
+confirmation, expiry or switch. No macOS permission is consulted; the privacy
+stop refuses them and a missing helper is `helper_not_running`. Parameters of
+the reads (pinned in `fixtures/device-bridge-request-v1.json`):
 
 - `files_list`: `{}` lists the folders themselves, each entry named by its
-  whole path, with `unavailable:{kind,…}` when its bookmark does not open;
+  whole path, with its `level` (`read` or `change`) and
+  `unavailable:{kind,…}` when its bookmark does not open;
   `{"path":<absolute>,"after_index"?:int ≥ 0}` lists one folder inside them.
   Result `{path?,entries:[{name,kind:"file"|"folder"|"link"|"other",
-  size_bytes?,modified_ms?,unavailable?}],total,after_index,next_after_index?}`,
+  size_bytes?,modified_ms?,unavailable?,level?}],total,after_index,next_after_index?}`,
   sorted by name, at most 200 entries (`MAX_LIST_ENTRIES`) and 96 KiB
   (`MAX_PAGE_BYTES`) per page. A link is listed, never followed.
 - `files_search`: `{"query":<1–256 bytes>,"path"?:<absolute>,"content"?:bool}`.
@@ -1089,6 +1093,51 @@ steps counted from its arrival, is `timeout {operation:"files",waited_ms,deadlin
 a helper that restarts mid-request is `read_interrupted` (`helper_restarted`),
 one that is gone `helper_not_running`. A folder removed meanwhile is not read
 or answered from: the request is decided with the folders that remain.
+
+The changes (`fixtures/bridge/requests/files_*.json`), each answered with
+`{change,…}` and canonical paths:
+
+- `files_write`: `{"path","text","mode":"create"|"replace"|"append"}`.
+  `create` makes a new file and is refused when anything is there; `replace`
+  writes the whole text of an existing file beside it and renames it over it;
+  `append` adds to its end. `text` is UTF-8 without NUL or a control character
+  other than tab, line feed and carriage return, at most 48,000 bytes
+  (`MAX_FILE_WRITE_BYTES`, the read's page): a longer file is written with
+  `create` and then `append`. Result `{change:"written",path,mode,
+  bytes_written,size_bytes}`.
+- `files_make_folder`: `{"path"}`, in a folder that exists. Result
+  `{change:"folder_made",path}`.
+- `files_move`: `{"from","to"}`, both in folders at `change` (two different
+  ones allowed). Never over what is there, never between volumes. Result
+  `{change:"moved",from,to}`.
+- `files_trash`: `{"path"}`. To the Trash (`FileManager.trashItem`), never
+  deleted outright. Result `{change:"trashed",path,trashed_to}`.
+
+A change's path is resolved to its folder (links and `..` followed) and its
+last name, not followed: not empty, `.` or `..`, at most 255 bytes
+(`invalid_parameter` with `expected.kind:"file_name"`). Refusals, beside the
+reads' `outside_folders`, `folder_unavailable` and `file_unavailable`:
+`folder_read_only {path,folder,level}` (the folder holding it and its level;
+the user can change it in Ajustes); `folder_root {path}` (a folder the user
+gave is never moved, renamed or sent to the Trash); `file_unavailable` with
+`cause.kind` `parent_not_found`, `already_exists`, `link`, `no_trash`,
+`cross_volume`, `no_space`, `permission_denied {errno}`, `read_only_volume`,
+`write_failed {errno}` or `partly_written {written_bytes,errno}` (an `append`
+that stopped part way and could not be undone; `retry:check_outcome`); and
+`file_change_unknown {path,cause}` with `cause.kind` `timeout
+{waited_ms,deadline_ms}`, `helper_restarted`, `helper_gone`, `reply_invalid` or
+`interrupted` (with `interruption`), `retry:check_outcome`: the change was with
+the helper and may have been applied. The hub journals a change like
+`perform_action` (reserved before the Mac hears of it, never sent twice) and
+answers once the journal holds its outcome: `performed` with `result`,
+`failed` with the Mac's refusal, or `unknown` (`device_reply_timeout`,
+`receipt_lost`, or a refusal whose retry is `check_outcome`), which is never
+repeated: the caller checks with a read first. A change's body is at most
+103,089 bytes (`MAX_BRIDGE_FILE_CHANGE_BODY_BYTES`): the text at two bytes a
+byte once escaped, a path at six, and the envelope. A Mac whose Orbit predates
+the changes refuses them as `invalid_parameter` with `parameter:"request"` and
+`expected.kind:"valid_identifier"`; orbit-mcp tells the assistant that Orbit on
+that Mac has to be updated.
 
 If encoded `device.reply` exceeds 131072 bytes (128 KiB, the outgoing WebSocket
 JSON frame limit), the device sends a replacement with the same `id`/`request_id`
@@ -2107,7 +2156,7 @@ the profile's skills against the 128.
 | `control` | `orbit_control_tools`, `orbit_perform_action`, `orbit_action_result` | `control_tools`, `perform_action`, `/internal/v1/device/action-result` |
 | `calendar` | `orbit_calendar` | `calendar_read` |
 | `meetings` | `orbit_meetings`, `orbit_transcript`, `orbit_note` | `/internal/v1/meetings/*` |
-| `files` | `orbit_files_list`, `orbit_files_search`, `orbit_files_read` | `files_list`, `files_search`, `files_read` |
+| `files` | `orbit_files_list`, `orbit_files_search`, `orbit_files_read`, `orbit_files_write`, `orbit_files_make_folder`, `orbit_files_move`, `orbit_files_trash` | `files_list`, `files_search`, `files_read`, `files_write`, `files_make_folder`, `files_move`, `files_trash` |
 | `notes` | `orbit_notes_search`, `orbit_note_read`, `orbit_notes_index` | `POST /internal/v1/vault/read` (see [Notes](#notes-vault)) |
 
 `orbit_devices` and `orbit_skill` belong to none: the first names the Macs,

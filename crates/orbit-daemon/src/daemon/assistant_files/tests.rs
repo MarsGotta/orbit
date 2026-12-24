@@ -188,7 +188,7 @@ async fn a_folder_chosen_in_the_panel_is_kept_encrypted_and_shown_accessible() -
     assert_eq!(
         mac.folders_topic()?,
         json!({"state":"present","as_of_ms":null,"value":[
-            {"id":id,"path":PROJECTS,"access":{"state":"accessible"}}]})
+            {"id":id,"path":PROJECTS,"access":{"state":"accessible"},"level":"read"}]})
     );
     // Choosing it again changes nothing; cancelling the panel changes nothing.
     mac.command(json!({"command":"assistant_folder_add"}))
@@ -455,7 +455,8 @@ async fn a_folder_whose_bookmark_no_longer_opens_says_why_in_ajustes_and_to_deim
     );
     assert_eq!(
         mac.folders_topic()?["value"],
-        json!([{"id":id,"path":PROJECTS,"access":{"state":"unavailable","cause":cause}}])
+        json!([{"id":id,"path":PROJECTS,"access":{"state":"unavailable","cause":cause},
+            "level":"read"}])
     );
     Ok(())
 }
@@ -474,7 +475,8 @@ async fn listing_without_a_path_names_the_folders_and_their_state() -> Result<()
     let reply = mac.reply("roots")?;
     assert_eq!(
         reply["result"],
-        json!({"entries":[{"name":PROJECTS,"kind":"folder"}],"total":1,"after_index":0}),
+        json!({"entries":[{"name":PROJECTS,"kind":"folder","level":"read"}],"total":1,
+            "after_index":0}),
         "{reply}"
     );
     Ok(())
@@ -624,7 +626,7 @@ async fn a_helper_that_restarts_mid_request_refuses_it_and_forgets_what_it_knew(
     assert_eq!(reply["refusal"]["cause"]["kind"], "helper_restarted");
     assert_eq!(
         mac.folders_topic()?["value"],
-        json!([{"id":id,"path":PROJECTS,"access":{"state":"unknown"}}])
+        json!([{"id":id,"path":PROJECTS,"access":{"state":"unknown"},"level":"read"}])
     );
     // The old helper's late answer reaches nobody.
     mac.answer(
@@ -701,6 +703,7 @@ async fn the_shared_request_contract_starts_the_folders_step() -> Result<()> {
     Ok(())
 }
 
+mod changes;
 mod lifecycle;
 
 /// A folder read of one conversation that the helper takes its time over,

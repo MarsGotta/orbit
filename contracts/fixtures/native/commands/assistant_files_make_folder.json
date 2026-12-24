@@ -1,0 +1,13 @@
+{
+  "command": "assistant_files_make_folder",
+  "v": 1,
+  "id": "00000000-0000-4000-8000-000000000911",
+  "target": {
+    "folder": {
+      "id": "00000000-0000-4000-8000-000000000913",
+      "bookmark_base64": "Ym9va21hcms="
+    },
+    "parent": "/Users/ana/Proyectos/Nubaria",
+    "name": "2026"
+  }
+}

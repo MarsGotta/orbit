@@ -128,6 +128,9 @@ pub enum ActivityLabelCode {
     OrbitFilesList,
     OrbitFilesSearch,
     OrbitFilesRead,
+    /// Any of `orbit_files_write|make_folder|move|trash`: what changes is in
+    /// its result, not in the label.
+    OrbitFilesChange,
     OrbitAttachment,
     OrbitSkill,
     #[serde(other)]

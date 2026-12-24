@@ -57,6 +57,12 @@ pub enum RequestedPath {
         modified_ms: Option<i64>,
     },
     NotFound,
+    /// For a change, the path does not exist and the folder it would go in
+    /// does, at the canonical `parent`. A path that exists is `Found` with
+    /// what is there itself (`lstat`: a link is a link), its folder resolved.
+    ParentFound {
+        parent: String,
+    },
     Unavailable {
         cause: FileCause,
     },
@@ -69,6 +75,10 @@ pub struct FoldersReply {
     pub folders: Vec<FolderReport>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub requested: Option<RequestedPath>,
+    /// For a change, each of its paths in the order they were asked, the
+    /// folder it is in resolved and its last name not followed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub entries: Vec<RequestedPath>,
 }
 
 /// What a request asks of the path it names.
@@ -111,7 +121,7 @@ pub fn folder_paths(saved: &[Folder], reports: &[FolderReport]) -> Vec<String> {
         .collect()
 }
 
-fn accessible(reports: &[FolderReport]) -> impl Iterator<Item = (&str, &str)> {
+pub(super) fn accessible(reports: &[FolderReport]) -> impl Iterator<Item = (&str, &str)> {
     reports.iter().filter_map(|report| match report {
         FolderReport::Accessible { id, path, .. } => Some((id.as_str(), path.as_str())),
         FolderReport::Unavailable { .. } => None,
@@ -120,7 +130,7 @@ fn accessible(reports: &[FolderReport]) -> impl Iterator<Item = (&str, &str)> {
 
 /// The innermost accessible folder holding `path`: with nested folders the
 /// closer one is the one it belongs to.
-fn holder<'a>(path: &str, reports: &'a [FolderReport]) -> Option<(&'a str, &'a str)> {
+pub(super) fn holder<'a>(path: &str, reports: &'a [FolderReport]) -> Option<(&'a str, &'a str)> {
     accessible(reports)
         .filter(|(_, root)| is_within(path, root))
         .max_by_key(|(_, root)| root.len())
@@ -131,13 +141,13 @@ fn holder<'a>(path: &str, reports: &'a [FolderReport]) -> Option<(&'a str, &'a s
 /// in another case names the same place. Only used to say what a path that
 /// did not resolve would have been; admission decides on the exact path the
 /// helper resolved.
-fn is_within_any_case(path: &str, root: &str) -> bool {
+pub(super) fn is_within_any_case(path: &str, root: &str) -> bool {
     is_within(&path.to_lowercase(), &root.to_lowercase())
 }
 
 /// An unavailable folder whose last known path holds `path`, so a request
 /// into a folder whose bookmark broke says that, not «outside the folders».
-fn broken_holder<'a>(
+pub(super) fn broken_holder<'a>(
     path: &str,
     saved: &'a [Folder],
     reports: &'a [FolderReport],
@@ -173,26 +183,7 @@ pub fn admit(
     saved: &[Folder],
     reply: &FoldersReply,
 ) -> Result<Admitted, Refusal> {
-    let said = lexical(requested_path);
-    let said_inside = accessible(&reply.folders).any(|(_, root)| is_within_any_case(&said, root))
-        || saved
-            .iter()
-            .any(|folder| is_within_any_case(&said, &folder.path));
-    let outside = |resolved: Option<&str>| Refusal::OutsideFolders {
-        path: requested_path.to_owned(),
-        resolved: resolved
-            .filter(|resolved| said_inside && *resolved != requested_path)
-            .map(str::to_owned),
-        folders: folder_paths(saved, &reply.folders),
-    };
-    let broken = |path: &str| {
-        broken_holder(path, saved, &reply.folders).map(|(folder, cause)| {
-            Refusal::FolderUnavailable {
-                path: folder.path.clone(),
-                cause: cause.clone(),
-            }
-        })
-    };
+    let said = Said::new(requested_path, saved, &reply.folders);
     let Some(requested) = reply.requested.as_ref() else {
         return Err(Refusal::HelperReplyInvalid {
             field: "requested".into(),
@@ -201,29 +192,12 @@ pub fn admit(
         });
     };
     let (path, kind, size_bytes, modified_ms) = match requested {
-        RequestedPath::NotFound => {
-            if let Some(refusal) = broken(&said) {
-                return Err(refusal);
-            }
-            return Err(if said_inside {
-                Refusal::FileUnavailable {
-                    path: requested_path.to_owned(),
-                    cause: FileCause::NotFound,
-                }
-            } else {
-                outside(None)
-            });
+        // Only a change's entries are resolved to their folder; for a read,
+        // a path whose folder is there and itself is not is not found.
+        RequestedPath::NotFound | RequestedPath::ParentFound { .. } => {
+            return Err(said.not_found(FileCause::NotFound));
         }
-        RequestedPath::Unavailable { cause } => {
-            return Err(if said_inside {
-                Refusal::FileUnavailable {
-                    path: requested_path.to_owned(),
-                    cause: cause.clone(),
-                }
-            } else {
-                outside(None)
-            });
-        }
+        RequestedPath::Unavailable { cause } => return Err(said.unavailable(cause)),
         RequestedPath::Found {
             path,
             kind,
@@ -232,7 +206,7 @@ pub fn admit(
         } => (path, *kind, *size_bytes, *modified_ms),
     };
     let Some((folder, _)) = holder(path, &reply.folders) else {
-        return Err(broken(path).unwrap_or_else(|| outside(Some(path))));
+        return Err(said.outside_from(path));
     };
     let content = content_for(asked, kind, path, size_bytes, requested_path)?;
     Ok(Admitted {
@@ -242,6 +216,93 @@ pub fn admit(
         modified_ms,
         content,
     })
+}
+
+/// The path a request named, as written, and the refusals that name it.
+pub(super) struct Said<'a> {
+    requested_path: &'a str,
+    /// The path with `.`, `..` and repeated slashes folded, without the disk.
+    lexical: String,
+    /// Whether, as written, it lies in a folder (in any letter case).
+    inside: bool,
+    saved: &'a [Folder],
+    reports: &'a [FolderReport],
+}
+
+impl<'a> Said<'a> {
+    pub(super) fn new(
+        requested_path: &'a str,
+        saved: &'a [Folder],
+        reports: &'a [FolderReport],
+    ) -> Self {
+        let said = lexical(requested_path);
+        let inside = accessible(reports).any(|(_, root)| is_within_any_case(&said, root))
+            || saved
+                .iter()
+                .any(|folder| is_within_any_case(&said, &folder.path));
+        Self {
+            requested_path,
+            lexical: said,
+            inside,
+            saved,
+            reports,
+        }
+    }
+
+    /// Outside every folder: where it led only when, as written, it was in
+    /// one (a link in the folder).
+    pub(super) fn outside(&self, resolved: Option<&str>) -> Refusal {
+        Refusal::OutsideFolders {
+            path: self.requested_path.to_owned(),
+            resolved: resolved
+                .filter(|resolved| self.inside && *resolved != self.requested_path)
+                .map(str::to_owned),
+            folders: folder_paths(self.saved, self.reports),
+        }
+    }
+
+    /// A path in a folder whose bookmark does not open, as that folder's cause.
+    fn broken(&self, path: &str) -> Option<Refusal> {
+        broken_holder(path, self.saved, self.reports).map(|(folder, cause)| {
+            Refusal::FolderUnavailable {
+                path: folder.path.clone(),
+                cause: cause.clone(),
+            }
+        })
+    }
+
+    /// `cause` (missing) only for a path written inside a folder.
+    pub(super) fn not_found(&self, cause: FileCause) -> Refusal {
+        if let Some(refusal) = self.broken(&self.lexical) {
+            return refusal;
+        }
+        if self.inside {
+            self.file(cause)
+        } else {
+            self.outside(None)
+        }
+    }
+
+    pub(super) fn unavailable(&self, cause: &FileCause) -> Refusal {
+        if self.inside {
+            self.file(cause.clone())
+        } else {
+            self.outside(None)
+        }
+    }
+
+    /// A resolved `path` in no open folder.
+    pub(super) fn outside_from(&self, path: &str) -> Refusal {
+        self.broken(path)
+            .unwrap_or_else(|| self.outside(Some(path)))
+    }
+
+    pub(super) fn file(&self, cause: FileCause) -> Refusal {
+        Refusal::FileUnavailable {
+            path: self.requested_path.to_owned(),
+            cause,
+        }
+    }
 }
 
 /// What an entry inside the folders is read as, for what was asked of it: a
