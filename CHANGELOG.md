@@ -7,6 +7,8 @@ English and Spanish; labels quoted below may use either language.
 
 ## [Unreleased]
 
+## [0.18.4] - 2026-12-24
+
 ### Changed
 
 - The hub keeps the audio of your voice notes, for good, with their message,
