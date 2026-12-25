@@ -121,6 +121,14 @@ it back.
 - What belongs to the turn stays with the Mac of the turn: `chat.interrupt`,
   `approval.respond`, `clarify.respond` and `chat.ui.action` from another Mac
   are refused (`404 session_not_found`).
+- The agent's questions reach only the Mac that has the conversation. The
+  connection of the Mac it came from stays attached to the agent's session,
+  and Hermes asks every attached connection and takes the first answer, an
+  error included: that connection does not answer an `approval` or `clarify`
+  the Mac that has the conversation shows. When that Mac can no longer answer
+  it (its connection to Hermes is lost, or it is revoked), the hub refuses it
+  at once from the connection still attached, naming the cause (see
+  [Choices and questions](#choices-and-questions)).
 - `chat.observe` reads any Mac's conversation: its live turn as the owner
   holds it (status, turn, preview and pending questions, read only).
 - `handover_from` may name any Mac's conversation; the conversation handed
@@ -608,13 +616,20 @@ error whose message names the cause: Hermes's window requests (`preview.read`,
 `preview.act`, `terminal.read`, `window.read`, `tour`) with 4404, Hermes's
 "not shown here", which leaves them to a Hermes window that shows the session;
 `sudo`, `secret` and any other method with -32601 and a `chat.status`
-`kind:"warning"` naming the method; a request for a session this connection
-does not hold, or that no conversation on the device shows, with an error; and
-a request beyond 64 open on one connection with an error carrying the count
-and the ceiling, and a warning. When Hermes withdraws a request
-(`request.cancel`), its card leaves with `interaction.expired` and a
-`chat.status` warning carrying Hermes's reason (up to 64 characters); a later
-answer is `interaction_not_found` and nothing reaches Hermes. When the
+`kind:"warning"` naming the method; an `approval` or `clarify` that no Mac
+can show with -32000 and a message naming the cause (no connected Mac has
+the conversation, the Mac was revoked, or no turn of it is under way), while
+one that another Mac's conversation shows is left to that Mac and not
+answered on this connection (up to 64 per connection; past that the oldest
+is forgotten, never refused); any other request for a session this
+connection does not hold with an error; and a request beyond 64 open on one
+connection with an error carrying the count and the ceiling, and a warning.
+Every refusal is logged (`hermes_request_refused`) with its method, the
+device, Hermes's session and the cause, never what was asked. When Hermes
+withdraws a request (`request.cancel`), its card leaves with
+`interaction.expired` and a `chat.status` warning carrying Hermes's reason (up
+to 64 characters); a later answer is `interaction_not_found` and nothing
+reaches Hermes; one left to another Mac goes without a word. When the
 connection drops, its open requests are forgotten and the turn is
 `outcome_unknown` as before; nothing is answered or repeated on the next
 connection, and the open requests a `session.resume` returns are not shown

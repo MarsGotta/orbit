@@ -12,6 +12,7 @@ from dataclasses import replace
 from ..assistant.activity import mac_step, public_item
 from ..assistant.backend import (
     ActivityItem,
+    Asked,
     AssistantConnection,
     AssistantEvent,
     ClarificationRequested,
@@ -36,6 +37,7 @@ from ..protocol import HubError, emit
 from ..turns import TurnState
 from .macs import named_device
 from .observation import observe, remember_preview, set_preview
+from .ownership import held_elsewhere, release_left
 
 _IN_FLIGHT = {TurnState.SUBMITTING, TurnState.STREAMING, TurnState.INTERRUPTING}
 
@@ -49,28 +51,30 @@ class TurnEvents:
         self.retries: dict[str, str] = {}
         self.streams: dict[str, tuple[str, MarkerStream]] = {}
 
-    async def on_event(self, agent_id: str, event: AssistantEvent) -> bool:
+    async def on_event(self, agent_id: str, event: AssistantEvent) -> Asked | None:
         """One event from this device's connection to the agent `agent_id`;
-        True only when it registered a question the Mac can answer."""
+        for a question, what became of it (`EventSink`)."""
         runtime = self.runtime
         if isinstance(event, ConnectionLost):
             await self.connection_lost(agent_id)
-            return False
+            return None
+        if isinstance(event, PermissionRequested | ClarificationRequested):
+            return await self.asked(agent_id, event)
         if not runtime.store.devices.is_active(runtime.device):
-            return False
+            return None
         key = (agent_id, event.session_id)
         if self._resume_progress(key, event):
-            return False
+            return None
         session_id = runtime.bindings.get(key)
         if session_id is None:
-            return False
+            return None
         if isinstance(event, UnreadableUpdate):
             # Never a turn event: an unreadable update must not end or retire anything.
             await self.status(session_id, runtime.turn_ids.get(session_id), "warning", event.text)
-            return False
+            return None
         turn_id = runtime.turn_ids.get(session_id)
         if turn_id is None:
-            return False
+            return None
         if isinstance(event, TurnFailed):
             await self.fail_turn(agent_id, session_id, turn_id, event)
         elif isinstance(event, TurnError):
@@ -84,9 +88,6 @@ class TurnEvents:
                 await runtime.publish(emit("chat.delta", data, turn_id))
         elif isinstance(event, MessageComplete):
             await self.complete(agent_id, key, session_id, turn_id, event)
-        elif isinstance(event, PermissionRequested | ClarificationRequested):
-            await self.requested(session_id, turn_id, event)
-            return True
         elif isinstance(event, RequestExpired):
             await self.expired(session_id, turn_id, event)
         elif isinstance(event, StatusNotice):
@@ -102,7 +103,27 @@ class TurnEvents:
             if (work := runtime.work.get(session_id)) is not None:
                 work.record(item)
             await runtime.publish(emit("chat.item", {"session_id": session_id, **item}, turn_id))
-        return False
+        return None
+
+    async def asked(self, agent_id: str, event) -> Asked:
+        """A question of the agent: shown when this Mac has its conversation
+        and its turn; else left to the Mac that has the conversation, which
+        the agent asks on its own connection; else refused with the cause."""
+        runtime = self.runtime
+        session_id = runtime.bindings.get((agent_id, event.session_id))
+        turn_id = runtime.turn_ids.get(session_id) if session_id is not None else None
+        if not runtime.store.devices.is_active(runtime.device):
+            cause = Asked.DEVICE_REVOKED
+        elif session_id is None:
+            cause = Asked.NO_MAC_HAS_CONVERSATION
+        elif turn_id is None:
+            cause = Asked.NO_TURN_UNDER_WAY
+        else:
+            await self.requested(session_id, turn_id, event)
+            return Asked.SHOWN
+        if held_elsewhere(runtime, agent_id, event.session_id):
+            return Asked.ANOTHER_MAC
+        return cause
 
     def _item_device(self, event: ActivityItem) -> dict | None:
         """The Mac a tool step reaches: the one its call names, as orbit-mcp
@@ -217,6 +238,8 @@ class TurnEvents:
             if session not in lost
         }
         await runtime.changed()
+        # The questions other Macs left to this one, which can no longer answer them.
+        await release_left(runtime.peers)
 
     def progress(self, session_id: str) -> None:
         if self.retries.pop(session_id, None) is not None:

@@ -8,6 +8,7 @@ from these types, independently of the backend.
 
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
+from enum import Enum
 from typing import Literal, Protocol
 
 from ..errors import HubError
@@ -282,10 +283,27 @@ AssistantEvent = (
     | ActivityItem
     | ConnectionLost
 )
-# True when the event showed the person a question they can answer (a
-# `PermissionRequested` or `ClarificationRequested` registered as a card); any
-# other value, it did not (a revoked device, a session no conversation shows).
-EventSink = Callable[[AssistantEvent], Awaitable[bool | None]]
+
+
+class Asked(Enum):
+    """What became of a question (`PermissionRequested`,
+    `ClarificationRequested`) an agent asked on one device's connection."""
+
+    # A card the person can answer on this device.
+    SHOWN = "shown"
+    # Another Mac has the conversation, and the agent asked it the same
+    # question on that Mac's own connection: it is that Mac's to answer.
+    ANOTHER_MAC = "another_mac"
+    # Not shown here and no other Mac has the conversation: refused, as
+    # nobody could answer it, with the cause.
+    DEVICE_REVOKED = "device_revoked"
+    NO_MAC_HAS_CONVERSATION = "no_mac_has_conversation"
+    NO_TURN_UNDER_WAY = "no_turn_under_way"
+
+
+# What the runtime did with the event: an `Asked` for a question; for any other
+# event, nothing to say (None).
+EventSink = Callable[[AssistantEvent], Awaitable[Asked | None]]
 
 
 class AssistantConnection(Protocol):

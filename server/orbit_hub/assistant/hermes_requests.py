@@ -14,6 +14,16 @@ nothing is answered or repeated on another connection. The `open_requests` a
 `session.resume` returns are not shown again: after a drop the turn that asked
 is `outcome_unknown`, and its question under the next turn would say something
 false; Hermes withdraws it at its own deadline.
+
+Hermes asks every connection attached to the session, and the first answer
+closes the request for all of them; an error withdraws it. A conversation
+another Mac carries on is still attached to the connection of the Mac it came
+from, so that Mac says nothing of an approval or a clarification the Mac that
+has the conversation shows (`Asked.ANOTHER_MAC`): it keeps the request as
+`left`, and refuses it with its cause only once no Mac has the conversation
+(`release`), so that it never waits out Hermes's deadline. Every refusal is
+logged with the method, the device, Hermes's session and the cause; never
+what was asked.
 """
 
 from __future__ import annotations
@@ -21,9 +31,10 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
-from ..log import report
+from ..log import logger, report
 from ..protocol import HubError
 from .backend import (
+    Asked,
     ClarificationReceipt,
     ClarificationRequest,
     ClarificationRequested,
@@ -57,6 +68,14 @@ REFUSED = -32000
 # device's conversations with one agent rarely run more than a few at once.
 # It does not limit the questions of a turn over time, nor other connections.
 MAX_OPEN_SERVER_REQUESTS = 64
+# Requests one connection keeps left to another Mac (`left`). It protects the
+# hub's memory from a Hermes that asks without end while another Mac has the
+# conversation, or closes requests without telling this connection. Past it
+# the oldest is forgotten, never refused: refusing it would withdraw a question
+# another Mac may still show. Why 64: as for MAX_OPEN_SERVER_REQUESTS, those
+# are the questions another Mac's connection shows at once. It does not limit
+# what that Mac shows.
+MAX_LEFT_REQUESTS = 64
 # The longest withdrawal reason of Hermes (`request.cancel`) the warning
 # carries. It protects the warning the Mac receives from a reason Hermes does
 # not bound. Why 64: Hermes's reasons are single snake_case words (`timeout`,
@@ -72,6 +91,23 @@ MAX_REMAINING_QUESTIONS = 32
 MAX_QUESTION_ID_CHARS = 128
 # The question of a clarification of several, as the Mac has shown it so far.
 SEVERAL_QUESTIONS = "Answer the Hermes questions"
+# The longest Hermes session id and method name a refusal's log line carries.
+# It protects the log from a Hermes that names them without bound. Why 128:
+# Hermes's methods are dotted words of under 32 characters
+# (contracts/hermes-server-requests.json) and its session ids are single
+# tokens far shorter; 128 keeps each whole. It limits nothing Hermes receives.
+MAX_LOGGED_NAME_CHARS = 128
+# Why a question shown on no Mac is refused, as Hermes reads it in the
+# refusal's message (code REFUSED for each).
+NOT_SHOWN = {
+    Asked.DEVICE_REVOKED: "This Mac was revoked; Orbit cannot show Hermes's {method}",
+    Asked.NO_MAC_HAS_CONVERSATION: (
+        "No connected Mac has this conversation; nobody can answer Hermes's {method}"
+    ),
+    Asked.NO_TURN_UNDER_WAY: (
+        "No turn of this conversation is under way on its Mac; Orbit cannot show Hermes's {method}"
+    ),
+}
 
 
 @dataclass(frozen=True)
@@ -172,6 +208,10 @@ class HermesRequests:
         self.on_event, self._write, self._rpc = on_event, write, rpc
         self.device = device
         self.open: dict[str, OpenRequest] = {}
+        # Requests the Mac that has their conversation shows from its own
+        # connection, oldest first: never answered here unless refused once
+        # no Mac has it (`release`).
+        self.left: dict[str, OpenRequest] = {}
 
     def holds(self, request_id: str) -> bool:
         return request_id in self.open
@@ -179,6 +219,19 @@ class HermesRequests:
     def forget(self) -> None:
         """The connection dropped: nothing open on it is answered any more."""
         self.open.clear()
+        self.left.clear()
+
+    async def release(self, held: Callable[[str], bool]) -> None:
+        """Refuse every request left to another Mac whose conversation, by its
+        Hermes session, `held` says no other Mac has any more."""
+        for request_id, left in list(self.left.items()):
+            if held(left.session_id) or self.left.pop(request_id, None) is None:
+                continue
+            cause = Asked.NO_MAC_HAS_CONVERSATION
+            message = NOT_SHOWN[cause].format(method=left.method)
+            await self._refuse(
+                request_id, REFUSED, message, left.method, left.session_id, cause.value
+            )
 
     async def receive(self, frame: dict, live_sessions: set[str]) -> None:
         """One request of Hermes: shown to the person, or refused at once."""
@@ -194,29 +247,33 @@ class HermesRequests:
                 exc_info=False,
             )
             return
-        if method in WINDOW_REQUESTS:
-            await self._refuse(
-                request_id,
-                NOT_SHOWN_CODE,
-                f"Orbit shows no Hermes window; {method} is for a window that shows the session",
-            )
-            return
         params = frame.get("params")
         session_id = params.get("session_id") if isinstance(params, dict) else None
-        if not isinstance(session_id, str) or session_id not in live_sessions:
-            await self._refuse(
-                request_id, REFUSED, f"Orbit holds no such session on this connection ({method})"
+        if method in WINDOW_REQUESTS:
+            message = (
+                f"Orbit shows no Hermes window; {method} is for a window that shows the session"
             )
+            await self._refuse(request_id, NOT_SHOWN_CODE, message, method, session_id, "window")
             return
-        if method not in {"approval", "clarify"}:
-            await self._refuse(request_id, METHOD_NOT_FOUND, f"Orbit has no handler for {method}")
+        # A question goes on to the runtime even for a session this connection
+        # does not hold: another Mac may have it, and then it is not this one's
+        # to refuse (`_show`).
+        question = method in {"approval", "clarify"}
+        if not isinstance(session_id, str) or not (question or session_id in live_sessions):
+            message = f"Orbit holds no such session on this connection ({method})"
+            await self._refuse(request_id, REFUSED, message, method, session_id, "session_unknown")
+            return
+        if not question:
+            message = f"Orbit has no handler for {method}"
+            await self._refuse(
+                request_id, METHOD_NOT_FOUND, message, method, session_id, "no_handler"
+            )
             await self._warn(session_id, f"Hermes asked for {method}, which Orbit cannot answer")
             return
         if len(self.open) >= MAX_OPEN_SERVER_REQUESTS:
             ceiling = f"{len(self.open)} open; ceiling {MAX_OPEN_SERVER_REQUESTS}"
-            await self._refuse(
-                request_id, REFUSED, f"Orbit holds too many Hermes requests ({ceiling})"
-            )
+            message = f"Orbit holds too many Hermes requests ({ceiling})"
+            await self._refuse(request_id, REFUSED, message, method, session_id, "too_many_open")
             await self._warn(session_id, f"Hermes asked one question too many ({ceiling})")
             return
         await self._show(request_id, method, session_id, params)
@@ -227,26 +284,35 @@ class HermesRequests:
         elif (asked := _clarification(session_id, request_id, params)) is not None:
             event, qids = asked
         else:
+            message = "The clarification has a question Orbit cannot read"
             await self._refuse(
-                request_id, INVALID_PARAMS, "The clarification has a question Orbit cannot read"
+                request_id, INVALID_PARAMS, message, method, session_id, "unreadable"
             )
             return
         # Open before it is shown: the Mac may answer while it is published.
-        self.open[request_id] = OpenRequest(session_id, method, qids)
-        if await self.on_event(event) is not True:
-            # A revoked device, or a session no conversation shows.
-            self.open.pop(request_id, None)
-            await self._refuse(
-                request_id,
-                REFUSED,
-                f"This device did not show the question ({method}): a revoked device, "
-                "or no conversation of it shows that session",
-            )
+        opened = self.open[request_id] = OpenRequest(session_id, method, qids)
+        asked = await self.on_event(event)
+        if asked is Asked.SHOWN:
+            return
+        self.open.pop(request_id, None)
+        if asked is Asked.ANOTHER_MAC:
+            if len(self.left) >= MAX_LEFT_REQUESTS:
+                del self.left[next(iter(self.left))]
+            self.left[request_id] = opened
+            return
+        # A sink that does not say why (not the runtime's) is named as such.
+        cause = asked.value if isinstance(asked, Asked) else "not_shown"
+        message = NOT_SHOWN.get(asked, "Orbit did not show Hermes's {method}").format(method=method)
+        await self._refuse(request_id, REFUSED, message, method, session_id, cause)
 
     async def cancel(self, payload: object) -> None:
         """Hermes withdrew a request: its card leaves with Hermes's reason."""
         request_id = payload.get("id") if isinstance(payload, dict) else None
-        opened = self.open.pop(request_id, None) if isinstance(request_id, str) else None
+        if not isinstance(request_id, str):
+            return
+        # One left to another Mac goes without a word: this Mac never showed it.
+        self.left.pop(request_id, None)
+        opened = self.open.pop(request_id, None)
         if opened is None:
             # Already answered, or not this connection's.
             return
@@ -297,7 +363,21 @@ class HermesRequests:
             "upstream_protocol", "Hermes did not confirm the clarification; it will not be repeated"
         )
 
-    async def _refuse(self, request_id, code: int, message: str) -> None:
+    async def _refuse(self, request_id, code: int, message: str, method, session, cause) -> None:
+        """Refuse one request, logged with its cause; the message names it."""
+        logger.info(
+            "hermes_request_refused",
+            extra={
+                "event": "hermes_request_refused",
+                "code": cause,
+                "device": self.device,
+                # Hermes's session, as Hermes's own log names it.
+                "session": session[:MAX_LOGGED_NAME_CHARS] if isinstance(session, str) else None,
+                # The method Hermes asked.
+                "route": method[:MAX_LOGGED_NAME_CHARS],
+                "numbers": {"rpc_code": code},
+            },
+        )
         await self._write(
             {"jsonrpc": "2.0", "id": request_id, "error": {"code": code, "message": message}}
         )
