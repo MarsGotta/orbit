@@ -2,6 +2,11 @@
  "asks": {
   "read_only": {
    "effects": [],
+   "answer": {
+    "error": true,
+    "code": "folder_read_only",
+    "text": "folder_read_only: {folder}/notas.txt is in {folder}, which the Orbit user left at «Read only»: the assistant can read it but not change it. They can set it to «Read and change» in Orbit, in Settings › Your assistants' folders.\nSelected «Orbit Pruebas»: it is the only connected Mac.\nFrom the Mac «Orbit Pruebas»."
+   },
    "journal": [
     {
      "outcome": "failed",
@@ -27,6 +32,11 @@
      "Lista inventada del huerto de Arce: tomates y albahaca."
     ]
    ],
+   "answer": {
+    "error": false,
+    "code": null,
+    "text": "Created {folder}/notas.txt: 55 bytes written; the file has 55 bytes.\nSelected «Orbit Pruebas»: it is the only connected Mac.\nFrom the Mac «Orbit Pruebas»."
+   },
    "journal": [
     {
      "outcome": "performed",
@@ -48,6 +58,11 @@
      "Riego inventado: martes y viernes."
     ]
    ],
+   "answer": {
+    "error": false,
+    "code": null,
+    "text": "Appended to {folder}/notas.txt: 35 bytes written; the file has 90 bytes.\nSelected «Orbit Pruebas»: it is the only connected Mac.\nFrom the Mac «Orbit Pruebas»."
+   },
    "journal": [
     {
      "outcome": "performed",
@@ -68,6 +83,11 @@
      "archivo"
     ]
    ],
+   "answer": {
+    "error": false,
+    "code": null,
+    "text": "Created the folder {folder}/archivo/.\nSelected «Orbit Pruebas»: it is the only connected Mac.\nFrom the Mac «Orbit Pruebas»."
+   },
    "journal": [
     {
      "outcome": "performed",
@@ -86,6 +106,11 @@
      "archivo/notas-final.txt"
     ]
    ],
+   "answer": {
+    "error": false,
+    "code": null,
+    "text": "Moved {folder}/notas.txt to {folder}/archivo/notas-final.txt.\nSelected «Orbit Pruebas»: it is the only connected Mac.\nFrom the Mac «Orbit Pruebas»."
+   },
    "journal": [
     {
      "outcome": "performed",
@@ -105,6 +130,11 @@
      "acta.txt"
     ]
    ],
+   "answer": {
+    "error": false,
+    "code": null,
+    "text": "Moved {folder}/plan.txt to {folder}/acta.txt.\nSelected «Orbit Pruebas»: it is the only connected Mac.\nFrom the Mac «Orbit Pruebas»."
+   },
    "journal": [
     {
      "outcome": "performed",
@@ -123,6 +153,11 @@
      "borrador {run}.txt"
     ]
    ],
+   "answer": {
+    "error": false,
+    "code": null,
+    "text": "Sent {folder}/borrador {run}.txt to the Mac's Trash: it is at {home}/.Trash/borrador {run}.txt and can be put back from there.\nSelected «Orbit Pruebas»: it is the only connected Mac.\nFrom the Mac «Orbit Pruebas»."
+   },
    "journal": [
     {
      "outcome": "performed",
@@ -136,6 +171,11 @@
   },
   "root": {
    "effects": [],
+   "answer": {
+    "error": true,
+    "code": "folder_root",
+    "text": "folder_root: {folder} is one of the folders the Orbit user gave the assistant: it is never moved, renamed or sent to the Trash. Change what is inside it.\nSelected «Orbit Pruebas»: it is the only connected Mac.\nFrom the Mac «Orbit Pruebas»."
+   },
    "journal": [
     {
      "outcome": "failed",
@@ -153,6 +193,11 @@
   },
   "lowered": {
    "effects": [],
+   "answer": {
+    "error": true,
+    "code": "folder_read_only",
+    "text": "folder_read_only: {folder}/otra.txt is in {folder}, which the Orbit user left at «Read only»: the assistant can read it but not change it. They can set it to «Read and change» in Orbit, in Settings › Your assistants' folders.\nSelected «Orbit Pruebas»: it is the only connected Mac.\nFrom the Mac «Orbit Pruebas»."
+   },
    "journal": [
     {
      "outcome": "failed",

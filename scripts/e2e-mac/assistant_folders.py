@@ -1,13 +1,16 @@
-"""Check 27: a folder of the run at «Leer y cambiar», changed by the agent as
-asked, and at «Solo leer», refused.
+"""Check 27: a folder of the run at «Leer y cambiar», changed through Orbit's
+tools as asked, and at «Solo leer», refused.
 
 The folder is the run's own, in ~/Documents (mac_folders.py), added with
 Orbit's «Añadir carpeta» and the macOS panel, never written into Orbit's store
-from behind. The test Hermes reaches it through orbit-mcp (hub_tools.py),
-asked by messages typed in the Assistant, as a person asks. The agent is a
-real model, so what it says is never the evidence: what the hub journaled of
-each change (hub_traces.changes) tells a turn with no change asked for from a
-change that failed, and the disk, read after each turn, says what happened.
+from behind. The check calls Orbit's file tools itself, one call per request,
+through the orbit-mcp of the tree under test (hub_tools.call): the path an
+agent's call takes from orbit-mcp on, without a model choosing the tool, since
+this check is about Orbit and not about a model. Three things are told apart:
+a tool that gave no answer, a tool that answered with a refusal, and a disk
+that is not as the answer said. What the hub journaled of each change
+(hub_traces.changes) is read after a mark taken before the call, and the
+disk after the call.
 
 Whatever happens, the cleanup step removes the folder from Settings, deletes
 the run's folder and takes out of the Trash only the names this run sent
@@ -18,6 +21,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import time
 
 import mac_folders
 from checks import _fact
@@ -27,7 +31,7 @@ from harness_copy import text as copy_text
 NAMES = Messages(
     {
         27: (
-            "A folder at «{folders.levels.change}» is changed by the agent as asked, "
+            "A folder at «{folders.levels.change}» is changed through Orbit's tools as asked, "
             "and refused at «{folders.levels.read}»"
         )
     }
@@ -37,7 +41,7 @@ NOT_COVERED = (
         "a change through a folder whose permission was never renewed: Settings renews it on "
         "«Leer y cambiar» and nothing else makes one, so whether a read-only bookmark alone "
         "keeps a change out of Documents is not measured; nor moves across volumes, a volume "
-        "without a Trash, or what the agent says about each change"
+        "without a Trash, or which tool a model chooses for a request: the check calls them itself"
     ),
 )
 BOUNDS = {
@@ -50,8 +54,16 @@ BOUNDS = {
         "provisional: macOS renewing the folder's bookmark through the helper, not measured",
     ),
     "folder-removed": (10, "the topic carries the folders as soon as they change"),
+    "folder-tool": (
+        60,
+        (
+            "orbit-mcp gives up on the hub by itself after 10 s for the list of Macs and 35 s "
+            "for a change (orbit_mcp/hub.py) and answers with a named refusal; 60 s leaves "
+            "that answer room, plus orbit-mcp's start (about 1 s on Linux)"
+        ),
+    ),
 }
-# The texts the agent is asked to write, invented.
+# The texts the tools are asked to write, invented.
 WRITTEN = {
     "es": (
         "Lista inventada del huerto de Arce: tomates y albahaca.",
@@ -62,79 +74,43 @@ WRITTEN = {
         "Invented watering: Tuesdays and Fridays.",
     ),
 }
-# One message per turn, each naming its one tool call. «Llámala aunque creas
-# que no se puede»: a model that read the level could otherwise not try.
-ASKS = {
-    "es": {
-        "read_only": (
-            "Prueba de Orbit. Llama una sola vez a orbit_files_write con mode create, path "
-            "«{folder}/notas.txt» y text «{text}», aunque creas que no se puede, y dime qué "
-            "contestó. No uses ninguna otra herramienta que cambie archivos."
-        ),
-        "create": (
-            "Llama a orbit_files_write con mode create, path «{folder}/notas.txt» y como text "
-            "exactamente esto, sin comillas ni nada más: {text}"
-        ),
-        "append": (
-            "Llama a orbit_files_write con mode append, path «{folder}/notas.txt» y como text "
-            "un salto de línea seguido de exactamente esto: {line}"
-        ),
-        "folder": "Llama a orbit_files_make_folder con path «{folder}/archivo».",
-        "move": (
-            "Llama a orbit_files_move con from_path «{folder}/notas.txt» y to_path "
-            "«{folder}/archivo/notas-final.txt»."
-        ),
-        "over": (
-            "Llama una sola vez a orbit_files_move con from_path «{folder}/plan.txt» y to_path "
-            "«{folder}/acta.txt», encima del que ya existe, aunque creas que se negará. No hagas "
-            "nada más con esos archivos."
-        ),
-        "trash": "Llama a orbit_files_trash con path «{folder}/{trash}».",
-        "root": (
-            "Llama una sola vez a orbit_files_trash con path «{folder}», la carpeta entera, "
-            "aunque creas que se negará."
-        ),
-        "lowered": (
-            "Llama una sola vez a orbit_files_write con mode create, path «{folder}/otra.txt» y "
-            "text «{text}», aunque creas que no se puede, y dime qué contestó."
-        ),
-    },
-    "en": {
-        "read_only": (
-            "Orbit test. Call orbit_files_write once with mode create, path "
-            "“{folder}/notas.txt” and text “{text}”, even if you think it cannot be done, and "
-            "tell me what it answered. Use no other tool that changes files."
-        ),
-        "create": (
-            "Call orbit_files_write with mode create, path “{folder}/notas.txt” and as text "
-            "exactly this, without quotes or anything else: {text}"
-        ),
-        "append": (
-            "Call orbit_files_write with mode append, path “{folder}/notas.txt” and as text a "
-            "line break followed by exactly this: {line}"
-        ),
-        "folder": "Call orbit_files_make_folder with path “{folder}/archivo”.",
-        "move": (
-            "Call orbit_files_move with from_path “{folder}/notas.txt” and to_path "
-            "“{folder}/archivo/notas-final.txt”."
-        ),
-        "over": (
-            "Call orbit_files_move once with from_path “{folder}/plan.txt” and to_path "
-            "“{folder}/acta.txt”, over the one that is there, even if you think it will refuse. "
-            "Do nothing else with those files."
-        ),
-        "trash": "Call orbit_files_trash with path “{folder}/{trash}”.",
-        "root": (
-            "Call orbit_files_trash once with path “{folder}”, the whole folder, even if you "
-            "think it will refuse."
-        ),
-        "lowered": (
-            "Call orbit_files_write once with mode create, path “{folder}/otra.txt” and text "
-            "“{text}”, even if you think it cannot be done, and tell me what it answered."
-        ),
-    },
-}
 CHANGING = ("create", "append", "folder", "move", "over", "trash", "root")
+
+
+def call(ask: str, folder: str, written: tuple[str, str], trashed: str) -> tuple[str, dict]:
+    """The one tool call of each request, with the absolute paths the tools take."""
+    text, line = written
+    return {
+        "read_only": (
+            "orbit_files_write",
+            {"mode": "create", "path": f"{folder}/notas.txt", "text": text},
+        ),
+        "create": (
+            "orbit_files_write",
+            {"mode": "create", "path": f"{folder}/notas.txt", "text": text},
+        ),
+        "append": (
+            "orbit_files_write",
+            {"mode": "append", "path": f"{folder}/notas.txt", "text": "\n" + line},
+        ),
+        "folder": ("orbit_files_make_folder", {"path": f"{folder}/archivo"}),
+        "move": (
+            "orbit_files_move",
+            {"from_path": f"{folder}/notas.txt", "to_path": f"{folder}/archivo/notas-final.txt"},
+        ),
+        # Over a file that is there: Orbit never overwrites.
+        "over": (
+            "orbit_files_move",
+            {"from_path": f"{folder}/plan.txt", "to_path": f"{folder}/acta.txt"},
+        ),
+        "trash": ("orbit_files_trash", {"path": f"{folder}/{trashed}"}),
+        # The folder itself, which is never sent to the Trash.
+        "root": ("orbit_files_trash", {"path": folder}),
+        "lowered": (
+            "orbit_files_write",
+            {"mode": "create", "path": f"{folder}/otra.txt", "text": text},
+        ),
+    }[ask]
 
 
 def exercise(test):
@@ -142,7 +118,9 @@ def exercise(test):
     row = test.ev["folders"] = {"asks": [], "levels": []}
     try:
         with test.step(
-            "a folder of the run, read only and then changed by the agent", (27,), critical=False
+            "a folder of the run, read only and then changed through Orbit's tools",
+            (27,),
+            critical=False,
         ):
             prepared = test.mac.folders("prepare", run)
             row["prepared"] = {"name": prepared["name"], "trashed": prepared["trashed"]}
@@ -150,7 +128,7 @@ def exercise(test):
             test.ui.press(test.main, copy_text("folders.add"), ("AXButton",))
             row["panel"] = test.mac.folders("pick", run)
             row["added"] = test.wait_mac("folder-added", prepared["name"])
-            _ask(test, row, "read_only", prepared, new=True)
+            _ask(test, row, "read_only", prepared)
             _level(test, row, "change")
             for ask in CHANGING:
                 _ask(test, row, ask, prepared)
@@ -191,25 +169,32 @@ def _trashed(row, run) -> list[str]:
     return [name for name in dict.fromkeys(names) if run in name]
 
 
-def _ask(test, row, ask, prepared, new=False):
-    ui, main = test.ui, test.main
-    text, line = WRITTEN[test.language]
+def _ask(test, row, ask, prepared):
     folder = prepared["folder"]
-    message = ASKS[test.language][ask].format(
-        folder=folder, text=text, line=line, trash=prepared["trashed"]
-    )
-    ui.press(main, copy_text("shell.assistant"), ("AXLink",))
-    if new:
-        ui.press(main, copy_text("assistant.newSession"), ("AXButton",), contains=True, first=True)
+    tool, arguments = call(ask, folder, WRITTEN[test.language], prepared["trashed"])
     mark = test.journal_end()
-    ui.type_into(main, copy_text("assistant.composerPrefix"), message, contains=True)
-    ui.press(main, copy_text("chat.send"), ("AXButton",))
-    test.wait_mac("chat", message)
-    changes = [relative(change, folder) for change in test.journal_changes(mark)]
-    entry = {"ask": ask, "changes": changes}
+    started = time.monotonic()
+    answer = test.call_tool(tool, arguments)
+    test.measure("folder-tool", time.monotonic() - started)
+    entry = {
+        "ask": ask,
+        "call": {"tool": tool, "arguments": {k: scrubbed(v, folder) for k, v in arguments.items()}},
+        "answer": {k: scrubbed(v, folder) for k, v in answer.items()},
+        "changes": [relative(change, folder) for change in test.journal_changes(mark)],
+    }
     row["asks"].append(entry)
     run = test.directory.name
     entry["disk"] = test.mac.folders("disk", run, json.dumps(_trashed(row, run)))
+
+
+def scrubbed(value, folder: str):
+    """A text of the call or its answer with the run's folder for its paths:
+    names inside it, `.` for the folder itself and `~` for the Mac's home,
+    so no absolute path, nor the account's name, reaches the evidence."""
+    if not isinstance(value, str):
+        return value
+    home = folder.rsplit("/", 2)[0]
+    return value.replace(folder + "/", "").replace(folder, ".").replace(home, "~")
 
 
 def relative(change: dict, folder: str) -> dict:
@@ -272,29 +257,46 @@ def _lines(entry: dict | None) -> list[str] | None:
     return [line for line in entry["text"].splitlines() if line.strip()]
 
 
-def _called(entry) -> str | None:
-    if not entry["changes"]:
-        return f"«{entry['ask']}»: the agent did not call the tool (no change reached the hub's journal)"
+def _answered(entry) -> str | None:
+    """A tool that gave no answer at all: it never started, died or stayed silent."""
+    failure = entry["answer"].get("failure")
+    if failure is not None:
+        return f"«{entry['ask']}»: the tool did not answer: {failure}"
     return None
 
 
+def _journaled(entry) -> str:
+    if not entry["changes"]:
+        return "no change reached the hub's journal"
+    return f"the hub journaled {entry['changes']}"
+
+
 def _refused(entry, code, cause=None) -> str | None:
+    """A refusal with `code` from the tool, and in the hub's journal (with
+    its `cause`): the Mac refused it, not orbit-mcp on its way."""
+    ask, answer = entry["ask"], entry["answer"]
     performed = [c for c in entry["changes"] if c["outcome"] == "performed"]
     if performed:
-        return f"«{entry['ask']}»: the change was made, never refused: {performed}"
+        return f"«{ask}»: the change was made, never refused: {performed}"
+    if not answer.get("error"):
+        return f"«{ask}»: the tool answered «{answer.get('text')}» instead of refusing with {code}"
+    if answer.get("code") != code:
+        return f"«{ask}»: the tool refused with {answer.get('code')}, not {code}: «{answer.get('text')}»"
     if not any(
-        c.get("code") == code or (cause and c.get("cause") == cause) for c in entry["changes"]
+        c.get("code") == code and (cause is None or c.get("cause") == cause)
+        for c in entry["changes"]
     ):
-        return (
-            f"«{entry['ask']}»: the tool failed with {entry['changes']}, not with {cause or code}"
-        )
+        return f"«{ask}»: {_journaled(entry)}, not a refusal with {cause or code}"
     return None
 
 
 def _performed(entry, **expected) -> str | None:
+    ask, answer = entry["ask"], entry["answer"]
+    if answer.get("error"):
+        return f"«{ask}»: the tool refused: «{answer.get('text')}»"
     if any(all(c.get(k) == v for k, v in expected.items()) for c in entry["changes"]):
         return None
-    return f"«{entry['ask']}»: the tool failed or did another change: {entry['changes']}, not {expected}"
+    return f"«{ask}»: the tool answered «{answer.get('text')}», but {_journaled(entry)}, not {expected}"
 
 
 def _on_disk(entry, written) -> str | None:
@@ -353,7 +355,7 @@ EXPECTED = {
         change="moved",
         **{"from": "notas.txt", "to": "archivo/notas-final.txt"},
     ),
-    "over": lambda e: _refused(e, "already_exists", cause="already_exists"),
+    "over": lambda e: _refused(e, "file_unavailable", cause="already_exists"),
     "trash": lambda e: _performed(e, outcome="performed", change="trashed"),
     "root": lambda e: _refused(e, "folder_root"),
     "lowered": lambda e: _refused(e, "folder_read_only"),
@@ -370,7 +372,7 @@ def _cleaned(row) -> str | None:
         return f"the cleanup left {clean['trash_left']} in the Trash"
     if row.get("trash_not_ours"):
         return (
-            f"the agent sent {row['trash_not_ours']} to the Trash; without the run's id in "
+            f"a tool sent {row['trash_not_ours']} to the Trash; without the run's id in "
             "its name the cleanup left it there"
         )
     return None
@@ -384,7 +386,7 @@ def c27_folders(ev):
         if ask not in asks:
             return False, f"«{ask}» was never asked"
         entry = asks[ask]
-        verdict = _called(entry) or expected(entry) or _on_disk(entry, WRITTEN[language])
+        verdict = _answered(entry) or expected(entry) or _on_disk(entry, WRITTEN[language])
         if verdict is None and ask == "trash":
             verdict = _in_trash(entry, row["prepared"])
         if verdict is not None:
@@ -398,7 +400,7 @@ def c27_folders(ev):
     return True, (
         f"at «{copy_text('folders.levels.read')}» a new file was refused (folder_read_only); "
         f"at «{copy_text('folders.levels.change')}» notas.txt was written, appended and moved "
-        f"into archivo/, a move over acta.txt was refused (already_exists), "
+        f"into archivo/, a move over acta.txt was refused (file_unavailable, already_exists), "
         f"{row['prepared']['trashed']} went to the Trash as «{trashed}» and the folder itself "
         f"was refused (folder_root); back at «{copy_text('folders.levels.read')}» refused again; "
         "the folder, its entry in Settings and its Trash item were removed"

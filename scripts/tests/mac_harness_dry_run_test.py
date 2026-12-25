@@ -2523,12 +2523,30 @@ def _spoil_folders(ev, mutation):
     ev = copy.deepcopy(ev)
     row = ev["folders"]
     asks = {entry["ask"]: entry for entry in row["asks"]}
-    if mutation == "agent-never-called":
-        asks["create"]["changes"] = []
+    if mutation == "tool-silent":
+        asks["create"]["answer"] = {"failure": "no answer within 60 s"}
+    elif mutation == "tool-refused":
+        asks["create"]["answer"] = {
+            "error": True,
+            "code": "file_change_unknown",
+            "text": "file_change_unknown: It is not known whether the change to notas.txt was applied",
+        }
     elif mutation == "tool-failed":
         asks["create"]["changes"] = [
             {"outcome": "unknown", "code": "file_change_unknown", "cause": "timeout"}
         ]
+    elif mutation == "journal-empty":
+        asks["create"]["changes"] = []
+    elif mutation == "read-only-answered-done":
+        asks["read_only"]["answer"] = {"error": False, "code": None, "text": "Created notas.txt"}
+    elif mutation == "root-refused-otherwise":
+        asks["root"]["answer"] = {
+            "error": True,
+            "code": "device_unavailable",
+            "text": "device_unavailable: the Mac is not connected",
+        }
+    elif mutation == "root-not-journaled":
+        asks["root"]["changes"] = []
     elif mutation == "read-only-changed":
         asks["read_only"]["changes"] = [
             {"outcome": "performed", "change": "written", "mode": "create", "path": "notas.txt"}
@@ -2572,8 +2590,13 @@ def _spoil_folders(ev, mutation):
 
 
 FOLDER_SPOILS = {
-    "agent-never-called": "the agent did not call the tool",
-    "tool-failed": "«create»: the tool failed or did another change",
+    "tool-silent": "«create»: the tool did not answer: no answer within 60 s",
+    "tool-refused": "«create»: the tool refused: «file_change_unknown:",
+    "tool-failed": "«create»: the tool answered «Created notas.txt",
+    "journal-empty": "«create»: the tool answered «Created notas.txt",
+    "read-only-answered-done": "«read_only»: the tool answered «Created notas.txt» instead of refusing",
+    "root-refused-otherwise": "«root»: the tool refused with device_unavailable, not folder_root",
+    "root-not-journaled": "«root»: no change reached the hub's journal, not a refusal with folder_root",
     "read-only-changed": "«read_only»: the change was made, never refused",
     "other-text": "«create»: notas.txt holds",
     "line-not-appended": "«append»: notas.txt holds",
@@ -2609,13 +2632,21 @@ def test_check_27_fails_on_each_spoiled_part_with_its_cause(good, mutation):
     assert not ok and FOLDER_SPOILS[mutation] in detail, (mutation, detail)
 
 
-def test_check_27_tells_an_agent_that_never_called_from_a_tool_that_failed(good):
+def test_check_27_tells_a_silent_tool_from_a_refusal_and_from_an_unchanged_disk(good):
     import all_checks
 
     ev = _good_ev(good[1], "folders")
-    _, never = all_checks.CHECKS[27](_spoil_folders(ev, "agent-never-called"))
-    _, failed = all_checks.CHECKS[27](_spoil_folders(ev, "tool-failed"))
-    assert "did not call the tool" in never and "did not call" not in failed, (never, failed)
+    said = {
+        mutation: all_checks.CHECKS[27](_spoil_folders(ev, mutation))[1]
+        for mutation in ("tool-silent", "tool-refused", "other-text")
+    }
+    assert "did not answer" in said["tool-silent"], said
+    assert "refused" in said["tool-refused"] and "did not answer" not in said["tool-refused"]
+    assert "notas.txt holds" in said["other-text"], said
+    assert not any(phrase in said["other-text"] for phrase in ("did not answer", "refused")), said
+    # A tool that answered as done with nothing in the hub's journal is said too.
+    _, empty = all_checks.CHECKS[27](_spoil_folders(ev, "journal-empty"))
+    assert "no change reached the hub's journal" in empty, empty
 
 
 @pytest.mark.parametrize("language", ("es", "en"))
@@ -2635,6 +2666,31 @@ def test_check_27_adds_the_folder_with_the_panel_and_cleans_everything_up(langua
         "root",
         "lowered",
     ]
+    # Each request is one call of a tool, with its paths inside the run's folder.
+    assert [(e["call"]["tool"], e["call"]["arguments"].get("path")) for e in row["asks"]] == [
+        ("orbit_files_write", "notas.txt"),
+        ("orbit_files_write", "notas.txt"),
+        ("orbit_files_write", "notas.txt"),
+        ("orbit_files_make_folder", "archivo"),
+        ("orbit_files_move", None),
+        ("orbit_files_move", None),
+        ("orbit_files_trash", "borrador run.txt"),
+        ("orbit_files_trash", "."),
+        ("orbit_files_write", "otra.txt"),
+    ]
+    assert [e["answer"]["code"] for e in row["asks"]] == [
+        "folder_read_only",
+        None,
+        None,
+        None,
+        None,
+        "file_unavailable",
+        None,
+        "folder_root",
+        "folder_read_only",
+    ]
+    # The Assistant is never opened: no message is written for check 27.
+    assert not any("Mensaje para" in str(step) for step in data["steps"][-40:])
     # The panel was driven to «Go to folder» and back before the folder was listed.
     assert [f["focused"] for f in row["panel"]["focus"]] == [
         "AXOutline",
@@ -2909,6 +2965,200 @@ def test_orbit_mcp_reaches_the_test_hub_on_loopback_with_its_own_key(good):
         assert listener.getsockname()[0] == "127.0.0.1"
     finally:
         listener.close()
+
+
+def _journaled_change(outcome: dict):
+    """What the hub answers orbit-mcp for a change once its journal holds `outcome`."""
+    from orbit_hub.bridge_outcomes import RESULT_PROTOCOL
+    from orbit_hub.bridge_route import BridgeReply, device_response
+
+    operation = "00000000-0000-4000-8000-000000000027"
+    return device_response(
+        BridgeReply(
+            200,
+            {
+                "protocol": RESULT_PROTOCOL,
+                "state": "answered",
+                "operation_id": operation,
+                **outcome,
+            },
+        )
+    )
+
+
+async def test_a_tool_call_starts_the_tree_s_orbit_mcp_and_brings_back_its_answer(
+    tmp_path, monkeypatch
+):
+    import asyncio
+
+    import hub_tools
+    from support_orbit_mcp import DEFAULT_DEVICE, DEVICES, FakeHub, write_mcp_config
+
+    from orbit_hub.assistant.access import default_groups
+    from orbit_hub.bridge_outcomes import change_outcome
+
+    # What a production shell may export for its own orbit-mcp: none reaches this one.
+    monkeypatch.setenv("ORBIT_MCP_AGENT", "invented-live")
+    monkeypatch.setenv("ORBIT_MCP_DEVICE", "5f1d0000-0000-4000-8000-0000000000ff")
+    monkeypatch.setenv("ORBIT_MCP_CONFIG", str(tmp_path / "production-mcp.toml"))
+
+    folder = "/Users/invented/Documents/Orbit Pruebas carpetas run"
+    written = {
+        "change": "written",
+        "path": f"{folder}/notas.txt",
+        "mode": "create",
+        "bytes_written": 5,
+        "size_bytes": 5,
+    }
+    root = {"code": "folder_root", "path": folder, "retry": {"kind": "after_fix"}}
+    hub = FakeHub(
+        device_replies=[
+            _journaled_change(change_outcome({"result": written})),
+            _journaled_change(change_outcome({"refusal": root})),
+        ],
+        access={"default": default_groups()},
+    )
+    arguments = {"mode": "create", "path": f"{folder}/notas.txt", "text": "Texto inventado"}
+    async with tcp_server(hub.app) as url:
+        config = write_mcp_config(tmp_path, url)
+        done = await asyncio.to_thread(hub_tools.call, config, "orbit_files_write", arguments, 30)
+        refused = await asyncio.to_thread(
+            hub_tools.call, config, "orbit_files_trash", {"path": folder}, 30
+        )
+    assert done["error"] is False and done["code"] is None, done
+    assert done["text"].startswith(f"Created {folder}/notas.txt: 5 bytes written"), done
+    assert refused["error"] is True and refused["code"] == "folder_root", refused
+    assert refused["text"].startswith(f"folder_root: {folder} is one of the folders"), refused
+    # Each call reached the hub once, signed with the configured key, as the tool's capability.
+    assert [(r["capability"], r["parameters"]) for r in hub.device_requests] == [
+        ("files_write", arguments),
+        ("files_trash", {"path": folder}),
+    ]
+    # As the default agent, on the only connected Mac: nothing of the shell's.
+    assert hub.access_requests == [None, None], hub.access_requests
+    assert {r["device_id"] for r in hub.device_requests} == {DEVICES[DEFAULT_DEVICE]}
+
+
+async def test_a_tool_that_cannot_start_or_stays_silent_says_why(tmp_path):
+    import asyncio
+
+    import hub_tools
+    from support_orbit_mcp import write_mcp_config
+
+    missing = await asyncio.to_thread(
+        hub_tools.call, tmp_path / "missing.toml", "orbit_files_list", {}, 30
+    )
+    assert set(missing) == {"failure"}, missing
+    assert "orbit-mcp said: Orbit MCP cannot start" in missing["failure"], missing
+
+    release = asyncio.Event()
+    silent = FastAPI()
+
+    @silent.api_route("/{path:path}", methods=["GET", "POST"])
+    async def never(path: str):
+        await release.wait()
+        return JSONResponse({})
+
+    async with tcp_server(silent) as url:
+        config = write_mcp_config(tmp_path, url)
+        try:
+            quiet = await asyncio.to_thread(hub_tools.call, config, "orbit_files_list", {}, 3)
+        finally:
+            release.set()
+    assert set(quiet) == {"failure"} and quiet["failure"].startswith("no answer within 3 s"), quiet
+
+
+def test_the_calls_and_their_answers_keep_only_names_inside_the_run_s_folder():
+    import assistant_folders
+
+    folder = "/Users/x/Documents/Orbit Pruebas carpetas run"
+    trash = "Sent borrador run.txt to the Mac's Trash: it is at /Users/x/.Trash/borrador run.txt"
+    assert assistant_folders.scrubbed(
+        f"Sent {folder}/borrador run.txt to the Mac's Trash: "
+        "it is at /Users/x/.Trash/borrador run.txt",
+        folder,
+    ) == trash.replace("/Users/x", "~")
+    assert assistant_folders.scrubbed(f"folder_root: {folder} is one", folder) == (
+        "folder_root: . is one"
+    )
+    assert assistant_folders.scrubbed(None, folder) is None
+    tool, arguments = assistant_folders.call("move", folder, ("a", "b"), "borrador run.txt")
+    assert (tool, {k: assistant_folders.scrubbed(v, folder) for k, v in arguments.items()}) == (
+        "orbit_files_move",
+        {"from_path": "notas.txt", "to_path": "archivo/notas-final.txt"},
+    )
+
+
+# ── The test hub on the test profile of Hermes ─────────────────────────────
+
+
+def test_the_test_hub_strips_every_variable_config_py_reads_over_its_file():
+    import hub_profile
+
+    source = (ROOT / "server" / "orbit_hub" / "config.py").read_text(encoding="utf-8")
+    read = set(re.findall(r'"(ORBIT_[A-Z0-9_]+)"', source))
+    assert read == set(hub_profile.CONFIG_OVERRIDES), read
+
+
+def test_production_s_profile_never_reaches_the_test_hub(tmp_path, monkeypatch):
+    import os
+    import subprocess
+
+    import hub_profile
+
+    from orbit_hub.config import Settings
+
+    paths = isolated_hub.Paths(tmp_path / "orbit-pruebas")
+    isolated_hub.prepare_secrets(paths)
+    providers = {
+        "ORBIT_TEST_WHISPER_URL": "http://127.0.0.1:1234",
+        "ORBIT_TEST_WHISPER_MODEL": "fixture-transcriber",
+        "ORBIT_TEST_PROCESSING_KIND": "api",
+        "ORBIT_TEST_PROCESSING_URL": "http://127.0.0.1:1235/v1",
+        "ORBIT_TEST_PROCESSING_MODEL": "fixture-processor",
+        "ORBIT_TEST_PROCESSING_KEY_FILE": str(tmp_path / "model.key"),
+        "ORBIT_TEST_SPEECH_URL": "http://127.0.0.1:1236/v1",
+        "ORBIT_TEST_SPEECH_MODEL": "fixture-speech",
+        "ORBIT_TEST_SPEECH_VOICE": "fixture-narrator",
+    }
+    paths.config.write_text(isolated_hub.config_text(paths, "127.0.0.1", 8653, providers))
+    monkeypatch.setenv("ORBIT_HUB_PROFILE", "invented-live")
+    monkeypatch.setenv("ORBIT_HUB_ASSISTANT_NAME", "Invented")
+    load = (
+        "import sys; from pathlib import Path; from orbit_hub.config import Settings; "
+        "s = Settings.load(Path(sys.argv[1])); print(s.hermes_agent().settings.profile, s.assistant_name)"
+    )
+
+    def started(environment):
+        done = subprocess.run(
+            [str(isolated_hub.PYTHON), "-c", load, str(paths.config)],
+            env={**environment, "PYTHONPATH": str(ROOT / "server")},
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=True,
+        )
+        return done.stdout.split()
+
+    # What the hub would take with the shell's environment, and takes with its own.
+    assert started(dict(os.environ)) == ["invented-live", "Invented"]
+    assert started(hub_profile.inherited(os.environ))[0] == "fixture-assistant"
+    # And had one come through, the hub would refuse to serve, naming both profiles.
+    said = hub_profile.refusal(Settings.load(paths.config), paths.config)
+    assert "'invented-live'" in said and "'fixture-assistant'" in said, said
+    monkeypatch.delenv("ORBIT_HUB_PROFILE")
+    assert hub_profile.refusal(Settings.load(paths.config), paths.config) is None
+
+
+def test_a_dry_run_keeps_the_test_profile_though_the_shell_exports_production_s(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setenv("ORBIT_HUB_PROFILE", "invented-live")
+    monkeypatch.setenv("ORBIT_HUB_ASSISTANT_NAME", "Invented")
+    results, directory = dry_run.run("good", tmp_path)
+    assert statuses(results) == {n: "pass" for n in ALL}, statuses(results)
+    data = json.loads((directory / "report.json").read_text(encoding="utf-8"))
+    assert [p["process"] for p in data["stopped"]] == ["test hub"]
 
 
 def real_test_device():

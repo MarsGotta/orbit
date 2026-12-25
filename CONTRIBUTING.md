@@ -167,19 +167,23 @@ SSH:
   for regeneration commands and Mac acceptance.
   Check 18 still moves the real pointer through the Swift script. Orbit itself must be
   closed, because both builds register the same global shortcuts.
-  Check 27 has Deimos change a folder of the run in `~/Documents`, added with
+  Check 27 changes a folder of the run in `~/Documents`, added with
   «Añadir carpeta» and the macOS panel, at «Solo leer» and at «Leer y cambiar»,
-  and reads the disk after each request; whatever happens it removes the
-  folder from Settings, deletes it and takes out of the Trash only the item
-  the run sent there, named with the run's id. Check 28 queues messages while
-  Deimos answers and orders the Mac's `chat.send`, `chat.interrupt` and the
-  hub's `chat.completed` as the test hub passed them (`hub-frames.jsonl`).
-  Both need, once: `prepare` again, which adds the test hub's device-bridge key
-  under `~/.orbit-pruebas/secretos/`; in the test Hermes profile, an
-  `mcp_servers.orbit` entry with this checkout's `server/.venv/bin/orbit-mcp`
-  and `ORBIT_MCP_CONFIG` set to the absolute path of `~/.orbit-pruebas/orbit-mcp.toml`, which every
-  run writes for the test hub on loopback; and, on the Mac, full disk access
-  for Remote Login, so the SSH session can read the run's folder and Trash item.
+  by calling Orbit's file tools itself, without a model: each request is one
+  call of this checkout's `server/.venv/bin/orbit-mcp`, started over stdio with
+  `~/.orbit-pruebas/orbit-mcp.toml` (written by every run for the test hub on
+  loopback) and closed after it. It keeps each answer, with paths relative to
+  the run's folder, and reads the disk after each call; whatever happens it
+  removes the folder from Settings, deletes it and takes out of the Trash only
+  the item the run sent there, named with the run's id. Check 28 queues
+  messages while Deimos answers and orders the Mac's `chat.send`,
+  `chat.interrupt` and the hub's `chat.completed` as the test hub passed them
+  (`hub-frames.jsonl`). Check 27 needs, once: `prepare` again, which adds the
+  test hub's device-bridge key under `~/.orbit-pruebas/secretos/`; port
+  `127.0.0.1:8710` free; and, on the Mac, full disk access for Remote Login,
+  so the SSH session can read the run's folder and Trash item. The test hub
+  ignores `ORBIT_HUB_PROFILE` and `ORBIT_HUB_ASSISTANT_NAME` from the shell and
+  refuses to start if it would ask Hermes for another profile than its own.
 - `dry-run --language en` covers the English pass; `dry-run` defaults to Spanish.
   Both walk the same orchestrator and checks on Linux against the example
   states in `scripts/e2e-mac/dry-run-examples/`. It proves the logic of the

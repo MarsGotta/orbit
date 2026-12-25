@@ -13,8 +13,8 @@ with CuaDriver scoped to check 21's two read-only accessibility samples, with th
 («Silenciar»), sends Deimos a voice note and opens a call with it over Orbit
 Pruebas's socket, distills the first meeting into an invented vault and undoes it, throws a
 second recording away («Terminar sin guardar»),
-deletes the first meeting («Borrar reunión»), has Deimos change a folder of
-the run in Documents added with the macOS panel (check 27), queues messages
+deletes the first meeting («Borrar reunión»), changes a folder of the run in
+Documents added with the macOS panel through Orbit's own tools (check 27), queues messages
 while Deimos answers (check 28), quits Orbit Pruebas right
 after typing a draft (the Dock's quit) and opens it again, runs the
 checks and cleans up, also when something fails. During the meeting it also
@@ -563,6 +563,10 @@ class RealTest:
         # frames as the hub passed them (the dry run replays both).
         self.journal_end = lambda: hub_traces.journal_end(paths.config)
         self.journal_changes = lambda after: hub_traces.changes(paths.config, after)
+        # Check 27's calls of Orbit's tools, through orbit-mcp (the dry run replays them).
+        self.call_tool = lambda tool, arguments: hub_tools.call(
+            hub_tools.mcp_config_path(paths.base), tool, arguments, self.bounds["folder-tool"][0]
+        )
         self.hub_frames = lambda ids: hub_frames.read(directory / "hub-frames.jsonl", ids)
         self.processes: list[isolated_hub.Process] = []
         # The codes that are failures though they are silent on screen,
@@ -653,7 +657,7 @@ class RealTest:
                 encoding="utf-8",
             )
             isolated_hub.init_store(self.paths)
-            # What the test Hermes's orbit-mcp reads to reach this Mac (check 27).
+            # What check 27's orbit-mcp reads to reach this Mac.
             hub_tools.write_mcp_config(self.paths.base, self.port, DEVICE_NAME)
             process = isolated_hub.start_hub(
                 self.paths, self.host, self.port, self.directory / "hub.log", self.providers

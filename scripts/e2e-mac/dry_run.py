@@ -13,8 +13,9 @@ system commands, the in-app bridge's semantic trees (screens/), menu reply
 (bridge.json), and transitions of presses, typing, pointer motion and quits
 (transitions.json); the daemon's socket and logs; CuaDriver's two independent
 accessibility snapshots (accessibility-*.md); what the hub keeps (hub.json);
-check 26's proposals and vault files (distillation.json), check 27's file
-changes as the hub journals them and what they leave on disk (folders.json),
+check 26's proposals and vault files (distillation.json), check 27's tool
+answers, the file changes as the hub journals them and what they leave on
+disk (folders.json),
 and check 28's frames as the hub passes them (queue.json).
 The fake CuaDriver refuses every input tool. An example other than good holds
 only the files that differ from good.
