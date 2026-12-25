@@ -7,6 +7,8 @@ English and Spanish; labels quoted below may use either language.
 
 ## [Unreleased]
 
+## [0.18.6] - 2026-12-25
+
 ### Fixed
 
 - An approval or a question from Hermes is no longer cancelled at once when
