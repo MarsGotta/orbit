@@ -151,15 +151,13 @@
   margin-top: 26px;
 }
 
-/* Six digits, large and evenly spaced. */
+/* The hub's code, 32 characters: monospaced so «l», «I» and «1» read apart. */
 .code input {
   height: 48px;
-  font: 600 22px/1 var(--o-font-sans);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.4em;
+  font: 500 15px/1 var(--o-font-mono);
 }
 
-/* A code without its six digits: the field in red. */
+/* A code the hub would refuse for its length: the field in red. */
 .code input[aria-invalid="true"] {
   border-color: var(--o-recText);
 }

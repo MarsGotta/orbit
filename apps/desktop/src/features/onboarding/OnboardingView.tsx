@@ -12,8 +12,18 @@ import { PairStep, ReadyStep, WelcomeStep } from "./OnboardingSteps";
 
 const completionKey = "orbit.onboarding.done.local";
 const STEPS = 6;
-/** The pairing code's digits (hub-v1 «Pairing»: six, once, five minutes). */
-const CODE_DIGITS = 6;
+/**
+ * The pairing code's length in characters, as the hub's `PairRequest`
+ * accepts it (`server/orbit_hub/protocol.py`; contracts/constants.json).
+ * The hub refuses any other, so a code outside them is not sent and the
+ * field says why. `orbit-hub pair-code` gives 32; the bounds do not limit
+ * which characters a code has.
+ */
+const PAIR_CODE_MIN_CHARS = 16;
+const PAIR_CODE_MAX_CHARS = 160;
+
+/** Characters as the hub counts them (Unicode code points, not UTF-16 units). */
+const codeLength = (code: string) => [...code].length;
 
 export function onboardingWasCompleted(): boolean {
   try {
@@ -60,15 +70,15 @@ function hostOf(url: string): string {
   }
 }
 
-type Pairing = "idle" | "pending" | "accepted" | "refused" | "short";
+type Pairing = "idle" | "pending" | "accepted" | "refused" | "outOfBounds";
 
 /**
  * Pairing is the one step that can fail on the daemon's side. It waits for
  * the answer: the store's send says whether the order was accepted, and a
  * refusal's words come back as this first run's failure. Only an accepted
- * order with no failure says this Mac is paired. A code without its six
- * digits is not sent: the field says how many it has. Changing a field
- * starts again.
+ * order with no failure says this Mac is paired. A code the hub would
+ * refuse for its length is not sent: the field says how many characters it
+ * has. Changing a field starts again.
  */
 export type PairingState = ReturnType<typeof usePairing>;
 
@@ -81,14 +91,21 @@ function usePairing(props: Props, hubUrl: string, code: string) {
   return {
     pending: pairing === "pending",
     /** Pairing did not happen: the daemon's words when it refused, none for a code never sent. */
-    failed: refused || pairing === "short",
+    failed: refused || pairing === "outOfBounds",
     refusal: refused ? props.error : null,
-    shortCode: pairing === "short",
+    /** A code not sent for its length: how many characters it has, and the hub's bounds. */
+    codeOutOfBounds:
+      pairing === "outOfBounds"
+        ? { count: codeLength(code), min: PAIR_CODE_MIN_CHARS, max: PAIR_CODE_MAX_CHARS }
+        : null,
     pairedWith: paired ? hostOf(alreadyPaired ? (hub.url ?? hubUrl) : hubUrl) : null,
     reset: () => setPairing("idle"),
     pair: (command: AppCommand) => {
       if (pairing === "pending") return;
-      if (code.length !== CODE_DIGITS) return setPairing("short");
+      const length = codeLength(code);
+      if (length < PAIR_CODE_MIN_CHARS || length > PAIR_CODE_MAX_CHARS) {
+        return setPairing("outOfBounds");
+      }
       setPairing("pending");
       void props.send(command).then(
         (accepted) => setPairing(accepted === false ? "refused" : "accepted"),
