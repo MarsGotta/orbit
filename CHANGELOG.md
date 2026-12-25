@@ -7,6 +7,15 @@ English and Spanish; labels quoted below may use either language.
 
 ## [Unreleased]
 
+### Fixed
+
+- An approval or a question from Hermes is no longer cancelled at once when
+  the conversation has moved to another Mac. The Mac it came from used to
+  refuse it, and Hermes took that refusal as the answer; now only the Mac that
+  has the conversation shows it and answers. If no Mac can answer it any more
+  (the one that had it lost Hermes or was revoked), the hub refuses it at once
+  and says why: no connected Mac has the conversation.
+
 ## [0.18.5] - 2026-12-25
 
 ### Added

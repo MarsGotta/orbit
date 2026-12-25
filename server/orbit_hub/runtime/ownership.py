@@ -17,7 +17,17 @@ other: that is how a person carries on after formatting a Mac.
 Only the conversation moves. Its turn's controls (interrupt, an approval, a
 clarification) stay with the Mac of the turn, which is the owner while one is
 under way.
+
+The previous owner's connection stays attached to the agent's session, and
+an agent that asks every attached connection (Hermes) asks it too: there the
+question is left to the Mac that has the conversation (`held_elsewhere`),
+never refused, because the agent takes the first answer from any of them.
+When that Mac can no longer answer (its connection to the agent is lost, or
+it is revoked), what was left to it is refused with its cause
+(`release_left`), so the agent never waits out its own deadline.
 """
+
+from functools import partial
 
 from ..protocol import HubError, emit
 from ..turns import TurnState
@@ -101,3 +111,32 @@ def let_go(runtime, session_id: str) -> None:
 
 def _device_name(store, device: str) -> str:
     return next((row["name"] for row in store.devices.active() if row["id"] == device), device)
+
+
+def held_elsewhere(runtime, agent_id: str, live_id: str) -> bool:
+    """Whether a Mac other than `runtime`'s has the conversation the agent's
+    live session `live_id` carries, live on its open connection to the agent."""
+    for peer in list(runtime.peers.values()):
+        if peer is runtime or peer.revoked or peer.closed:
+            continue
+        connection = peer.connections.get(agent_id)
+        if (
+            (agent_id, live_id) in peer.bindings
+            and connection is not None
+            and connection.connected
+            and live_id in connection.live_sessions
+            and peer.store.devices.is_active(peer.device)
+        ):
+            return True
+    return False
+
+
+async def release_left(runtimes) -> None:
+    """Every Mac refuses the questions it left to another that no longer has
+    their conversation. Only a connection that takes the agent's requests
+    (Hermes's) leaves any."""
+    for runtime in list(runtimes.values()):
+        for agent_id, connection in list(runtime.connections.items()):
+            release = getattr(connection, "release_unheld", None)
+            if release is not None:
+                await release(partial(held_elsewhere, runtime, agent_id))

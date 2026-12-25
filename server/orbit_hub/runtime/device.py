@@ -36,6 +36,7 @@ from .conversation import Conversations
 from .events import TurnEvents
 from .inputs import TurnInputTracker
 from .observation import observe
+from .ownership import release_left
 from .resume import LiveKey, Resumes
 from .send import TurnSender
 from .work import TurnWork
@@ -471,6 +472,8 @@ class DeviceRuntime:
         except TimeoutError:
             pass
         await self.close()
+        # The questions other Macs left to this one, which can no longer answer them.
+        await release_left(self.peers)
 
     async def close(self) -> None:
         self.closed = True

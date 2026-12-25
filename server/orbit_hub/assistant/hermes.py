@@ -13,7 +13,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import json
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from contextlib import suppress
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
@@ -21,6 +21,7 @@ from urllib.parse import urlencode
 from uuid import uuid4
 
 from websockets.asyncio.client import connect
+from websockets.exceptions import ConnectionClosed
 
 from ..log import clear_op, report
 from ..protocol import HubError
@@ -220,6 +221,16 @@ class HermesConnection:
 
     async def _write(self, frame: dict) -> None:
         await self._ws.send(json.dumps(frame))
+
+    async def release_unheld(self, held: Callable[[str], bool]) -> None:
+        """Refuse each question this connection left to another Mac whose
+        conversation, by its live session, `held` says no other Mac has now."""
+        if not self.connected:
+            return
+        # A socket that closes meanwhile is this connection's own loss, which
+        # its reader reports; Hermes forgets what it asked there.
+        with suppress(ConnectionClosed):
+            await self._requests.release(held)
 
     async def rpc(self, method: str, params: dict) -> dict:
         if not self.connected:

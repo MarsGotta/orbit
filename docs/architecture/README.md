@@ -8,7 +8,9 @@ disagree, correct the documentation against the code.
 - **The hub is the single source** of meetings, transcripts, notes and conversations.
   The Mac records and uploads, then reads the hub's results. Any paired Mac
   carries on any conversation: it moves to the Mac that writes, unless a turn
-  is under way on another one. An agent's tools use the Mac the person writes
+  is under way on another one. The agent's questions (an approval, a
+  clarification) reach only the Mac that has it; the hub refuses one, with
+  its cause, only when no Mac can answer it. An agent's tools use the Mac the person writes
   from unless the agent names another; each result says which Mac it came from
   (`contracts/hub-v1.md`, «Conversations across Macs» and «Which Mac a tool uses»).
 - **One app process on the Mac**, plus child helpers: Orbit.app contains the UI
