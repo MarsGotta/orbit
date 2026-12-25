@@ -40,7 +40,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import hub_tools  # beside this file, which also runs as a script
+import hub_profile  # beside this file, which also runs as a script
+import hub_tools
 
 SERVER = ROOT / "server"
 PYTHON = SERVER / ".venv" / "bin" / "python"
@@ -253,7 +254,7 @@ class Process:
         environment: dict | None = None,
         ledger: Path | None = None,
     ):
-        self.name = name
+        self.name, self.log = name, log
         log.parent.mkdir(parents=True, exist_ok=True)
         self._output = open(log, "ab")  # noqa: SIM115 - closed in stop()
         self.popen = subprocess.Popen(
@@ -309,8 +310,11 @@ def wait_health(url: str, process: Process, bound_s: float) -> float:
     start = time.monotonic()
     while True:
         if not process.alive():
+            said = process.log.read_text(encoding="utf-8", errors="replace").strip()
+            last = said.splitlines()[-1][:300] if said else "nothing"
             raise RuntimeError(
-                f"the test hub exited while starting (code {process.popen.returncode})"
+                f"the test hub exited while starting (code {process.popen.returncode}); "
+                f"its log ends with: {last}"
             )
         try:
             with urllib.request.urlopen(f"{url}/health", timeout=2) as reply:
@@ -400,7 +404,7 @@ def start_hub(
             str(log.with_name("hub-frames.jsonl")),
         ],
         log,
-        {**os.environ, **provider_environment(providers)},
+        {**hub_profile.inherited(os.environ), **provider_environment(providers)},
         ledger=paths.processes,
     )
 
@@ -579,6 +583,9 @@ def serve(arguments: list[str]) -> None:
     from orbit_hub.errors import HubError
 
     settings = Settings.load(options.config)
+    refusal = hub_profile.refusal(settings, options.config)
+    if refusal is not None:
+        raise SystemExit(refusal)
     try:
         asyncio.run(configure_ai(settings))
     except HubError as refusal:

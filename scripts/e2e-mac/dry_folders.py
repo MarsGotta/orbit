@@ -1,13 +1,15 @@
-"""The dry run's stand-ins for checks 27 and 28: what Orbit and the test hub
-would have done, replayed from dry-run-examples/<example>/folders.json and
-queue.json.
+"""The dry run's stand-ins for checks 27 and 28: what Orbit's tools, Orbit
+and the test hub would have done, replayed from
+dry-run-examples/<example>/folders.json and queue.json.
 
 The run's folder, its files and the Trash are real directories of the dry
 run's Mac home, made and removed by mac_folders.py itself; only what Orbit's
-helper would have changed in them after each request (`effects`) is applied
-here, as the hub's journal of that request is replayed. The real readers run
-first against the dry run's own hub, which no agent ever reaches: they must
-find nothing.
+helper would have changed in them for each call of a tool (`effects`) is
+applied here, and the tool's answer (`answer`) and the hub's journal of the
+call (`journal`) are replayed. No orbit-mcp starts: the dry run has no Mac
+for it to reach (hub_tools.call has tests of its own). The real journal
+reader runs first against the dry run's own hub, which no tool ever reaches:
+it must find nothing.
 """
 
 from __future__ import annotations
@@ -20,12 +22,13 @@ import mac_folders
 from interface import StepFailed
 
 
-class DryJournal:
-    """The hub's journal of file changes, one request at a time, in the
-    order the run asks them."""
+class DryFolders:
+    """Orbit's tools and the hub's journal of their changes, one request at
+    a time, in the order the run asks them."""
 
     def __init__(self, example, home: Path, run: str, real_end, real_changes):
-        self.asks = list(example.json("folders.json")["asks"].items())
+        self.asks = list(example.json("folders.json")["asks"].values())
+        self.ask: dict | None = None
         self.home, self.run = home, run
         self.real_end, self.real_changes = real_end, real_changes
 
@@ -33,18 +36,26 @@ class DryJournal:
     def folder(self) -> Path:
         return self.home / "Documents" / mac_folders.folder_name(self.run)
 
+    def call(self, tool: str, arguments: dict) -> dict:
+        if not self.asks:
+            raise StepFailed(f"the dry run has no answer left for {tool}")
+        self.ask = self.asks.pop(0)
+        for effect in self.ask["effects"]:
+            self._apply(*effect)
+        return self._placed(self.ask["answer"])
+
     def end(self) -> int:
         return self.real_end()
 
     def changes(self, after: int) -> list[dict]:
         if self.real_changes(after):
-            raise StepFailed("the dry run's hub journaled a file change no agent asked for")
-        if not self.asks:
-            raise StepFailed("the dry run has no journal left for this request")
-        _, ask = self.asks.pop(0)
-        for effect in ask["effects"]:
-            self._apply(*effect)
-        text = json.dumps(ask["journal"])
+            raise StepFailed("the dry run's hub journaled a file change no tool asked for")
+        if self.ask is None:
+            raise StepFailed("the dry run's journal was read before any tool was called")
+        return self._placed(self.ask["journal"])
+
+    def _placed(self, value):
+        text = json.dumps(value)
         text = text.replace("{folder}", str(self.folder)).replace("{home}", str(self.home))
         return json.loads(text.replace("{run}", self.run))
 
@@ -100,6 +111,7 @@ def panel_key(system, action: str, text: str | None) -> dict:
 def install(test, example, home: Path) -> None:
     # A Mac's home has its Documents; the dry run's begins empty.
     (home / "Documents").mkdir(parents=True, exist_ok=True)
-    journal = DryJournal(example, home, test.directory.name, test.journal_end, test.journal_changes)
-    test.journal_end, test.journal_changes = journal.end, journal.changes
+    folders = DryFolders(example, home, test.directory.name, test.journal_end, test.journal_changes)
+    test.journal_end, test.journal_changes = folders.end, folders.changes
+    test.call_tool = folders.call
     test.hub_frames = DryFrames(example, test.hub_frames)

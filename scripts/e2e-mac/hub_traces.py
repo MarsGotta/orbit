@@ -11,13 +11,13 @@ The database is opened read-only, as a second reader beside the running
 test hub (WAL lets both read); nothing here writes to it. Only counts leave
 it, never a row.
 
-Check 27 reads one more thing: the hub's journal of the file changes an
-agent asked the Mac for (`operations`, server/orbit_hub/storage/operations.py).
+Check 27 reads one more thing: the hub's journal of the file changes a
+tool asked the Mac for (`operations`, server/orbit_hub/storage/operations.py).
 Each change is reserved there before it reaches the Mac and keeps the Mac's
 answer once it comes: what was done, or the refusal with its code
 (bridge_outcomes.change_outcome). The rows are read in the order the hub
-reserved them (SQLite's rowid), after a mark taken before the turn, so the
-check tells a turn whose agent asked for no change from a change that failed.
+reserved them (SQLite's rowid), after a mark taken before each tool call,
+so the check tells a call that reached no change from a change that failed.
 The answers are sealed with the hub's storage key, opened here with the hub's
 own Store; the chat's own receipts in that journal are left out.
 """
