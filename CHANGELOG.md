@@ -31,6 +31,15 @@ English and Spanish; labels quoted below may use either language.
   once; «Remove» takes it out. A message the hub refuses comes back first with
   the reason, and waits for you. The queue survives quitting Orbit.
 
+### Fixed
+
+- The pairing form, in the first run and from «Emparejar» in Ajustes, takes
+  the code `orbit-hub pair-code` gives again: 32 letters, digits, `-` and
+  `_`. Since Orbit 0.11.0 it only allowed 6 digits, so no Mac could pair from
+  the app. Spaces and line breaks copied from the terminal are dropped, and a
+  code outside the hub's 16 to 160 characters is not sent: the field says how
+  many it has.
+
 ### Compatibility
 
 - Upgrade the hub first, then the Mac. A Mac with Orbit 0.18.4 does not know

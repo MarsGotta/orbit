@@ -38,13 +38,14 @@ const base = {
   hubUrl: "Hub address",
   hubUrlPlaceholder: "https://hub.example",
   code: "Pairing code",
-  codeHelp: "Single use. Expires in 5 minutes.",
-  codeDigits: (count: number) =>
-    `It has ${numberFormat().format(count)} ${pluralRules().select(count) === "one" ? "digit" : "digits"}; it needs 6.`,
+  codeHelp:
+    "Your hub gives it with “orbit-hub pair-code”: 32 letters, digits and dashes. Single use. Expires in 5 minutes.",
+  codeLength: ({ count, min, max }: { count: number; min: number; max: number }) =>
+    `It has ${numberFormat().format(count)} ${pluralRules().select(count) === "one" ? "character" : "characters"}; the hub’s code has between ${numberFormat().format(min)} and ${numberFormat().format(max)}.`,
   deviceName: "This Mac’s name",
   pairFailed: "Couldn’t pair",
   pairFailedHint:
-    "The code has 6 digits and works once. Check the hub address too, or ask whoever manages it for a new code.",
+    "The code works once and expires in 5 minutes. Copy all of it, check the hub address too, or ask whoever manages it for a new code.",
   permissions: "Choose what Orbit can access",
   permissionsBody:
     "macOS will ask about each permission. You can change these in Settings at any time.",

@@ -17,7 +17,10 @@ const firstRun = (
 const toPair: Step[] = [
   { click: "role=button[name='Empezar']" },
   { fill: "role=textbox[name='Dirección del hub']", text: "https://hub.nubaria.example" },
-  { fill: "role=textbox[name='Código de emparejamiento']", text: "482913" },
+  {
+    fill: "role=textbox[name='Código de emparejamiento']",
+    text: "Xk2v-Q9_invented-code-0000000000",
+  },
   { fill: "role=textbox[name='Nombre de este Mac']", text: "Mac de Lucía" },
 ];
 const pair: Step = { click: "role=button[name='Emparejar']" };
@@ -44,7 +47,7 @@ export const firstRunScenarios: Scenario[] = [
     id: "primera-vez-emparejar",
     state: "2 · Tu hub",
     description:
-      "La dirección del hub, el código de 6 cifras (una vez, 5 minutos) y el nombre de este Mac, con «Emparejar después».",
+      "La dirección del hub, el código de «orbit-hub pair-code» (32 letras, cifras y guiones; una vez, 5 minutos) y el nombre de este Mac, con «Emparejar después».",
     steps: [...toPair, { wait: "role=button[name='Emparejar']" }],
   }),
   firstRun({
@@ -65,7 +68,7 @@ export const firstRunScenarios: Scenario[] = [
     id: "primera-vez-codigo-corto",
     state: "2 · No se pudo emparejar: el código",
     description:
-      "Un código de 5 cifras no se manda: el campo en rojo dice cuántas tiene y el aviso qué comprobar.",
+      "Un código de 5 caracteres no se manda: el campo en rojo dice cuántos tiene, que el del hub tiene entre 16 y 160, y el aviso qué comprobar.",
     steps: [
       { click: "role=button[name='Empezar']" },
       { fill: "role=textbox[name='Dirección del hub']", text: "https://hub.nubaria.example" },

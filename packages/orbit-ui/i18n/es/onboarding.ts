@@ -38,13 +38,14 @@ const base = {
   hubUrl: "Dirección del hub",
   hubUrlPlaceholder: "https://hub.example",
   code: "Código de emparejamiento",
-  codeHelp: "Sirve una sola vez y caduca a los 5 minutos.",
-  codeDigits: (count: number) =>
-    `Tiene ${numberFormat().format(count)} ${pluralRules().select(count) === "one" ? "cifra" : "cifras"}; deben ser 6.`,
+  codeHelp:
+    "Lo da tu hub con «orbit-hub pair-code»: 32 letras, cifras y guiones. Sirve una sola vez y caduca a los 5 minutos.",
+  codeLength: ({ count, min, max }: { count: number; min: number; max: number }) =>
+    `Tiene ${numberFormat().format(count)} ${pluralRules().select(count) === "one" ? "carácter" : "caracteres"}; el código del hub tiene entre ${numberFormat().format(min)} y ${numberFormat().format(max)}.`,
   deviceName: "Nombre de este Mac",
   pairFailed: "No se pudo emparejar",
   pairFailedHint:
-    "El código tiene 6 cifras y sirve una sola vez. Comprueba también la dirección del hub o pide un código nuevo a quien lo gestiona.",
+    "El código sirve una sola vez y caduca a los 5 minutos. Cópialo entero, comprueba también la dirección del hub o pide un código nuevo a quien lo gestiona.",
   permissions: "Elige qué puede usar Orbit",
   permissionsBody: "macOS te preguntará por cada uno. Puedes cambiarlo cuando quieras en Ajustes.",
   permissionsLater: "Puedes seguir sin alguno: Orbit te dirá qué falta justo cuando lo necesites.",

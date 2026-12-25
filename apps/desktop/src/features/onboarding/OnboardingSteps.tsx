@@ -96,18 +96,17 @@ export function PairStep(props: PairFormProps) {
           value={props.hubUrl}
         />
         <Field
-          aria-invalid={pairing.shortCode ? true : undefined}
+          aria-invalid={pairing.codeOutOfBounds ? true : undefined}
+          autoCapitalize="off"
           autoComplete="one-time-code"
+          autoCorrect="off"
           className={styles.code}
-          help={pairing.shortCode ? copy.codeDigits(props.code.length) : copy.codeHelp}
-          inputMode="numeric"
+          help={pairing.codeOutOfBounds ? copy.codeLength(pairing.codeOutOfBounds) : copy.codeHelp}
           label={copy.code}
-          maxLength={6}
-          // Only the six digits: a pasted «482 913» or «482-913» keeps them.
-          onChange={(event) =>
-            props.onCode(event.currentTarget.value.replace(/\D/g, "").slice(0, 6))
-          }
-          placeholder="000000"
+          // The hub's code as it comes: letters, digits, «-» and «_» stay;
+          // spaces and line breaks copied from the terminal go.
+          onChange={(event) => props.onCode(event.currentTarget.value.replace(/\s/g, ""))}
+          spellCheck={false}
           value={props.code}
         />
         <Field

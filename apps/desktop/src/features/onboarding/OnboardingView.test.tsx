@@ -144,7 +144,13 @@ describe("the first run says where it is", () => {
 });
 
 describe("pairing with the hub", () => {
-  it("asks for the address, the six-digit code and this Mac's name", () => {
+  /** An invented code shaped like `orbit-hub pair-code`'s: 32 letters, digits, `-` and `_`. */
+  const HUB_CODE = "Xk2v-Q9_invented-code-0000000000";
+  const typeCode = (value: string) =>
+    fireEvent.change(screen.getByLabelText("Código de emparejamiento"), { target: { value } });
+  const paired = (sent: AppCommand[]) => sent.filter((command) => command.command === "pair");
+
+  it("asks for the address, the hub's code as it comes and this Mac's name", () => {
     show({ startAtPair: true });
     expect(screen.getByRole("heading", { name: "Conecta este Mac con tu hub" })).toBeTruthy();
     expect(
@@ -153,13 +159,21 @@ describe("pairing with the hub", () => {
       ),
     ).toBeTruthy();
     const code = screen.getByLabelText<HTMLInputElement>("Código de emparejamiento");
-    expect(code.getAttribute("inputmode")).toBe("numeric");
-    expect(code.maxLength).toBe(6);
-    expect(screen.getByText("Sirve una sola vez y caduca a los 5 minutos.").id).toBe(
-      code.getAttribute("aria-describedby"),
-    );
-    fireEvent.change(code, { target: { value: "48a-29 13" } });
-    expect(code.value).toBe("482913");
+    // Text, not digits: nothing caps its length, capitalises or corrects it.
+    expect(code.getAttribute("inputmode")).toBeNull();
+    expect(code.getAttribute("maxlength")).toBeNull();
+    expect(code.getAttribute("autocapitalize")).toBe("off");
+    expect(code.getAttribute("autocorrect")).toBe("off");
+    expect(code.getAttribute("spellcheck")).toBe("false");
+    expect(code.getAttribute("autocomplete")).toBe("one-time-code");
+    expect(
+      screen.getByText(
+        "Lo da tu hub con «orbit-hub pair-code»: 32 letras, cifras y guiones. Sirve una sola vez y caduca a los 5 minutos.",
+      ).id,
+    ).toBe(code.getAttribute("aria-describedby"));
+    // Letters, «-» and «_» are the code; only the spaces go.
+    typeCode(" Xk2v-Q9_invented\t-code- 0000000000 ");
+    expect(code.value).toBe(HUB_CODE);
     expect(screen.getByLabelText("Nombre de este Mac")).toBeTruthy();
   });
 
@@ -176,9 +190,7 @@ describe("pairing with the hub", () => {
     fireEvent.change(screen.getByLabelText("Dirección del hub"), {
       target: { value: "https://hub.nubaria.example/" },
     });
-    fireEvent.change(screen.getByLabelText("Código de emparejamiento"), {
-      target: { value: "482913" },
-    });
+    typeCode(HUB_CODE);
     fireEvent.change(screen.getByLabelText("Nombre de este Mac"), {
       target: { value: "Mac de Lucía" },
     });
@@ -186,7 +198,7 @@ describe("pairing with the hub", () => {
     expect(send).toHaveBeenCalledWith({
       command: "pair",
       hub_url: "https://hub.nubaria.example/",
-      code: "482913",
+      code: HUB_CODE,
       device_name: "Mac de Lucía",
     });
     expect(screen.getByRole("button", { name: "Emparejando…" })).toBeTruthy();
@@ -199,32 +211,66 @@ describe("pairing with the hub", () => {
     expect(progress()).toBe("Paso 3 de 6 · Permisos");
   });
 
-  it("a code without six digits is not sent: the field says how many it has", () => {
+  it("a code pasted from the terminal arrives without its spaces and line breaks", () => {
+    const { sent } = show({ startAtPair: true });
+    typeCode("  Xk2v-Q9_invented-code\n-00000 00000 \r\n");
+    press("Emparejar");
+    expect(paired(sent).map((command) => command.command === "pair" && command.code)).toEqual([
+      HUB_CODE,
+    ]);
+  });
+
+  it("a code outside the hub's 16 to 160 characters is not sent: the field says how many it has", () => {
     const { sent } = show({ startAtPair: true });
     const code = screen.getByLabelText<HTMLInputElement>("Código de emparejamiento");
-    fireEvent.change(code, { target: { value: "48291" } });
-    press("Emparejar");
-    expect(sent.some((command) => command.command === "pair")).toBe(false);
-    expect(code.getAttribute("aria-invalid")).toBe("true");
-    expect(screen.getByText("Tiene 5 cifras; deben ser 6.").id).toBe(
-      code.getAttribute("aria-describedby"),
-    );
-    const alert = screen.getByRole("alert");
-    expect(alert.textContent).toBe(
-      "No se pudo emparejarEl código tiene 6 cifras y sirve una sola vez. Comprueba también la dirección del hub o pide un código nuevo a quien lo gestiona.",
-    );
+    for (const [value, help] of [
+      ["x".repeat(15), "Tiene 15 caracteres; el código del hub tiene entre 16 y 160."],
+      ["x".repeat(161), "Tiene 161 caracteres; el código del hub tiene entre 16 y 160."],
+    ] as const) {
+      typeCode(value);
+      press("Emparejar");
+      expect(paired(sent)).toEqual([]);
+      expect(code.getAttribute("aria-invalid")).toBe("true");
+      expect(screen.getByText(help).id).toBe(code.getAttribute("aria-describedby"));
+      expect(screen.getByRole("alert").textContent).toBe(
+        "No se pudo emparejarEl código sirve una sola vez y caduca a los 5 minutos. Cópialo entero, comprueba también la dirección del hub o pide un código nuevo a quien lo gestiona.",
+      );
+    }
     // Typing again starts over.
-    fireEvent.change(code, { target: { value: "482913" } });
+    typeCode(HUB_CODE);
     expect(code.getAttribute("aria-invalid")).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("the hub's bounds are inclusive: codes of 16 and of 160 characters are sent", () => {
+    const { sent } = show({ startAtPair: true });
+    typeCode("a".repeat(16));
+    press("Emparejar");
+    expect(paired(sent).map((command) => command.command === "pair" && command.code)).toEqual([
+      "a".repeat(16),
+    ]);
+    cleanup();
+    const second = show({ startAtPair: true });
+    typeCode("b".repeat(160));
+    press("Emparejar");
+    expect(
+      paired(second.sent).map((command) => command.command === "pair" && command.code),
+    ).toEqual(["b".repeat(160)]);
+  });
+
+  it("«Emparejar» in Ajustes takes the hub's code on a Mac already paired", () => {
+    const { sent } = show({ forcePair: true, snapshot: snapshot(true), startAtPair: true });
+    typeCode(HUB_CODE);
+    press("Emparejar");
+    expect(paired(sent).map((command) => command.command === "pair" && command.code)).toEqual([
+      HUB_CODE,
+    ]);
   });
 
   it("a refusal says why, stays on the step and lets the person try again", async () => {
     // The store's send answers whether the order was accepted.
     const view = show({ send: vi.fn(async () => false), startAtPair: true });
-    fireEvent.change(screen.getByLabelText("Código de emparejamiento"), {
-      target: { value: "482913" },
-    });
+    typeCode(HUB_CODE);
     press("Emparejar");
     await act(async () => undefined);
     const failure =

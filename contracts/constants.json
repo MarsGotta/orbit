@@ -1,5 +1,45 @@
 [
   {
+    "copies": [
+      {
+        "file": "server/orbit_hub/protocol.py",
+        "name": "PairRequest.code min_length",
+        "pattern": "code: str = Field\\(min_length=([0-9]+), max_length=[0-9]+\\)",
+        "unit": "characters"
+      },
+      {
+        "file": "apps/desktop/src/features/onboarding/OnboardingView.tsx",
+        "name": "PAIR_CODE_MIN_CHARS",
+        "unit": "characters"
+      }
+    ],
+    "name": "PAIR_CODE_MIN_CHARS",
+    "resource": "shortest pairing code the hub accepts, checked before the Mac sends it",
+    "source": "python",
+    "unit": "characters",
+    "value": 16
+  },
+  {
+    "copies": [
+      {
+        "file": "server/orbit_hub/protocol.py",
+        "name": "PairRequest.code max_length",
+        "pattern": "code: str = Field\\(min_length=[0-9]+, max_length=([0-9]+)\\)",
+        "unit": "characters"
+      },
+      {
+        "file": "apps/desktop/src/features/onboarding/OnboardingView.tsx",
+        "name": "PAIR_CODE_MAX_CHARS",
+        "unit": "characters"
+      }
+    ],
+    "name": "PAIR_CODE_MAX_CHARS",
+    "resource": "longest pairing code the hub accepts, checked before the Mac sends it",
+    "source": "python",
+    "unit": "characters",
+    "value": 160
+  },
+  {
     "copies": [],
     "name": "TOPIC_TRANSPORT_MAX_BYTES",
     "resource": "largest topic transport page",
