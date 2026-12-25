@@ -7,6 +7,8 @@ English and Spanish; labels quoted below may use either language.
 
 ## [Unreleased]
 
+## [0.18.5] - 2026-12-25
+
 ### Added
 
 - Each folder you give your assistants has its level, in Ajustes › tus
