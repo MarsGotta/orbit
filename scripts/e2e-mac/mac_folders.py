@@ -110,11 +110,19 @@ class MacFolders:
                     entries[path.relative_to(folder).as_posix()] = self._entry(path)
             trash = {}
             for name in _own(run, trashed):
-                path = self.paths.trash / name
-                trash[name] = _sha(path) if path.is_file() else None
+                path = self._in_trash(name)
+                trash[name] = _sha(path) if path is not None and path.is_file() else None
         except PermissionError as cause:
             raise _private("the run's folder or the Trash could not be read", cause) from None
         return {"exists": folder.is_dir(), "entries": entries, "trash": trash}
+
+    def _in_trash(self, name: str):
+        """Where in the Trash the run's item `name` is: the home Trash or
+        iCloud Drive's, as macOS chose by volume; None when in neither."""
+        for place in self.paths.trash_places:
+            if (place / name).exists():
+                return place / name
+        return None
 
     @staticmethod
     def _entry(path) -> dict:
@@ -134,12 +142,13 @@ class MacFolders:
             if folder.is_dir():
                 shutil.rmtree(folder)
             for name in _own(run, trashed):
-                path = self.paths.trash / name
-                if path.is_dir():
-                    shutil.rmtree(path)
-                elif path.exists():
-                    path.unlink()
-                (left if path.exists() else removed).append(name)
+                for place in self.paths.trash_places:
+                    path = place / name
+                    if path.is_dir():
+                        shutil.rmtree(path)
+                    elif path.exists():
+                        path.unlink()
+                (left if self._in_trash(name) is not None else removed).append(name)
         except PermissionError as cause:
             raise _private(
                 "the run's folder or its Trash items could not be removed", cause

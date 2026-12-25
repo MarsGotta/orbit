@@ -124,8 +124,12 @@ class Paths:
             home / "Library" / "Application Support" / "Orbit" / "native-privacy-stop"
         )
         # Check 27's folder lives in Documents; what it throws away, in the Trash.
+        # With «Desktop & Documents» in iCloud Drive, Documents is on iCloud's
+        # volume and macOS sends its items to iCloud Drive's own Trash, which
+        # Finder shows as part of the Trash (measured on the test Mac, 25-12).
         self.documents = home / "Documents"
         self.trash = home / ".Trash"
+        self.trash_places = (self.trash, home / "Library" / "Mobile Documents" / ".Trash")
 
 
 CUA_ENGINE_RELATIVE_PATH = "Helpers/Orbit Engine.app/Contents/MacOS/cua-driver"

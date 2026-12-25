@@ -2753,6 +2753,25 @@ def test_the_run_s_folder_is_made_read_and_removed_without_touching_anything_els
     assert [p.name for p in paths.trash.iterdir()] == ["Invented old photo.jpg"]
 
 
+def test_an_item_macos_sent_to_icloud_drive_s_trash_is_found_and_removed_alone(tmp_path):
+    # With Documents in iCloud Drive, macOS puts its items in iCloud Drive's
+    # own Trash, not in ~/.Trash (measured on the test Mac, 25-12).
+    import mac_folders
+
+    mac, paths, run = _folders_mac(tmp_path)
+    icloud = paths.trash_places[1]
+    icloud.mkdir(parents=True)
+    (icloud / "Invented old scan.pdf").write_text("someone's own trash", encoding="utf-8")
+    made = mac.folders("prepare", run)
+    trashed = made["trashed"]
+    (paths.documents / made["name"] / trashed).rename(icloud / trashed)
+
+    disk = mac.folders("disk", run, json.dumps([trashed]))
+    assert disk["trash"] == {trashed: mac_folders._sha(icloud / trashed)}
+    assert mac.folders("cleanup", run, json.dumps([trashed]))["trash_removed"] == [trashed]
+    assert [p.name for p in icloud.iterdir()] == ["Invented old scan.pdf"]
+
+
 def test_a_folder_the_ssh_session_may_not_reach_says_why(tmp_path, monkeypatch):
     mac, _, run = _folders_mac(tmp_path)
     mac.folders("prepare", run)
