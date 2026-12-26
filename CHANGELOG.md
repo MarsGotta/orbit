@@ -7,13 +7,17 @@ English and Spanish; labels quoted below may use either language.
 
 ## [Unreleased]
 
+## [0.18.7] - 2026-12-26
+
+The app only: the hub stays at 0.18.6.
+
 ### Fixed
 
-- A call or a recording whose audio engine macOS stops on the same devices now
-  starts that same engine again, and makes a new one only if it does not
-  start. Orbit used to make a new one every time, and since macOS 27.3.1 a
-  call's new engine was stopped again as soon as it started: the call listened
-  to nothing and ended after three tries. macOS may still stop the engine; the
+- Calls work again on macOS 27.3.1. macOS stops a call's audio engine as it
+  starts, because its channels change; Orbit answered with a new engine, which
+  went through the same, and the call heard nothing and ended after three
+  tries. Orbit now starts again the engine macOS stopped, in about 0.05 s
+  instead of 2.5 s, and makes a new one only if that one cannot start. The
   limit of three restarts in a row stays.
 - Another app's audio process ending no longer makes Orbit forget who is using
   the microphone. macOS sometimes answers for a process that has just ended
