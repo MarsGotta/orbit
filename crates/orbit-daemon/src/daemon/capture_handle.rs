@@ -27,6 +27,9 @@ pub(super) struct CaptureHandle {
     /// resume or close (`cut_recovery`).
     pub(super) recovery: Option<cut_recovery::CutRecovery>,
     pub(super) frame_failures: Option<(String, u64)>,
+    /// The valid audio before the latest damaged frame is still being
+    /// sealed: its receipt says nothing about whether the burst has ended.
+    pub(super) burst_tail_owed: bool,
     pub(super) seal_failure_active: bool,
     #[cfg(test)]
     pub(super) recovery_time: Option<tokio::time::Instant>,
@@ -47,6 +50,7 @@ impl CaptureHandle {
             enqueued_closure: None,
             recovery,
             frame_failures: None,
+            burst_tail_owed: false,
             seal_failure_active: false,
             #[cfg(test)]
             recovery_time: None,
