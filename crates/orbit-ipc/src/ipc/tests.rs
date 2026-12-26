@@ -803,6 +803,65 @@ async fn response_reader_names_the_response_and_observed_size() {
 }
 
 #[tokio::test]
+async fn sixty_fifth_simultaneous_connection_receives_busy_response() {
+    let directory = tempfile::tempdir().unwrap();
+    let paths = Paths::resolve(Some(directory.path().to_path_buf())).unwrap();
+    let (calls, actor) = mpsc::channel(1);
+    // An admitted 65th connection would get this actor's `ok`.
+    let actor = answering_actor(actor);
+    let (ready, bound) = oneshot::channel();
+    let server_paths = paths.clone();
+    let listener = tokio::spawn(async move {
+        listen(&server_paths, calls, TopicChannels::new(), Some(ready)).await
+    });
+    bound.await.unwrap();
+    // These are the listener's first connections, and it takes each slot in
+    // accept order: no earlier client can free one after the 64th. Against the
+    // real daemon, the topic subscription that waited for readiness did.
+    let mut occupied = Vec::new();
+    for _ in 0..64 {
+        let mut stream = UnixStream::connect(&paths.socket).await.unwrap();
+        stream.write_all(b"{").await.unwrap();
+        occupied.push(stream);
+    }
+    let mut frame = serde_json::to_vec(&Request {
+        v: PROTOCOL_VERSION,
+        id: id(900),
+        op: None,
+        body: Command::Status,
+    })
+    .unwrap();
+    frame.push(b'\n');
+    let mut extra = UnixStream::connect(&paths.socket).await.unwrap();
+    extra.write_all(&frame).await.unwrap();
+    let response = decode(&read_frame(BufReader::new(extra)).await.unwrap());
+
+    assert_eq!(response.id, id(900));
+    assert!(!response.ok);
+    assert_eq!(
+        response.refusal,
+        Some(Refusal::TooMany {
+            resource: Resource::IpcRequest,
+            count: 65,
+            max: 64,
+        })
+    );
+    assert_eq!(
+        response.error.as_deref(),
+        response
+            .refusal
+            .as_ref()
+            .map(ToString::to_string)
+            .as_deref()
+    );
+    assert!(response.status.is_none());
+    drop(occupied);
+    listener.abort();
+    let _ = listener.await;
+    actor.abort();
+}
+
+#[tokio::test]
 async fn busy_readers_are_bounded_before_allocating_another_frame() {
     let directory = tempfile::tempdir().unwrap();
     let paths = Paths::resolve(Some(directory.path().to_path_buf())).unwrap();
