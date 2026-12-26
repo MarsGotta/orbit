@@ -584,8 +584,10 @@ reconfigures devices.
 
 Every configuration notification is logged by the helper as
 `audio_configuration_changed`, with the previous and current input/output device
-IDs (or `unknown`), the action, its cause and the purpose, never device names.
-With the same IDs nothing restarts or stops. An unknown route never authorizes
+IDs (or `unknown`), the action, its cause, the purpose and how long ago the
+engine's last start returned (`engine_started_ms_ago`, at most how long a
+stopped engine ran), never device names. With the same IDs and a running
+engine nothing restarts or stops. An unknown route never authorizes
 resuming. Only an unprocessed meeting goes on when a device changes (detailed
 below). A voice note alone stops once with `audio_device_changed_voice_note`;
 a voice note dictated over a meeting (the microphone was opened or marked
@@ -686,6 +688,17 @@ effect, even if the format changed. When macOS stops the engine itself with the
 same devices (its hardware rate or channels changed), the microphone's stream
 starts again under the same `stream_id`, in the same mode and, for that restart
 only, the same `pipeline_id`, after a `gap` with `reason:"audio_engine_restarted"`.
+It starts on that same engine, kept with its voice processing: a new one owns
+another voice-processing aggregate, whose channels change again as it starts,
+and macOS stops it for that. The old tap is gone and the stream
+drained first; the new tap takes the format the input has then, so its channels
+may differ. If the kept engine does not start, the same restart goes on with a
+new one, under the same number and with no second notice; the helper logs why
+(`audio_engine_not_started_again`). A changed device, a stop and the privacy
+latch release the engine. The helper logs each restart as
+`audio_engine_restarted`, with the engine used (`same` or `new`), whether it
+still ran when its start returned, its input channels before and after, and
+the milliseconds since the decision.
 When it decides that restart, before draining, stopping and starting (which
 held the main thread up to 3.3 s), the helper sends `audio_engine_restarting`
 with the stream's `source`, `stream_id` and `stop_in_chain`, the stop's number
@@ -802,8 +815,12 @@ Privacy latch stops observation/events; rearm sends a full list.
 Core decides call classification/prompts/stops. Before the first observation,
 absence means unknown, never “nobody uses the microphone”. A failed CoreAudio
 query instead sends `os_status` and omits `applications`; a successful empty
-list remains `applications:[]`. Failure enters the existing signal-lost path,
-cancelling a call-ending countdown until a successful observation arrives.
+list remains `applications:[]`. A process that cannot be read because it ended
+is no failure, whatever its status: it is left out once its object leaves
+CoreAudio's list, reread every millisecond for at most 50 ms, and one still
+listed fails the query with its own `os_status`. Failure enters the existing
+signal-lost path, cancelling a call-ending countdown until a successful
+observation arrives.
 The next successful list is sent even if it matches the list before failure.
 
 `assistant_question` carries the meeting microphone question:

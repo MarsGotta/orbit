@@ -11,6 +11,39 @@ public struct MicrophoneProcess: Equatable, Sendable {
     }
 }
 
+/// Whether a listed audio process that could not be read has ended.
+///
+/// CoreAudio can fail the read of a process that ended before it drops its
+/// object from the process list, and with whatever status macOS picks: '!obj',
+/// or 'who?' on macOS 27.2. So the list decides, not the status.
+public enum EndedAudioProcess {
+    /// How long an unreadable object may stay listed before its failure stands.
+    ///
+    /// What it protects: a process that ended being taken for a failed
+    /// observation, which forgets who holds the microphone. Why 50 ms: of 212
+    /// such reads measured on 2026-12-21 (209 '!obj', 3 'who?'), every object
+    /// left the list, the slowest after 0.2 ms, so the margin is wide. What it
+    /// does not limit: the reads themselves, nor how many processes may end in
+    /// one observation, each with a wait of its own.
+    public static let delistingBoundNanoseconds: UInt64 = 50_000_000
+
+    /// `read`'s value, or nil when its process ended: its object left the list,
+    /// asked again after each `pause`. Still listed past the bound, the read's
+    /// own error stands, as does an error of the list itself: a failure is
+    /// never «nobody uses the microphone». `now` is in nanoseconds.
+    public static func present<T>(_ read: () throws -> T, stillListed: () throws -> Bool,
+                                  now: () -> UInt64, pause: () -> Void) throws -> T? {
+        do { return try read() } catch {
+            let deadline = now() + delistingBoundNanoseconds
+            while try stillListed() {
+                guard now() < deadline else { throw error }
+                pause()
+            }
+            return nil
+        }
+    }
+}
+
 /// The application a process belongs to, as the person sees it in the Dock.
 public struct ResponsibleApplication: Equatable, Sendable {
     public let pid: Int32

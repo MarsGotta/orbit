@@ -64,6 +64,36 @@ final class SharedAudioSessionGraphTests: XCTestCase {
         XCTAssertFalse(session.engine === previousEngine)
     }
 
+    /// The order a restart follows on an engine macOS stopped: playback ends
+    /// while the stream still holds the engine, then the stream is disabled
+    /// and the engine kept. Playback ending after the stream would release it.
+    func testAStoppedEngineKeptForItsRestartIsReleasedByWhateverEndsTheStream() {
+        let releases: [(SharedAudioSession) -> Void] = [{ $0.stopIfIdle() }, { $0.stop() }]
+        for release in releases {
+            let session = SharedAudioSession()
+            let stoppedEngine = session.engine
+            let pipeline = session.pipelineID
+            session.captureDidStart(streamID: "11111111-2222-4333-8444-555555555555")
+
+            session.stopIfIdle()
+            session.captureDidStop()
+            session.keepStoppedEngine()
+
+            XCTAssertTrue(session.engine === stoppedEngine)
+            XCTAssertEqual(session.pipelineID, pipeline)
+
+            release(session)
+            XCTAssertFalse(session.engine === stoppedEngine)
+        }
+    }
+
+    func testAnEngineThatNeverStartedInventsNoDiagnostics() {
+        let session = SharedAudioSession()
+        XCTAssertNil(session.engineStartedAt)
+        XCTAssertNil(session.startedInputChannels)
+        XCTAssertNil(session.inputRates)
+    }
+
     func testIdleStopAndStatusDoNotCreateAGraphOrInventDuckingReadback() throws {
         let session = SharedAudioSession()
         let pipeline = session.pipelineID
