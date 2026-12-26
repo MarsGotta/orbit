@@ -802,8 +802,12 @@ Privacy latch stops observation/events; rearm sends a full list.
 Core decides call classification/prompts/stops. Before the first observation,
 absence means unknown, never “nobody uses the microphone”. A failed CoreAudio
 query instead sends `os_status` and omits `applications`; a successful empty
-list remains `applications:[]`. Failure enters the existing signal-lost path,
-cancelling a call-ending countdown until a successful observation arrives.
+list remains `applications:[]`. A process that cannot be read because it ended
+is no failure, whatever its status: it is left out once its object leaves
+CoreAudio's list, reread every millisecond for at most 50 ms, and one still
+listed fails the query with its own `os_status`. Failure enters the existing
+signal-lost path, cancelling a call-ending countdown until a successful
+observation arrives.
 The next successful list is sent even if it matches the list before failure.
 
 `assistant_question` carries the meeting microphone question:

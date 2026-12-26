@@ -91,16 +91,16 @@ public final class MicrophoneActivityObserver: @unchecked Sendable {
         let processes: [MicrophoneProcess]
         do {
             processes = try Self.processObjects().compactMap { object in
-                do {
+                // The process may end between the list and this read, as a
+                // call's audio process does when the call ends. The wait for
+                // its object to leave the list holds this queue, at most the
+                // bound per ended process; main waits for it only in `stop`.
+                try EndedAudioProcess.present({ () throws -> MicrophoneProcess in
                     let pid: pid_t = try Self.read(object, kAudioProcessPropertyPID)
                     let input: UInt32 = try Self.read(object, kAudioProcessPropertyIsRunningInput)
                     return MicrophoneProcess(pid: pid, runningInput: input != 0)
-                } catch let failure as MicrophoneObservationFailure
-                    where failure.osStatus == kAudioHardwareBadObjectError {
-                    // The process ended between the list and this read, as a
-                    // call's audio process does when the call ends.
-                    return nil
-                }
+                }, stillListed: { try Self.processObjects().contains(object) },
+                   now: { DispatchTime.now().uptimeNanoseconds }, pause: { usleep(1_000) })
             }
         } catch { observationFailed(error); return }
         let applications = MicrophoneUsers.reportable(
