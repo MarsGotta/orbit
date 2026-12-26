@@ -197,8 +197,11 @@ it("keeps the open select anchored or closes it when the chat scrolls", async ()
   await expect
     .poll(() => [trigger()?.ariaExpanded, listbox.matches(":popover-open"), select()?.value])
     .toEqual(["false", false, "four"]);
-  // Kimen settles the value before it renders the trigger's text.
-  await expect.poll(() => trigger()?.textContent).toContain("Bay four");
+  // Kimen settles the value at once and paints the trigger's text in the next animation frame,
+  // which a loaded WebKit can hold for longer than a poll waits. Kimen asked for its frame
+  // first and callbacks run in order: after this one the text is there, or it was never coming.
+  await new Promise((resolve) => requestAnimationFrame(resolve));
+  expect(trigger()?.textContent).toContain("Bay four");
 });
 
 function selectPosition(button: Element, listbox: Element) {
