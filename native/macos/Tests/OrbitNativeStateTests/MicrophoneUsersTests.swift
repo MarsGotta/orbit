@@ -61,4 +61,59 @@ final class MicrophoneUsersTests: XCTestCase {
         let result = MicrophoneUsers.reportable(processes, ownPID: 1, ownBundlePrefix: "app.orbit", resolve: resolve(table))
         XCTAssertEqual(result.count, MicrophoneUsers.maximum)
     }
+
+    private struct ReadFailure: Error, Equatable { let status: String }
+
+    /// Reads one listed process that fails with `status` and leaves the list
+    /// after `leavesAfter` nanoseconds (nil: never), on a clock only `pause`
+    /// moves, 1 ms at a time. Returns what was read and the time waited.
+    private func readEndedProcess(status: String, leavesAfter: UInt64?) throws -> (process: MicrophoneProcess?, waited: UInt64) {
+        var clock: UInt64 = 7_000_000_000
+        let start = clock
+        let process: MicrophoneProcess? = try EndedAudioProcess.present({ throw ReadFailure(status: status) },
+            stillListed: { leavesAfter.map { clock < start + $0 } ?? true },
+            now: { clock }, pause: { clock += 1_000_000 })
+        return (process, clock - start)
+    }
+
+    private let statuses = ["who?", "!obj", "what"]
+
+    func testAnUnreadableProcessThatLeavesTheListEndedWhateverItsStatus() throws {
+        for status in statuses {
+            let gone = try readEndedProcess(status: status, leavesAfter: 0)
+            XCTAssertNil(gone.process, status)
+            XCTAssertEqual(gone.waited, 0, "already off the list: nothing to wait for")
+            // The slowest measured left after 0.2 ms: one wait.
+            let late = try readEndedProcess(status: status, leavesAfter: 200_000)
+            XCTAssertNil(late.process, status)
+            XCTAssertEqual(late.waited, 1_000_000)
+        }
+    }
+
+    func testAnUnreadableProcessStillListedFailsWithItsOwnStatusAfterTheBound() {
+        for status in statuses {
+            XCTAssertThrowsError(try readEndedProcess(status: status, leavesAfter: nil)) {
+                XCTAssertEqual($0 as? ReadFailure, ReadFailure(status: status))
+            }
+            XCTAssertThrowsError(try readEndedProcess(status: status,
+                leavesAfter: EndedAudioProcess.delistingBoundNanoseconds + 1)) {
+                XCTAssertEqual($0 as? ReadFailure, ReadFailure(status: status))
+            }
+        }
+        XCTAssertEqual(EndedAudioProcess.delistingBoundNanoseconds, 50_000_000)
+    }
+
+    func testAListThatCannotBeReadAgainIsAFailureNotAnEndedProcess() {
+        XCTAssertThrowsError(try EndedAudioProcess.present({ () throws -> Int in throw ReadFailure(status: "who?") },
+            stillListed: { throw ReadFailure(status: "stop") }, now: { 0 }, pause: {})) {
+            XCTAssertEqual($0 as? ReadFailure, ReadFailure(status: "stop"))
+        }
+    }
+
+    func testAReadableProcessNeverAsksForTheListAgain() throws {
+        let process = MicrophoneProcess(pid: 300, runningInput: true)
+        let read = try EndedAudioProcess.present({ process },
+            stillListed: { XCTFail("the read succeeded"); return true }, now: { 0 }, pause: {})
+        XCTAssertEqual(read, process)
+    }
 }

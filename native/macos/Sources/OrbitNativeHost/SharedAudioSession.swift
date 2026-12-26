@@ -69,6 +69,9 @@ package final class SharedAudioSession {
     package private(set) var pipelineID = UUID().uuidString
     private var graphConnected = false
     private var expectedRoute: RouteFingerprint?
+    /// When the engine's last start returned, in seconds of the host's uptime
+    /// (diagnostics only): how long an engine macOS stopped had been started.
+    package private(set) var engineStartedAt: TimeInterval?
     private var observedRoute: AudioRouteDevices?
     private var observer: NSObjectProtocol?
     package var configurationChanged: ((AudioRouteDevices?, AudioRouteDevices) -> Void)?
@@ -136,6 +139,29 @@ package final class SharedAudioSession {
                           output: try? device(kAudioHardwarePropertyDefaultOutputDevice))
     }
 
+    /// The engine macOS stopped on the same devices is kept for its restart,
+    /// with its nodes, connections and voice processing (why:
+    /// `AudioRestartEngine`). Only what its last start expected is forgotten:
+    /// macOS stopped it because the hardware's channels or rates changed.
+    /// `stop` and `stopIfIdle` still release it.
+    package func keepStoppedEngine() {
+        expectedRoute = nil
+    }
+
+    /// The input channels the engine's last start found, or nil before one;
+    /// an engine macOS stopped keeps the ones it had until it is kept or
+    /// released (diagnostics only).
+    package var startedInputChannels: Int? {
+        expectedRoute.map { Int($0.inputChannels) }
+    }
+
+    /// The rate a tap on the configured input would have, and the hardware's;
+    /// nil once the engine is released (diagnostics only).
+    package var inputRates: (tap: Double, hardware: Double)? {
+        guard configured, let input = graph?.engine.inputNode else { return nil }
+        return (input.outputFormat(forBus: 0).sampleRate, input.inputFormat(forBus: 0).sampleRate)
+    }
+
     /// `continuing`: the pipeline of a stream whose engine macOS stopped, started
     /// again in the same mode on the same devices. Its provenance did not change,
     /// and a call's frames must keep the pipeline its start attested; every
@@ -179,11 +205,29 @@ package final class SharedAudioSession {
                 throw NativeFailure("audio_processing_configuration_failed", underlying: error)
             }
         } else {
+            // The player keeps its fixed 48 kHz mono connection whatever the
+            // hardware's channels are now: the mixer converts, and its output,
+            // which nothing here sets, follows the output node's format.
             try connectPlaybackGraph()
+            if continuing != nil { try checkKeptInput(input) }
             pipelineID = continuing ?? UUID().uuidString
         }
         if requested == .voiceProcessing && !observation.usableForContinuousVoice {
             throw NativeFailure("voice_processing_reference_unavailable")
+        }
+    }
+
+    /// What a kept engine's input must still satisfy before its tap goes back.
+    /// Installing a tap at a rate the hardware no longer has raises an
+    /// Objective-C exception, which would end the helper and every capture;
+    /// and the daemon refuses a call's frames with gain control on, which only
+    /// a new engine's configuration turns off.
+    private func checkKeptInput(_ input: AVAudioInputNode) throws {
+        guard input.outputFormat(forBus: 0).sampleRate == input.inputFormat(forBus: 0).sampleRate else {
+            throw NativeFailure("microphone_format_stale")
+        }
+        guard mode != .voiceProcessing || !input.isVoiceProcessingAGCEnabled else {
+            throw NativeFailure("voice_processing_settings_not_applied")
         }
     }
 
@@ -193,7 +237,11 @@ package final class SharedAudioSession {
             throw NativeFailure("audio_route_changed")
         }
         try connectPlaybackGraph()
-        if !engine.isRunning { engine.prepare(); try engine.start() }
+        if !engine.isRunning {
+            engine.prepare()
+            try engine.start()
+            engineStartedAt = ProcessInfo.processInfo.systemUptime
+        }
         if configured && mode == .voiceProcessing && !observation.usableForContinuousVoice {
             engine.stop()
             throw NativeFailure("voice_processing_reference_unavailable")
@@ -212,6 +260,7 @@ package final class SharedAudioSession {
         graph.engine.stop()
         expectedRoute = nil
         observedRoute = nil
+        engineStartedAt = nil
         // A stopped engine still owns VoiceProcessingIO. Release the graph,
         // not just rendering, so its processing cannot outlive the call.
         if let observer { NotificationCenter.default.removeObserver(observer) }

@@ -65,8 +65,38 @@ public enum AudioRouteChangePolicy {
     }
 }
 
+/// The engine a microphone's restart starts.
+///
+/// `AVAudioEngineConfigurationChange` leaves an engine macOS stopped with its
+/// nodes attached and connected, for the app to start that same one again.
+/// Orbit used to release it and make another, and with voice processing that
+/// repeated the stop. A voice-processing unit owns an aggregate device, which
+/// declares the speakers' reference with 6 channels and has 8 once it runs
+/// (macOS 27.3.1, 2026-12-26); the unit reconfigures and macOS stops the
+/// engine. Every new engine measured in a call went through it, 4 of 4 in one
+/// chain. The one macOS stopped already has the 8: started again it stayed
+/// running, 51 ms after the decision instead of about 2.5 s.
+public enum AudioRestartEngine: String, Equatable, Sendable {
+    /// The one macOS stopped, kept with its voice processing.
+    case same
+    /// A new one, the one before it released first.
+    case new
+
+    /// The engine `action` starts, or nil when it starts none. `stoppedKept`:
+    /// the engine macOS stopped is still held. It is not once a stop released
+    /// it or its own start failed; the attempt then goes on with a new one,
+    /// within the same restart, chain and hold.
+    public static func decide(_ action: AudioRouteChangeAction, stoppedKept: Bool) -> AudioRestartEngine? {
+        switch action {
+        case .restartStoppedEngine: return stoppedKept ? .same : .new
+        case .restartMicrophone, .restartMicrophoneCancellingVoiceNote: return .new
+        case .none, .cancelPlayback, .stop: return nil
+        }
+    }
+}
+
 /// The last restart of a stream's engine after macOS stopped it: which stop of
-/// its chain it answered, and when, in seconds of the host's uptime, the new
+/// its chain it answered, and when, in seconds of the host's uptime, the
 /// engine had started and the restart was over.
 ///
 /// What the bound protects: a restart that itself makes macOS reconfigure and
@@ -84,15 +114,24 @@ public enum AudioRouteChangePolicy {
 /// second stop 1.8 s after a 178 ms restart (each seen 0.62 s after its
 /// change), and a call's voice processing stopped its engine at the start in
 /// 3 of 7 calls, restarts that took 2.3 s and 2.5 s and never stopped it
-/// again. No real loop has been seen. No window tells a loop from such real
-/// changes, so the chain does: three restarts take a call's start stop plus a
-/// change and its return; the fourth stop cuts. The 5 s window is nearly four
-/// times the 1.3 s a looping stop needs, as the main thread was held about
-/// 2 s by a voice-processing restart and a tick can come late. A loop is cut
-/// after three restarts: about 3 × (2.5 s + 1.3 s) = 11.4 s from its first
-/// stop with voice processing, 3 × (0.18 s + 1.3 s) = 4.4 s for a meeting,
-/// and at most 3 × (2.5 s + 5 s) = 22.5 s if each stop came just inside the
-/// window.
+/// again. No window tells a loop from such real changes, so the chain does:
+/// three restarts take a call's start stop plus a change and its return; the
+/// fourth stop cuts. The 5 s window is nearly four times the 1.3 s a looping
+/// stop needs, as the main thread was held about 2 s by a voice-processing
+/// restart and a tick can come late. A loop is cut after three restarts:
+/// about 3 × (2.5 s + 1.3 s) = 11.4 s from its first stop with voice
+/// processing, 3 × (0.18 s + 1.3 s) = 4.4 s for a meeting, and at most
+/// 3 × (2.5 s + 5 s) = 22.5 s if each stop came just inside the window.
+///
+/// The loop is real since macOS 27.3.1 (2026-12-23): in the 15 chains measured
+/// no voice-processing restart, each on a new engine, stayed running. The one
+/// timed on 2026-12-25 held the main thread about 2.5 s per restart, found
+/// each stop within 1 ms of the restart's end and was cut 7.8 s after its
+/// first stop. The sizes hold for it, so they stay; what changed is the engine
+/// a restart starts (`AudioRestartEngine`). A restart whose same engine does
+/// not start makes a new one too and may take twice as long; it is still one
+/// restart of the chain, and a call's own 10 s hold in the daemon may then end
+/// it first.
 ///
 /// What it does not limit: stops of the same stream more than 5 s apart are
 /// recovered however many there are, another stream starts its own chain, and

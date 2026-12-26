@@ -7,6 +7,22 @@ English and Spanish; labels quoted below may use either language.
 
 ## [Unreleased]
 
+### Fixed
+
+- A call or a recording whose audio engine macOS stops on the same devices now
+  starts that same engine again, and makes a new one only if it does not
+  start. Orbit used to make a new one every time, and since macOS 27.3.1 a
+  call's new engine was stopped again as soon as it started: the call listened
+  to nothing and ended after three tries. macOS may still stop the engine; the
+  limit of three restarts in a row stays.
+- Another app's audio process ending no longer makes Orbit forget who is using
+  the microphone. macOS sometimes answers for a process that has just ended
+  with an error Orbit read as a failure. If the notice offering to record a
+  call was showing then, it disappeared for the rest of that call; if a call's
+  recording was counting down to its end, the countdown started over. A process
+  is now left out once macOS drops it from its list; any other failure is still
+  a failure.
+
 ## [0.18.6] - 2026-12-25
 
 ### Fixed

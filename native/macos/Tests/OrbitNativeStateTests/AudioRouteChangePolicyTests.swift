@@ -358,6 +358,60 @@ final class AudioRouteChangePolicyTests: XCTestCase {
             engineRunning: false, voiceProcessing: nil), .none)
     }
 
+    func testAnEngineStoppedOnTheSameDevicesIsTheOneStartedAgainForEveryHolder() {
+        for holder in holders {
+            for number in 1...AudioEngineRestart.restartsPerChain {
+                let action = stoppedEngine(processing: holder.processing, purpose: holder.purpose,
+                    meetingUnderneath: holder.meeting, engineStopInChain: number)
+                XCTAssertEqual(AudioRestartEngine.decide(action, stoppedKept: true), .same,
+                               "\(String(describing: holder.purpose)) \(holder.processing) \(number)")
+            }
+            // The decision taken again after the drain names the same engine.
+            let drained = stoppedEngine(microphone: .idle, processing: holder.processing, recovering: true,
+                purpose: holder.purpose, meetingUnderneath: holder.meeting)
+            XCTAssertEqual(AudioRestartEngine.decide(drained, stoppedKept: true), .same)
+        }
+    }
+
+    func testAStoppedEngineThatDoesNotStartOrWasReleasedGivesWayToANewOne() {
+        for holder in holders {
+            let action = stoppedEngine(microphone: .idle, processing: holder.processing, recovering: true,
+                purpose: holder.purpose, meetingUnderneath: holder.meeting)
+            XCTAssertEqual(AudioRestartEngine.decide(action, stoppedKept: false), .new)
+        }
+    }
+
+    func testAChangedDeviceNeverStartsTheStoppedEngine() {
+        for kept in [false, true] {
+            for recovering in [false, true] {
+                let meeting = stoppedEngine(microphone: recovering ? .idle : .active, processing: .unprocessed,
+                    recovering: recovering, routeChanged: true, purpose: .meeting)
+                XCTAssertEqual(AudioRestartEngine.decide(meeting, stoppedKept: kept), .new)
+                let note = stoppedEngine(microphone: recovering ? .idle : .active, processing: .unprocessed,
+                    recovering: recovering, routeChanged: true, purpose: .voiceNote, meetingUnderneath: true)
+                XCTAssertEqual(AudioRestartEngine.decide(note, stoppedKept: kept), .new)
+                // A call is cut by a changed device: no engine is started.
+                let call = stoppedEngine(microphone: recovering ? .idle : .active, processing: .voiceProcessing,
+                    recovering: recovering, routeChanged: true, purpose: nil)
+                XCTAssertNil(AudioRestartEngine.decide(call, stoppedKept: kept))
+            }
+        }
+    }
+
+    func testPrivacyClosingAndACutChainStartNoEngine() {
+        for holder in holders {
+            for kept in [false, true] {
+                for (stopped, closing, number) in [(true, false, 1), (false, true, 1), (false, false, 4)] {
+                    let action = stoppedEngine(stopped: stopped, closing: closing, processing: holder.processing,
+                        purpose: holder.purpose, meetingUnderneath: holder.meeting, engineStopInChain: number)
+                    XCTAssertNil(AudioRestartEngine.decide(action, stoppedKept: kept),
+                                 "stopped \(stopped) closing \(closing) stop \(number)")
+                }
+                XCTAssertNil(AudioRestartEngine.decide(.cancelPlayback, stoppedKept: kept))
+            }
+        }
+    }
+
     func testTheGapSaysWhyTheProducerStartedAgain() {
         XCTAssertEqual(AudioRouteResume.Cause.deviceChanged.rawValue, "audio_device_changed")
         XCTAssertEqual(AudioRouteResume.Cause.engineRestarted.rawValue, "audio_engine_restarted")
