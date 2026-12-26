@@ -285,6 +285,30 @@ async fn the_capture_task_drops_a_bad_burst_once_and_serves_the_queued_frames() 
     Ok(())
 }
 
+/// The first damaged frame seals the valid audio before it. The writer's
+/// receipt for that tail lands while damaged frames keep coming: it is not
+/// their recovery, and the burst is still one diagnostic with its whole count.
+#[tokio::test]
+async fn the_receipt_of_the_audio_before_a_bad_burst_does_not_split_its_count() -> Result<()> {
+    let directory = tempfile::tempdir()?;
+    let (mut runtime, mut receiver) = fixture(directory.path())?;
+    runtime.diagnostics = Some(crate::diagnostics::DiagnosticLog::in_root(directory.path()));
+    let (_, remote) = two_track_meeting(&mut runtime, &mut receiver).await?;
+    for seq in 1..=5 {
+        let mut event = frame("remote_app", &remote, seq, seq * 100);
+        if (2..=4).contains(&seq) {
+            event["pcm_s16le_base64"] = json!("!");
+        }
+        runtime.handle_native_event(event).await;
+        // The writer has finished every seal it was handed.
+        runtime.store_actor.run(|_| Ok(())).await?;
+    }
+    let log = std::fs::read_to_string(directory.path().join("logs/daemon.log"))?;
+    assert_eq!(log.matches("audio_frames_dropped").count(), 1, "{log}");
+    assert!(log.contains("\"count\":\"3\""), "{log}");
+    Ok(())
+}
+
 #[tokio::test]
 async fn a_repeating_seal_refusal_is_one_counted_diagnostic_and_never_cuts() -> Result<()> {
     let directory = tempfile::tempdir()?;

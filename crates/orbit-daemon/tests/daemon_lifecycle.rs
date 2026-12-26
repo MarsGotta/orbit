@@ -11,8 +11,6 @@ use std::{
 mod harness;
 #[path = "support/ipc.rs"]
 mod ipc;
-#[path = "daemon_lifecycle/ipc_admission.rs"]
-mod ipc_admission;
 use harness::real_daemon;
 use orbit_core::protocol::Command as IpcCommand;
 

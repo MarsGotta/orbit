@@ -8,7 +8,7 @@ import { MessageList } from "orbit-ui/features/assistant/MessageList";
 import { configureCopy } from "orbit-ui/i18n";
 import "orbit-ui/design/tokens.css";
 import "orbit-ui/design/kimen-theme.css";
-import { waitForInventoryPaint } from "./generated-surface-test-helpers";
+import { paintReport, waitForInventoryPaint } from "./generated-surface-test-helpers";
 
 declare module "vitest/browser" {
   interface BrowserCommands {
@@ -86,14 +86,9 @@ it.for([
     const send = vi.fn();
     const paint = new AbortController();
     onTestFinished(() => paint.abort());
-    const report: NonNullable<React.ComponentProps<typeof MessageList>["report"]> = async (
-      issue,
-    ) => {
-      paint.abort(new Error(`Inventory render failed: ${issue.data?.cause ?? issue.code}`));
-    };
     render(
       <div style={{ width: "260px" }}>
-        <MessageList messages={[answer]} send={send} report={report} />
+        <MessageList messages={[answer]} send={send} report={paintReport(paint)} />
       </div>,
     );
     const region = screen.getByRole("region", { name: "Assistant interface" });
@@ -197,8 +192,11 @@ it("keeps the open select anchored or closes it when the chat scrolls", async ()
   await expect
     .poll(() => [trigger()?.ariaExpanded, listbox.matches(":popover-open"), select()?.value])
     .toEqual(["false", false, "four"]);
-  // Kimen settles the value before it renders the trigger's text.
-  await expect.poll(() => trigger()?.textContent).toContain("Bay four");
+  // Kimen settles the value at once and paints the trigger's text in the next animation frame,
+  // which a loaded WebKit can hold for longer than a poll waits. Kimen asked for its frame
+  // first and callbacks run in order: after this one the text is there, or it was never coming.
+  await new Promise((resolve) => requestAnimationFrame(resolve));
+  expect(trigger()?.textContent).toContain("Bay four");
 });
 
 function selectPosition(button: Element, listbox: Element) {

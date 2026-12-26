@@ -144,8 +144,13 @@ impl Runtime {
         if applied {
             self.defer_sealed_snapshot()?;
             if failure.is_none() && self.capture.pending_seals.is_empty() {
-                self.capture.seal_failure_active = false;
-                self.finish_audio_failures();
+                // The writer is well again, or audio after the burst is
+                // sealed. The receipt of the audio before it is neither.
+                let recovered = std::mem::take(&mut self.capture.seal_failure_active);
+                let before_burst = std::mem::take(&mut self.capture.burst_tail_owed);
+                if recovered || !before_burst {
+                    self.finish_audio_failures();
+                }
             }
         }
         Ok(failure)

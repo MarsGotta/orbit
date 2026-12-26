@@ -6,6 +6,7 @@ import { MessageList } from "orbit-ui/features/assistant/MessageList";
 import { configureCopy } from "orbit-ui/i18n";
 import "orbit-ui/design/tokens.css";
 import "orbit-ui/design/kimen-theme.css";
+import { paintReport, waitForSurfacePaint } from "./generated-surface-test-helpers";
 
 afterEach(cleanup);
 
@@ -45,15 +46,22 @@ const answer: ChatMessage = {
   },
 };
 
-it("sends a generated button and the live fields of a small generated form", async () => {
+it("sends a generated button and the live fields of a small generated form", async ({
+  onTestFinished,
+}) => {
   configureCopy("en", ["en"], "Cedar");
   const send = vi.fn().mockResolvedValue(true);
-  const props = { messages: [answer], send, sessionId: "freight-bay" };
+  const paint = new AbortController();
+  onTestFinished(() => paint.abort());
+  const report = paintReport(paint);
+  const props = { messages: [answer], send, sessionId: "freight-bay", report };
   const view = render(<MessageList {...props} />);
   const button = (index: number) =>
     view.container.querySelectorAll("ki-button")[index]?.shadowRoot?.querySelector("button");
   const input = () => view.container.querySelector("ki-input")?.shadowRoot?.querySelector("input");
-  await expect.poll(() => Boolean(button(0) && button(1) && input())).toBe(true);
+  await waitForSurfacePaint(view.container, paint.signal, () =>
+    Boolean(button(0) && button(1) && input()),
+  );
   await userEvent.click(button(0)!);
   await expect.poll(() => send.mock.calls.length).toBe(1);
   expect(send.mock.calls[0]?.[0]).toMatchObject({ params: { action: "open", node_id: "open" } });

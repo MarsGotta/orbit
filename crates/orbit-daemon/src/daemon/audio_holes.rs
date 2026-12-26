@@ -32,6 +32,7 @@ impl Runtime {
             if let Ok(segments) = self.capture.buffer.restart_source(source) {
                 let _ = self.seal(segments);
             }
+            self.capture.burst_tail_owed = !self.capture.pending_seals.is_empty();
             let _ = self.note_bound_audio_gap(source);
         } else if let Some(recording) = self.state.durable.capture.recording.as_mut() {
             recording.gaps = recording.gaps.saturating_add(1);
