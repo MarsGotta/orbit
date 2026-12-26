@@ -18,6 +18,10 @@ function flatten(value: unknown, prefix = "", result: Record<string, string> = {
   return result;
 }
 
+// The minute whose digits become `{minute}`. No hour, day or year formatted below
+// can print it: with 7, seven o'clock ("07:07") had its hour replaced instead.
+const EXPORT_MINUTE = 47;
+
 function catalogue(language: "es" | "en") {
   setLocale(language === "es" ? "es-ES" : "en-US");
   const copy = language === "es" ? spanish() : english();
@@ -35,17 +39,17 @@ function catalogue(language: "es" | "en") {
   result["shellInline.yesterdayAt"] = copy.shellInline.yesterdayAt("{time}");
   // Evaluate the app's actual session formatter, including its regional
   // clock (en-US uses AM/PM). Python never reconstructs its punctuation.
-  const today = new Date(2026, 0, 1, 12, 7).getTime();
+  const today = new Date(2026, 0, 1, 12, EXPORT_MINUTE).getTime();
   const prefix = copy.shellInline.todayAt("{time}").split("{time}")[0]!;
   for (let hour = 0; hour < 24; hour++) {
-    const at = new Date(2026, 0, 1, hour, 7).getTime();
+    const at = new Date(2026, 0, 1, hour, EXPORT_MINUTE).getTime();
     result[`sessionClock.${hour}`] = sessionWhen(at, at)
       .slice(prefix.length)
-      .replace("07", "{minute}");
+      .replace(`${EXPORT_MINUTE}`, "{minute}");
   }
-  const clock = result["sessionClock.12"]!.replace("{minute}", "07");
+  const clock = result["sessionClock.12"]!.replace("{minute}", `${EXPORT_MINUTE}`);
   for (let month = 0; month < 12; month++) {
-    const at = new Date(2026, month, 18, 12, 7).getTime();
+    const at = new Date(2026, month, 18, 12, EXPORT_MINUTE).getTime();
     result[`sessionDate.${month + 1}`] = sessionWhen(at, today)
       .replace(clock, "{time}")
       .replace("18", "{day}");
@@ -76,14 +80,39 @@ function catalogue(language: "es" | "en") {
   return result;
 }
 
+const exportPath = resolve(process.cwd(), "../../scripts/e2e-mac/ui-copy.json");
+
+test.each(["es", "en"] as const)(
+  "the exported clock is the app's at every hour in %s",
+  (language) => {
+    const exported = JSON.parse(readFileSync(exportPath, "utf8"))[language] as Record<
+      string,
+      string
+    >;
+    catalogue(language); // Leaves the app's copy and regional clock in this language.
+    const copy = language === "es" ? spanish() : english();
+    const written = [];
+    const shown = [];
+    for (let hour = 0; hour < 24; hour++) {
+      const at = new Date(2026, 0, 1, hour, 54).getTime();
+      written.push(
+        copy.shellInline.todayAt(exported[`sessionClock.${hour}`]!.replace("{minute}", "54")),
+      );
+      shown.push(sessionWhen(at, at));
+    }
+    configureCopy("en", ["en-US"], "Deimos");
+    setLocale("en-US");
+    expect(written).toEqual(shown);
+  },
+);
+
 test("the real-test catalogue export is current", () => {
-  const path = resolve(process.cwd(), "../../scripts/e2e-mac/ui-copy.json");
   const generated = { es: catalogue("es"), en: catalogue("en") };
   if (process.env.ORBIT_UPDATE_TEST_CATALOGUES === "1") {
-    writeFileSync(path, JSON.stringify(generated, null, 2) + "\n");
+    writeFileSync(exportPath, JSON.stringify(generated, null, 2) + "\n");
   }
   expect(
-    JSON.parse(readFileSync(path, "utf8")),
+    JSON.parse(readFileSync(exportPath, "utf8")),
     "refresh it with ORBIT_UPDATE_TEST_CATALOGUES=1 pnpm exec vitest run ../../packages/orbit-ui/i18n/harness-export.test.ts",
   ).toEqual(generated);
   configureCopy("en", ["en-US"], "Deimos");
