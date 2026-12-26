@@ -2,9 +2,12 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { page, userEvent } from "vitest/browser";
 import { afterEach, expect, it, vi } from "vitest";
 import type { ChatMessage } from "orbit-ui/bridge/generated/ChatMessage";
+import { Select } from "orbit-ui/design/Select";
 import { chooseTheme } from "orbit-ui/design/theme";
+import { MessageList } from "orbit-ui/features/assistant/MessageList";
 import { configureCopy } from "orbit-ui/i18n";
 import "orbit-ui/design/tokens.css";
+import { paintReport, waitForSurfacePaint } from "./generated-surface-test-helpers";
 
 afterEach(() => {
   cleanup();
@@ -72,7 +75,9 @@ const answer = {
   },
 } satisfies ChatMessage;
 
-async function renderWithoutAnchoring() {
+// Only the lazy renderer reads this support as it loads, after the double is in place. The rest is
+// imported above, so that loading the app's modules does not spend the test's own time.
+function renderWithoutAnchoring(paint: AbortController) {
   const supports = CSS.supports.bind(CSS);
   vi.spyOn(CSS, "supports").mockImplementation((property: string, value?: string) =>
     property === "position-area"
@@ -81,11 +86,11 @@ async function renderWithoutAnchoring() {
         ? supports(property)
         : supports(property, value),
   );
-  const { MessageList } = await import("orbit-ui/features/assistant/MessageList");
-  const { Select } = await import("orbit-ui/design/Select");
   configureCopy("en", ["en"], "Cedar");
   const send = vi.fn().mockResolvedValue(true);
-  const props = { messages: [answer], send, sessionId: "depot" };
+  // Kept across renders: another `report` makes the surface render again.
+  const report = paintReport(paint);
+  const props = { messages: [answer], send, sessionId: "depot", report };
   const app = (submissionId?: string) => (
     <>
       <Select
@@ -109,13 +114,23 @@ async function renderWithoutAnchoring() {
   return { view: render(app()), app, send };
 }
 
-it.each(["light", "dark"] as const)(
+it.for(["light", "dark"] as const)(
   "uses native options and sends the same actions without CSS anchor positioning in %s",
-  async (theme) => {
+  async (theme, { onTestFinished }) => {
     chooseTheme(theme);
-    const { view, app, send } = await renderWithoutAnchoring();
+    const paint = new AbortController();
+    onTestFinished(() => paint.abort());
+    const { view, app, send } = renderWithoutAnchoring(paint);
     const region = screen.getByRole("region", { name: "Assistant interface" });
-    await expect.poll(() => region.querySelector("select")?.value).toBe("north");
+    // The catalog mounts the field before the card renders its default slot.
+    await waitForSurfacePaint(region, paint.signal, () =>
+      Boolean(
+        region.querySelector("select") &&
+        region.querySelector("ki-card")?.shadowRoot?.querySelector("slot:not([name])") &&
+        region.querySelector("ki-button")?.shadowRoot?.querySelector("button"),
+      ),
+    );
+    expect(region.querySelector("select")?.value).toBe("north");
     expect(region.querySelector("ki-select")).toBeNull();
     expect(customElements.get("ki-select")).toBeUndefined();
     const select = screen.getByRole<HTMLSelectElement>("combobox", { name: "Depot bay" });
@@ -129,7 +144,6 @@ it.each(["light", "dark"] as const)(
     ]);
     const control = page.getByRole("combobox", { name: "Depot bay" });
     const button = page.getByRole("button", { name: "Confirm bay" });
-    // The catalog mounts the field before the card renders its default slot.
     await expect.element(control).toBeVisible();
     await expect.element(button).toBeVisible();
     region.focus();

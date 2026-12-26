@@ -8,7 +8,7 @@ import { MessageList } from "orbit-ui/features/assistant/MessageList";
 import { configureCopy } from "orbit-ui/i18n";
 import "orbit-ui/design/tokens.css";
 import "orbit-ui/design/kimen-theme.css";
-import { waitForInventoryPaint } from "./generated-surface-test-helpers";
+import { paintReport, waitForInventoryPaint } from "./generated-surface-test-helpers";
 
 declare module "vitest/browser" {
   interface BrowserCommands {
@@ -86,14 +86,9 @@ it.for([
     const send = vi.fn();
     const paint = new AbortController();
     onTestFinished(() => paint.abort());
-    const report: NonNullable<React.ComponentProps<typeof MessageList>["report"]> = async (
-      issue,
-    ) => {
-      paint.abort(new Error(`Inventory render failed: ${issue.data?.cause ?? issue.code}`));
-    };
     render(
       <div style={{ width: "260px" }}>
-        <MessageList messages={[answer]} send={send} report={report} />
+        <MessageList messages={[answer]} send={send} report={paintReport(paint)} />
       </div>,
     );
     const region = screen.getByRole("region", { name: "Assistant interface" });
