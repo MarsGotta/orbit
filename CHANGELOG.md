@@ -7,7 +7,9 @@ English and Spanish; labels quoted below may use either language.
 
 ## [Unreleased]
 
-The app only: the hub does not change.
+## [0.18.8] - 2026-12-28
+
+The app only: the hub stays at 0.18.6.
 
 ### Changed
 
