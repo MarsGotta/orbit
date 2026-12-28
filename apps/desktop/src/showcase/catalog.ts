@@ -14,6 +14,7 @@ import { designScenarios } from "./scenarios/design";
 import { designAnnexScenarios } from "./scenarios/design-annex";
 import { editorScenarios } from "./scenarios/editor";
 import { firstRunScenarios } from "./scenarios/first-run";
+import { firstRunAIScenarios } from "./scenarios/first-run-ai";
 import { grabarScenarios } from "./scenarios/grabar";
 import { hoyScenarios } from "./scenarios/hoy";
 import { noteMenuScenarios } from "./scenarios/note-menus";
@@ -53,6 +54,7 @@ export const scenarios: Scenario[] = [
   ...settingsScenarios,
   ...aiScenarios,
   ...firstRunScenarios,
+  ...firstRunAIScenarios,
   ...paletteScenarios,
   ...designScenarios,
   ...designAnnexScenarios,

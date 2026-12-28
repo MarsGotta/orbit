@@ -7,7 +7,7 @@ const sentences = {
   hub: "The {material} stays on your hub.",
   operator: "The operator configuration is used; the service may send data outside the hub.",
   vault_legacy: "Notes model saved by the operator; the hub job does not run yet.",
-  unconfigured: "No operator model is configured for this function.",
+  unconfigured: "Your hub has no model for this. Choose a provider.",
   hermes:
     "The {material} is sent to Hermes at {destination}; its configuration determines whether data goes to another provider.",
 };

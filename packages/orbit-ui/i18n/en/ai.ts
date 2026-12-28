@@ -20,11 +20,11 @@ export const aiCopy = {
   previewVoice: "Preview voice",
   voiceSample: "Hello. This is how my voice sounds in Orbit.",
   functions: {
-    meeting_transcription: "Meeting transcription",
-    listening: "Voice notes and calls: listening",
-    speech: "Assistant voices: speaking",
-    meeting_notes: "Meeting summary and note",
-    vault: "Notes distillation and review",
+    meeting_transcription: "Transcribe your meetings",
+    listening: "Listen to your voice notes and calls",
+    speech: "Voice for your assistants",
+    meeting_notes: "Write the summary and note",
+    vault: "Save what matters to Notes",
     assistants: "OpenAI-compatible assistants",
   } as const,
   capabilities: {

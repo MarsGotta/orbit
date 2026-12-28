@@ -1,5 +1,4 @@
 import type { AiSettings } from "orbit-ui/bridge/generated/AiSettings";
-import { newMac } from "./first-run-macs";
 import type { Scenario } from "../scenario";
 
 const settings: AiSettings = {
@@ -102,21 +101,5 @@ export const aiScenarios: Scenario[] = [
     agent: (call) =>
       call.call === "ai_settings" ? { outcome: { outcome: "ai_settings", settings } } : null,
     steps: [{ scroll: "role=heading[name='Funciones']" }],
-  },
-  {
-    id: "bienvenida-ia",
-    view: "Primer arranque",
-    state: "Tu IA",
-    route: "#/briefing",
-    onboarded: false,
-    views: (base) => newMac(base),
-    description: "The hub-default AI onboarding step.",
-    ready: "role=button[name='Empezar']",
-    steps: [
-      { click: "role=button[name='Empezar']" },
-      { click: "role=button[name='Emparejar después']" },
-      { click: "role=button[name='Continuar']" },
-      { click: "role=button[name='Continuar']" },
-    ],
   },
 ];

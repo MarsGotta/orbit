@@ -5,18 +5,42 @@ import type { AgentCall } from "../../bridge/generated/AgentCall";
 
 import type { AgentPort } from "../agent/agent-port";
 
+/** Asks the hub: the settings it answers with, or the words of why not. */
+function useAsk() {
+  const { extras } = useCopy();
+  return async (agent: AgentPort, request: AgentCall): Promise<AiSettings | string> => {
+    try {
+      const { outcome } = await agent(request);
+      if (outcome.outcome === "ai_settings") return outcome.settings;
+      return outcome.outcome === "refused"
+        ? (extras.aiRefusalText(outcome.refusal) ?? extras.agentRefusalText(outcome.refusal))
+        : outcome.outcome === "failed"
+          ? extras.agentFailureText(outcome.refusal)
+          : extras.aiCopy.unavailable;
+    } catch {
+      return extras.aiCopy.unavailable;
+    }
+  };
+}
+
+const settingsIn = (answer: AiSettings | string) => (typeof answer === "string" ? null : answer);
+
 export function useAISettings(agent?: AgentPort, load = true) {
   const copy = useCopy().extras.aiCopy;
-  const aiRefusalText = useCopy().extras.aiRefusalText;
-  const agentRefusalText = useCopy().extras.agentRefusalText;
-  const agentFailureText = useCopy().extras.agentFailureText;
+  const ask = useAsk();
   const [settings, setSettings] = useState<AiSettings | null>(null);
   const [errorPlace, setErrorPlace] = useState("load");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState("");
+  /**
+   * One request, and whether the hub confirmed it. With `reread`, one it did
+   * not is followed by a read: `settings` is what the hub kept and `error`
+   * still says why. A read without an answer leaves no settings: what the hub
+   * had before may not be what it has now.
+   */
   const call = useCallback(
-    async (request: AgentCall) => {
+    async (request: AgentCall, reread = false) => {
       if (!agent) {
         setError(copy.unavailable);
         return false;
@@ -31,26 +55,18 @@ export function useAISettings(agent?: AgentPort, load = true) {
       setBusy(true);
       setError("");
       setFeedback("");
-      try {
-        const { outcome } = await agent(request);
-        if (outcome.outcome === "ai_settings") {
-          setSettings(outcome.settings);
-          if (request.call !== "ai_settings") setFeedback(copy.saved);
-          return true;
-        }
-        setError(
-          outcome.outcome === "refused"
-            ? (aiRefusalText(outcome.refusal) ?? agentRefusalText(outcome.refusal))
-            : outcome.outcome === "failed"
-              ? agentFailureText(outcome.refusal)
-              : copy.unavailable,
-        );
-      } catch {
-        setError(copy.unavailable);
-      } finally {
-        setBusy(false);
+      const answer = await ask(agent, request);
+      const confirmed = typeof answer !== "string";
+      if (confirmed) {
+        setSettings(answer);
+        if (request.call !== "ai_settings") setFeedback(copy.saved);
+      } else {
+        setError(answer);
+        if (request.call === "ai_settings") setSettings(null);
+        else if (reread) setSettings(settingsIn(await ask(agent, { call: "ai_settings" })));
       }
-      return false;
+      setBusy(false);
+      return confirmed;
     },
     [agent],
   );

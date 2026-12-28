@@ -8,6 +8,8 @@
   flex-direction: column;
   align-items: center;
   overflow-y: auto;
+  /* What takes the focus is not left at the edge, half cut. */
+  scroll-padding-block: var(--o-space-24);
   background: var(--o-bg);
   color: var(--o-ink);
   font: var(--o-text-body);
@@ -261,6 +263,10 @@
   background: var(--o-okSoft);
 }
 
+.needed {
+  background: var(--o-warnSoft);
+}
+
 .rows {
   margin: var(--o-space-24) 0 0;
   padding: 0;
@@ -286,6 +292,7 @@
 }
 
 .permissionRow + .permissionRow,
+.aiRow + .aiRow,
 .shortcutRow + .shortcutRow,
 .assistantRow + .assistantRow,
 .summaryRow + .summaryRow {
@@ -314,6 +321,14 @@
   color: var(--o-warn);
   font: var(--o-text-meta);
   font-weight: 500;
+  white-space: nowrap;
+}
+
+/* Out of the hub is where it is done, not a fault: said without a colour. */
+.outside {
+  flex: none;
+  color: var(--o-ink2);
+  font: var(--o-text-control);
   white-space: nowrap;
 }
 
@@ -377,7 +392,13 @@
   cursor: pointer;
 }
 
-.primary[aria-checked="true"] {
+/* «¿Prefieres otro proveedor?»: the same pills without an avatar, each opening its card. */
+.provider {
+  padding-left: 14px;
+}
+
+.primary[aria-checked="true"],
+.primary[aria-expanded="true"] {
   border-color: var(--o-accText);
   background: var(--o-accSoft);
   color: var(--o-ink);
@@ -385,6 +406,121 @@
 
 .primary:disabled {
   cursor: default;
+}
+
+/* «Tu IA»: what a provider or the voice asks for, opened in place. */
+.waiting {
+  margin-top: var(--o-space-24);
+}
+
+.aiRow:focus {
+  outline: none;
+}
+
+.card {
+  margin-top: var(--o-space-12);
+  padding: var(--o-space-16);
+  border: 1px solid var(--o-line);
+  border-radius: var(--o-radius-xl);
+  background: var(--o-surface);
+}
+
+.cardBody,
+.voiceForm,
+.skill,
+.jobs {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--o-space-16);
+}
+
+.voiceForm {
+  padding: 0 var(--o-space-16) var(--o-space-16);
+}
+
+.cardBody p,
+.voiceForm p {
+  margin: 0;
+}
+
+/* «Añadir otro modelo», under the models. */
+.cardBody > button {
+  align-self: flex-start;
+}
+
+.cardText {
+  color: var(--o-ink2);
+  font: var(--o-text-control);
+  font-weight: 400;
+}
+
+/* Writing, listening and speaking, each apart from the one before. */
+.skill + .skill {
+  padding-top: var(--o-space-16);
+  border-top: 1px solid var(--o-line);
+}
+
+.wide {
+  width: 100%;
+}
+
+.jobs {
+  gap: var(--o-space-12);
+}
+
+.jobsTitle {
+  font: var(--o-text-control);
+}
+
+.job {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--o-space-10);
+  font: var(--o-text-control);
+}
+
+.job input {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  margin: 2px 0 0;
+  accent-color: var(--o-acc);
+}
+
+.cardActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--o-space-8);
+}
+
+/* The models of «Otra API», each with what it does (`ApiModels`). */
+.cardBody fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--o-space-10) var(--o-space-16);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.cardBody fieldset > div {
+  width: 100%;
+}
+
+.cardBody fieldset > label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--o-space-6);
+  font: var(--o-text-control);
+  font-weight: 400;
+}
+
+.cardBody fieldset input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--o-acc);
 }
 
 /* «Todo listo»: what is set up in green, what is missing in amber. */
@@ -404,6 +540,10 @@
 
 .summaryRow[data-tone="warn"] .summaryDot {
   background: var(--o-warn);
+}
+
+.summaryRow[data-tone="wait"] .summaryDot {
+  background: var(--o-line2);
 }
 
 .summaryKey {

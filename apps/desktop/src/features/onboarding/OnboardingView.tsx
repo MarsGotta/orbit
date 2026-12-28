@@ -3,6 +3,7 @@ import { useId, useState } from "react";
 import type { AppCommand } from "orbit-ui/bridge/generated";
 import { useCopy } from "orbit-ui/i18n/CopyProvider";
 import type { AgentPort } from "orbit-ui/shared/agent/agent-port";
+import { useAISettings } from "orbit-ui/shared/ai-settings/use-ai-settings";
 import { PermissionsStep } from "./OnboardingAccessSteps";
 import { castOf } from "./cast";
 import { AIStep } from "./OnboardingAIStep";
@@ -12,6 +13,7 @@ import { PairStep, ReadyStep, WelcomeStep } from "./OnboardingSteps";
 
 const completionKey = "orbit.onboarding.done.local";
 const STEPS = 6;
+const AI_STEP = 5;
 /**
  * The pairing code's length in characters, as the hub's `PairRequest`
  * accepts it (`server/orbit_hub/protocol.py`; contracts/constants.json).
@@ -152,6 +154,8 @@ export function OnboardingView(props: Props) {
   const cast = castOf(snapshot);
   const { hub } = snapshot.settings;
   const paired = hub.paired || pairing.pairedWith !== null;
+  // Read on reaching «Tu IA» with a hub, and again only on coming back to it from before.
+  const ai = useAISettings(props.agent, paired && step >= AI_STEP);
   // There is no calendar step. Calendarios is one of the macOS
   // permissions, and granting it is the whole decision.
   const complete = completer(send, onComplete);
@@ -172,8 +176,9 @@ export function OnboardingView(props: Props) {
       port={props.agent}
       send={send}
     />,
-    <AIStep agent={props.agent} key="ai" />,
+    <AIStep agents={cast.agents} key="ai" onPair={() => setStep(2)} paired={paired} view={ai} />,
     <ReadyStep
+      ai={ai}
       cast={cast}
       deviceName={hub.device_name ?? fields.deviceName}
       host={pairing.pairedWith ?? hostOf(hub.url ?? fields.hubUrl)}

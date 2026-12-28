@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, expect, it, vi } from "vitest";
 import type { AgentPort } from "orbit-ui/shared/agent/agent-port";
 import { AISettings } from "orbit-ui/features/settings/AISettings";
+import { useAISettings } from "orbit-ui/shared/ai-settings/use-ai-settings";
 import { AIStep } from "../onboarding/OnboardingAIStep";
 
 afterEach(() => {
@@ -57,15 +58,16 @@ it("shows function privacy and submits a provider without keeping its key", asyn
   expect(screen.queryByDisplayValue("invented-key")).toBeNull();
 });
 
-it("onboarding defaults to hub without adding anything and opens the same provider form", () => {
+it("onboarding only reads the hub, without adding anything, and opens the same provider form", async () => {
   const agent = port();
-  render(<AIStep agent={agent} />);
-  expect((screen.getByRole("radio", { name: "Todo en tu hub" }) as HTMLInputElement).checked).toBe(
-    true,
-  );
-  expect(agent).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("radio", { name: "Añadir un proveedor" }));
+  function OnboardingStep() {
+    return <AIStep agents={[]} onPair={vi.fn()} paired view={useAISettings(agent)} />;
+  }
+  render(<OnboardingStep />);
+  expect(await screen.findByText("El audio se queda en tu hub.")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Un servidor tuyo" }));
   expect(screen.getByLabelText("Nombre del proveedor")).toBeTruthy();
+  expect(agent).toHaveBeenCalledExactlyOnceWith({ call: "ai_settings" });
 });
 
 it("keeps a provider refusal at its form, clears the key and offers a retry", async () => {
@@ -125,7 +127,7 @@ it("the Notes settings deep link focuses the vault model function", async () => 
   }));
   render(<AISettings agent={agent} />);
   const model = await shadowScreen.findByRole("combobox", {
-    name: "Destilado y revisión de Notas",
+    name: "Pasar lo importante a Notas",
   });
   await waitFor(() => expect((model.getRootNode() as ShadowRoot).activeElement).toBe(model));
 });

@@ -4,10 +4,8 @@ import { Button } from "../../design/Button";
 import { Select } from "../../design/Select";
 import { TextInput } from "../../design/TextInput";
 import { Group, List, Row } from "../../shared/SettingsLayout";
+import { MAX_ORBIT_VOICE_NAME_CHARS } from "../../shared/ai-settings/ai-limits";
 import type { useAISettings } from "../../shared/ai-settings/use-ai-settings";
-
-// The provider identifier field, bounded with the hub in contracts/constants.json.
-const MAX_ORBIT_VOICE_NAME_CHARS = 64;
 
 type View = ReturnType<typeof useAISettings>;
 

@@ -423,10 +423,10 @@ it("offers a saved Anthropic model for meeting notes and vault distillation", as
   render(<AISettings agent={agent} />);
   const label = "Anthropic · claude-fixture-haiku";
   const notes = await shadowScreen.findByRole<HTMLButtonElement>("combobox", {
-    name: "Resumen y nota de la reunión",
+    name: "Escribir el resumen y la nota",
   });
   const vault = await shadowScreen.findByRole<HTMLButtonElement>("combobox", {
-    name: "Destilado y revisión de Notas",
+    name: "Pasar lo importante a Notas",
   });
   expect((await selectOptions(notes)).map((option) => option.textContent)).toContain(label);
   expect((await selectOptions(vault)).map((option) => option.textContent)).toContain(label);
