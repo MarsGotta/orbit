@@ -100,7 +100,7 @@ const fixedCopy = {
   today: "today",
   sourceName: "Meeting",
   modelHelp:
-    "Choose the model for “Notes distillation and review” in Settings › AI. You review each proposal before applying it.",
+    "Choose the model for “Save what matters to Notes” in Settings › AI. You review each proposal before applying it.",
   modelLink: "Choose model in Settings › AI",
   modelTitle: "Distill meetings",
   longNote: (words: number, max: number) =>

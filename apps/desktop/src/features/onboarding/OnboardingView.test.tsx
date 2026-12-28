@@ -77,7 +77,7 @@ describe("the first run says where it is", () => {
       "2Tu hubConecta este Mac con el hub donde se guardan tus reuniones.",
       "3PermisosMicrófono, pantalla, accesibilidad y calendarios.",
       "4AsistentesDeimos viene con tu hub; los demás, con tu suscripción.",
-      "5Tu IAEmpieza con tu hub o añade un proveedor.",
+      "5Tu IAQué hace la IA de tu hub, y si quieres otra.",
       "6ListoTres atajos para empezar.",
     ]);
     expect(

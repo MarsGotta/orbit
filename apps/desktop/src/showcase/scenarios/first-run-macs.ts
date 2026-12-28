@@ -73,3 +73,11 @@ export function pairedMac(base: Views): Views {
     },
   };
 }
+
+/** The same Mac with assistants that have no voice of their own. */
+export function voicelessMac(base: Views): Views {
+  const mac = pairedMac(base);
+  const { settings } = mac.status;
+  const agents = settings.agents?.map((agent) => ({ ...agent, voice: false }));
+  return { ...mac, status: { ...mac.status, settings: { ...settings, agents } } };
+}

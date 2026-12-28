@@ -8,6 +8,7 @@ import type { AgentOutcome } from "orbit-ui/bridge/generated/AgentOutcome";
 import type { PermissionSnapshot } from "orbit-ui/bridge/generated/PermissionSnapshot";
 import type { AppView } from "orbit-ui/state/app-view";
 import { OnboardingView } from "./OnboardingView";
+import { inHub } from "./test-ai-hub";
 
 // Step 4, «Tus asistentes», and step 5, «Todo listo». The company, people
 // and assistants are invented.
@@ -233,15 +234,17 @@ describe("«Todo listo» sums up", () => {
       .map((item) => [item.textContent, item.getAttribute("data-tone")]);
   }
 
-  it("what is configured, in green, and what is missing, in amber", () => {
-    show(snapshot());
+  it("what is configured, in green, and what is missing, in amber", async () => {
+    show(snapshot(), hub({ ai_settings: { outcome: "ai_settings", settings: inHub() } }).port);
     toAssistants();
     press("Continuar");
+    await act(async () => undefined);
     press("Continuar");
     expect(summary()).toEqual([
       ["Tu hubhub.nubaria.example · este Mac se llama «Mac de Lucía»", "ok"],
       ["Permisos3 de 4 concedidos · falta Calendarios", "warn"],
       ["AsistentesDeimos (principal) y Phobos", "ok"],
+      ["IALista", "ok"],
     ]);
     expect(screen.getByText("Hablar con Deimos")).toBeTruthy();
   });
@@ -269,6 +272,7 @@ describe("«Todo listo» sums up", () => {
         "warn",
       ],
       ["AsistentesNinguno conectado todavía", "warn"],
+      ["IANecesita tu hub", "warn"],
     ]);
   });
 

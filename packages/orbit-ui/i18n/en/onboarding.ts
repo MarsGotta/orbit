@@ -115,7 +115,7 @@ export function onboardingCopy(assistantName: string) {
               ? `${hub} comes with your hub; the others use your subscription.`
               : `${hub} comes with your hub; ${listOf(others)} use your subscription.`,
         },
-        { title: "Your AI", body: "Start with your hub or add a provider." },
+        { title: "Your AI", body: "What your hub’s AI does, and whether you want another." },
         { title: "Done", body: "Three shortcuts to get started." },
       ],
       pairBody: (hub: string) =>

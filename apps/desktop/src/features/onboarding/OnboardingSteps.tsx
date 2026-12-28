@@ -4,8 +4,10 @@ import type { PermissionSnapshot } from "orbit-ui/bridge/generated/PermissionSna
 import { Field } from "orbit-ui/design/Field";
 
 import { readyAgents, type Cast } from "./cast";
+import type { AIView } from "./hub-ai";
 import type { PairingState } from "./OnboardingView";
 import styles from "./OnboardingView.module.css";
+import { useAISummary, type Tone } from "./use-ai-summary";
 
 /** One step: a region named by its title, with the one line under it. */
 export function Step({
@@ -135,6 +137,7 @@ export function PairStep(props: PairFormProps) {
 }
 
 interface ReadyProps {
+  ai: AIView;
   cast: Cast;
   deviceName: string | null;
   host: string;
@@ -143,7 +146,10 @@ interface ReadyProps {
 }
 
 /** What is set up, in green, and what is missing, in amber, with what to do about it. */
-function useSummary({ cast, deviceName, host, paired, permissions }: ReadyProps) {
+function useSummary(props: ReadyProps): { key: string; tone: Tone; value: string }[] {
+  const { cast, deviceName, host, paired, permissions } = props;
+  const ai = useAISummary(props.ai, cast.agents, paired);
+  const aiTitle = useCopy().onboardingInline.summary.title;
   const permissionRows = useCopy().extras.permissionRows;
   const copy = useCopy().onboarding;
   const missing = permissionRows
@@ -156,19 +162,20 @@ function useSummary({ cast, deviceName, host, paired, permissions }: ReadyProps)
   return [
     {
       key: copy.summaryHub,
-      ok: paired,
+      tone: paired ? "ok" : "warn",
       value: paired ? copy.hubPaired(host, deviceName) : copy.hubUnpaired,
     },
     {
       key: copy.summaryPermissions,
-      ok: missing.length === 0,
+      tone: missing.length === 0 ? "ok" : "warn",
       value: missing.length === 0 ? copy.allGranted : copy.someGranted(granted, missing),
     },
     {
       key: copy.summaryAssistants,
-      ok: ready.length > 0,
+      tone: ready.length > 0 ? "ok" : "warn",
       value: ready.length > 0 ? copy.assistantsReady(ready) : copy.noAssistants,
     },
+    { key: aiTitle, ...ai },
   ];
 }
 
@@ -180,7 +187,7 @@ export function ReadyStep(props: ReadyProps) {
     <Step lead={copy.readyBody} title={copy.ready}>
       <ul aria-label={copy.summaryLabel} className={styles.rows}>
         {summary.map((row) => (
-          <li className={styles.summaryRow} data-tone={row.ok ? "ok" : "warn"} key={row.key}>
+          <li className={styles.summaryRow} data-tone={row.tone} key={row.key}>
             <span aria-hidden="true" className={styles.summaryDot} />
             <span className={styles.summaryKey}>{row.key}</span>
             <span className={styles.summaryValue}>{row.value}</span>

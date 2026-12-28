@@ -90,12 +90,12 @@ export interface Scenario {
   /**
    * What the hub answers an assistant's call (profile, add, sign in…) and
    * what the daemon publishes after it; `null` leaves it to the showcase's
-   * reading of the agents' configuration.
+   * reading of the agents' configuration, and `"hang"` never answers.
    */
   agent?: (
     call: AgentCall,
     views: Views,
-  ) => { outcome: AgentOutcome; views?: Partial<Views> } | null;
+  ) => { outcome: AgentOutcome; views?: Partial<Views> } | "hang" | null;
   /** The orders the daemon never answers, to show them under way. */
   hold?: (command: AppCommand) => boolean;
   /** The browser storage the app reads at start, beyond onboarding done. */

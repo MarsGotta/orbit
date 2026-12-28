@@ -7,6 +7,31 @@ English and Spanish; labels quoted below may use either language.
 
 ## [Unreleased]
 
+The app only: the hub does not change.
+
+### Changed
+
+- The first run's «Tu IA» step says what your hub's AI does and where: a row
+  for each thing, with «✓ En tu hub», «Fuera de tu hub» or «● Sin configurar»,
+  and the assistants' voice, which can be chosen there. It used to offer three
+  options that said nothing of what the hub already had.
+- Another provider is connected and put to use in that same step. Connecting
+  one used to leave it saved on the hub with nothing using it; now its card
+  goes on to «Usarlo para», with the model, the things it can do and, under
+  each, whether your audio or text leaves the hub. Nothing is ticked for you.
+- «Listo» has a row for the AI: whether all of it is on your hub, whether part
+  of it leaves, or what is still to choose.
+- A function without a model says «Tu hub no tiene ningún modelo para esto. Elige
+  un proveedor.» It used to speak of the operator's models.
+- Ajustes › IA calls each function by what it does for you: «Transcribir tus
+  reuniones», «Escuchar tus notas de voz y llamadas», «Escribir el resumen y la
+  nota» and «Pasar lo importante a Notas».
+
+### Fixed
+
+- Without a paired hub, «Tu IA» no longer offers providers it could not save:
+  it says it needs your hub and takes you to pair it.
+
 ## [0.18.7] - 2026-12-26
 
 The app only: the hub stays at 0.18.6.

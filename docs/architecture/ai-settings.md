@@ -1,9 +1,8 @@
 # Hub AI settings
 
 Ajustes › IA owns paired-device overrides; `orbit.toml` remains the operator
-configuration. The onboarding step adds no provider by default. Selecting
-«Todo en tu hub» preserves the operator's configuration, including existing
-remote services; it does not rewrite that configuration.
+configuration. The first run shows and changes the same settings, on its step
+«Tu IA»; it adds nothing by itself and never rewrites the operator's file.
 
 Providers and independent function choices live in one authenticated,
 encrypted `ai_settings` row, using the Store's encryption and capacity check.
@@ -92,6 +91,28 @@ Hermes runs the model chosen by its profile. External agents choose their
 model in their own installation and use the agents-v1 mailbox to claim and
 answer turns. This keeps inference with the agent's identity and runtime.
 Orbit still provides its own voice, tools and conversation settings.
+
+## The first run
+
+Step 5, «Tu IA», reads `ai_settings` once; step 6, «Listo», sums up the same
+answer. Its list has a row per function, without the assistants, and the
+assistants' voice. What a row says at its right comes from the codes in
+`privacy_copies`: `hub` alone is «✓ En tu hub», `network` or `openrouter`
+«Fuera de tu hub», `unconfigured` «● Sin configurar». A row with another code,
+a mix or none (an older hub) keeps only the hub's sentence.
+
+A provider is connected and given work in the same card. Nothing starts
+ticked, and only the functions one of its models can do are offered. Each one
+ticked is one `ai_function_save`, in the list's order; the voice is an
+`ai_voice_save` and then an `ai_default_voice`. The first failure stops the
+rest. A choice the hub did not confirm is followed by a read, so the list
+shows what the hub kept.
+
+Before saving, the Mac says that Anthropic and OpenRouter receive the data.
+Whether any other address is on the hub's machine is the hub's rule: the Mac
+only says the data leaves if it is not. «Listo» says part of it leaves only
+when the hub says so of a function. A chosen voice has no privacy code, so with
+one, as with a code the Mac does not place, it says «Lista» and not where.
 
 ## Assistant model defaults
 

@@ -139,6 +139,7 @@ function handler(daemon: Daemon, scenario: Scenario, connected: () => void) {
       const call = args.call as AgentCall;
       const answered = scenario.agent?.(call, daemon.views) ?? null;
       if (answered === null) return agentAnswer(daemon.hub, call);
+      if (answered === "hang") return new Promise(() => undefined);
       if (answered.views) void publish(daemon, answered.views);
       return { call, outcome: answered.outcome } satisfies AgentAnswer;
     },

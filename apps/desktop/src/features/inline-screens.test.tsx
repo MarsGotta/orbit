@@ -20,6 +20,7 @@ import { VaultSettingsView } from "orbit-ui/features/settings/VaultSettingsView"
 import { fixturePort } from "orbit-ui/features/vault/test-port";
 import { AIStep } from "./onboarding/OnboardingAIStep";
 import { AISettings } from "orbit-ui/features/settings/AISettings";
+import { useAISettings } from "orbit-ui/shared/ai-settings/use-ai-settings";
 import type { AgentPort } from "orbit-ui/shared/agent/agent-port";
 import { dayOf } from "orbit-ui/features/assistant/ConversationList";
 import { sessionWhen } from "orbit-ui/features/assistant/session-title";
@@ -137,13 +138,19 @@ it("renders AI settings, model capabilities and the provider editor in English",
   expectEnglish(view.container);
 });
 it("renders the onboarding AI choices and provider form in English", async () => {
+  function OnboardingStep() {
+    return <AIStep agents={[]} onPair={vi.fn()} paired view={useAISettings(aiPort)} />;
+  }
   const view = render(
     <CopyProvider choice="en">
-      <AIStep agent={aiPort} />
+      <OnboardingStep />
     </CopyProvider>,
   );
-  fireEvent.click(screen.getByRole("radio", { name: "Add a provider" }));
-  expect(await shadowScreen.findByRole("combobox", { name: "Provider type" })).toBeTruthy();
+  expect(await screen.findByRole("button", { name: "Cedar" })).toBeTruthy();
+  expectEnglish(view.container);
+  fireEvent.click(screen.getByRole("button", { name: "Another API" }));
+  expect(screen.getByLabelText("Provider name")).toBeTruthy();
+  expect(screen.getByRole("checkbox", { name: "Word timestamps" })).toBeTruthy();
   expectEnglish(view.container);
 });
 it("translates helper-generated dates and work summaries at the point of use", () => {

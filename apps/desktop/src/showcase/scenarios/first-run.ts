@@ -1,8 +1,9 @@
 import { waitingHub } from "../data/assistants";
+import { hubAI, hubAnswers, unfinishedAI } from "../data/hub-ai";
 import type { Scenario, Step } from "../scenario";
-import { newMac, pairedMac } from "./first-run-macs";
+import { newMac, pairedMac, voicelessMac } from "./first-run-macs";
 
-const firstRun = (
+export const firstRun = (
   scenario: Pick<Scenario, "id" | "state" | "description"> & Partial<Scenario>,
 ): Scenario => ({
   view: "Primer arranque",
@@ -28,9 +29,9 @@ const toPermissions: Step[] = [
   { click: "role=button[name='Empezar']" },
   { click: "role=button[name='Emparejar después']" },
 ];
-const toAssistants: Step[] = [...toPermissions, { click: "role=button[name='Continuar']" }];
+export const toAssistants: Step[] = [...toPermissions, { click: "role=button[name='Continuar']" }];
 /** A paired Mac goes on from «Tu hub» with «Continuar». */
-const pairedToAssistants: Step[] = [
+export const pairedToAssistants: Step[] = [
   { click: "role=button[name='Empezar']" },
   { click: "role=button[name='Continuar']" },
   { click: "role=button[name='Continuar']" },
@@ -141,11 +142,27 @@ export const firstRunScenarios: Scenario[] = [
     id: "primera-vez-listo",
     state: "6 · Todo listo",
     description:
-      "El resumen con su punto verde o ámbar (el hub, «3 de 4 concedidos · falta Calendarios», «Deimos (principal) y Phobos») y los tres atajos.",
+      "El resumen con su punto verde o ámbar (el hub, «3 de 4 concedidos · falta Calendarios», «Deimos (principal) y Phobos», la IA) y los tres atajos.",
     views: pairedMac,
+    agent: hubAnswers(hubAI({ voices: [], default_voice_id: undefined })),
     steps: [
       ...pairedToAssistants,
       { click: "role=button[name='Continuar']" },
+      { wait: "text=Escribir el resumen y la nota" },
+      { click: "role=button[name='Continuar']" },
+      { wait: "role=button[name='Empezar a usar Orbit']" },
+    ],
+  }),
+  firstRun({
+    id: "primera-vez-listo-falta-ia",
+    state: "6 · Todo listo, falta algo de la IA",
+    description: "La fila «IA» en ámbar: qué falta, por su nombre, y dónde elegirlo.",
+    views: voicelessMac,
+    agent: hubAnswers(unfinishedAI),
+    steps: [
+      ...pairedToAssistants,
+      { click: "role=button[name='Continuar']" },
+      { wait: "text=Escribir el resumen y la nota" },
       { click: "role=button[name='Continuar']" },
       { wait: "role=button[name='Empezar a usar Orbit']" },
     ],

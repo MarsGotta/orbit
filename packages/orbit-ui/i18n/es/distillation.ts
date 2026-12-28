@@ -101,7 +101,7 @@ const fixedCopy = {
   today: "hoy",
   sourceName: "Reunión",
   modelHelp:
-    "Elige el modelo de la función «Destilado y revisión de Notas» en Ajustes › IA. Revisas cada propuesta antes de aplicarla.",
+    "Elige el modelo de la función «Pasar lo importante a Notas» en Ajustes › IA. Revisas cada propuesta antes de aplicarla.",
   modelLink: "Elegir modelo en Ajustes › IA",
   modelTitle: "Destilar reuniones",
   longNote: (words: number, max: number) =>
