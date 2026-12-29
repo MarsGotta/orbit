@@ -7,6 +7,20 @@ English and Spanish; labels quoted below may use either language.
 
 ## [Unreleased]
 
+### Fixed
+
+- What you write while the assistant works is saved at once. If Orbit died
+  suddenly, the messages «En cola» were lost, one already sent went again and
+  one taken out with «Quitar» came back.
+- An answer that has ended ends on your Mac even when its disk refuses to
+  write: the conversation used to go on showing it as under way.
+
+### Changed
+
+- What cannot be lost (a stop, a recording, a call, a voice note, what you
+  queue) is written to disk at once instead of waiting up to a quarter of a
+  second for its turn, so the app answers sooner.
+
 ## [0.18.8] - 2026-12-28
 
 The app only: the hub stays at 0.18.6.

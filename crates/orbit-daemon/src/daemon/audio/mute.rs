@@ -250,7 +250,7 @@ impl Runtime {
                 } else {
                     microphone_mute::unmute(&mut recording.muted_spans, at_ms);
                 }
-                if let Err(error) = self.store_actor.defer_snapshot(&self.state) {
+                if let Err(error) = self.persisted.save_soon(&self.store_actor, &self.state) {
                     self.log(
                         "microphone_mute_not_saved",
                         &[("error", &error.to_string())],

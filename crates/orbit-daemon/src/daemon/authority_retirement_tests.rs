@@ -176,6 +176,10 @@ async fn revocation_stops_capture_without_a_source_retirement_write() -> Result<
         "screen_sources"
     );
     runtime.audio.mic_stream = Some("synthetic-open-mic".into());
+    // A snapshot of before, so the decision's own write is an update and the
+    // trigger counts it: with an empty store it was an insert, and the write
+    // counted was the source's retirement.
+    runtime.fixture_store.save_snapshot(&runtime.state)?;
     let database = rusqlite::Connection::open(runtime.paths.store.join("orbit.sqlite3"))?;
     database.execute_batch(
         "CREATE TABLE review_snapshot_writes(n INTEGER NOT NULL);
@@ -339,7 +343,7 @@ async fn assert_failed_decision_snapshot_keeps_decision_pending(command: Command
         runtime.state.durable.assistant.active_request = Some("turn".into());
     }
     runtime.store_actor.snapshot(&runtime.state).await?;
-    runtime.persisted.durable = DurableSnapshot::from(&runtime.state);
+    runtime.persisted = crate::daemon::kernel::Persisted::new(&runtime.state);
     let mut previous = runtime.state.clone();
     if interrupt {
         previous
@@ -509,7 +513,7 @@ async fn interrupt_snapshot_failure_keeps_the_post_predecision_state() -> Result
         deletes: None,
     });
     runtime.store_actor.snapshot(&runtime.state).await?;
-    runtime.persisted.durable = DurableSnapshot::from(&runtime.state);
+    runtime.persisted = crate::daemon::kernel::Persisted::new(&runtime.state);
     let previous = runtime.state.clone();
     let mut frames = runtime.link.outbound.open(4);
     let database = rusqlite::Connection::open(runtime.paths.store.join("orbit.sqlite3"))?;

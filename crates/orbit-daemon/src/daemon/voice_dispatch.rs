@@ -32,7 +32,9 @@ impl Runtime {
         {
             self.capture.buffer.voice = None;
             let decision = decide(&self.state, Event::VoiceTooShort(short), now())?;
-            self.store_actor.snapshot(&decision.state).await?;
+            self.persisted
+                .save(&self.store_actor, &decision.state)
+                .await?;
             self.state = decision.state;
             return Ok(());
         }
@@ -115,7 +117,9 @@ impl Runtime {
             },
             now(),
         )?;
-        self.store_actor.snapshot(&decision.state).await?;
+        self.persisted
+            .save(&self.store_actor, &decision.state)
+            .await?;
         self.state = decision.state;
         let in_turn = self
             .state
@@ -158,8 +162,9 @@ impl Runtime {
             },
             now(),
         )?;
-        self.store_actor.snapshot(&decision.state).await?;
-        self.persisted.durable = crate::daemon::DurableSnapshot::from(&decision.state);
+        self.persisted
+            .save(&self.store_actor, &decision.state)
+            .await?;
         self.state = decision.state;
         Ok(())
     }
@@ -289,7 +294,6 @@ impl Runtime {
                 failure,
             })
             .await?;
-            self.store_actor.snapshot(&self.state).await?;
         }
         Ok(true)
     }
@@ -356,8 +360,9 @@ impl Runtime {
                 },
                 now(),
             )?;
-            self.store_actor.snapshot(&decision.state).await?;
-            self.persisted.durable = crate::daemon::DurableSnapshot::from(&decision.state);
+            self.persisted
+                .save(&self.store_actor, &decision.state)
+                .await?;
             self.state = decision.state;
             // One slot protects the active voice transcription worker: a second
             // note cannot replace its receipt. This is not an audio size limit.

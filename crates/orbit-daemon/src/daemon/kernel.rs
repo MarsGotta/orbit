@@ -8,7 +8,7 @@ use orbit_core::authority::{AuthorityChange, retire};
 mod adopt;
 mod persist;
 
-pub(super) use persist::{DurableSnapshot, Persisted};
+pub(super) use persist::Persisted;
 
 impl Runtime {
     pub(super) async fn apply(&mut self, event: Event) -> Result<()> {
@@ -33,12 +33,10 @@ impl Runtime {
         voice: CallStopVoice,
         at_ms: i64,
     ) -> Result<()> {
-        let force_snapshot = matches!(event, Event::Completed { .. });
         let local_rearm = matches!(event, Event::LocalRearm);
         self.validate_audio_transition(&event)?;
         let decision = decide(&self.state, event, at_ms)?;
         let voice = call_stop_voice_after(&self.state, &decision, voice);
-        self.persisted.force_once = force_snapshot;
         let result = self
             .execute_decision_with_call_stop_voice(decision, voice)
             .await;
@@ -77,7 +75,6 @@ impl Runtime {
         decision: Box<orbit_core::Decision>,
         voice: CallStopVoice,
     ) -> Result<()> {
-        let mut force_snapshot = std::mem::take(&mut self.persisted.force_once);
         let change = decision.authority_change;
         let plan = change.map(retire);
         // An in-place closure (FinishMeeting on Interrupted or under the
@@ -100,9 +97,13 @@ impl Runtime {
             self.retire_before_decision(&mut state, change, plan)
                 .await?;
         }
+        // The hub ended the turn under way: nobody here ordered it.
+        let ended_by_the_hub = change.is_none()
+            && interrupted_request.is_some()
+            && state.durable.assistant.active_request != interrupted_request;
         // A failed decision snapshot can restore this point: the source
         // receipts have happened, but the new turn has not begun.
-        let previous_state = self.state.clone();
+        let undo = persist::undoable(change, ended_by_the_hub).then(|| self.state.clone());
         self.state = state;
         // A turn no longer in flight has ended, however it did: interrupted,
         // lost with the hub's link or stopped. Its work says when.
@@ -124,9 +125,7 @@ impl Runtime {
             self.assistant.warnings.clear();
         }
         self.retire_before_snapshot(change, plan).await?;
-        force_snapshot |= std::mem::take(&mut self.persisted.force_once);
-        self.persist_decision(closure, force_snapshot, change, previous_state)
-            .await?;
+        self.persist_decision(closure, undo).await?;
         if !previous_was_closed && persist::closed(&self.state) && !closure_committed {
             self.queue_finalize().await?;
         }

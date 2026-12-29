@@ -174,7 +174,7 @@ impl Runtime {
     /// is the thing failing, the cause stays in memory and on screen.
     async fn say_durably(&mut self, notice: Notice) {
         if self.say_once(notice)
-            && let Err(error) = self.store_actor.snapshot(&self.state).await
+            && let Err(error) = self.persisted.save(&self.store_actor, &self.state).await
         {
             self.log("durable_notice_failed", &[("error", &error.to_string())]);
         }
@@ -216,13 +216,14 @@ impl Runtime {
         self.state = decision.state.clone();
         let interrupted_request = self.state.durable.assistant.active_request.clone();
         let persisted_before_effects = self.state.clone();
-        let snapshot_failed = if let Err(error) = self.store_actor.snapshot(&self.state).await {
-            self.log("stop_snapshot_failed", &[("error", &error.to_string())]);
-            self.say_step_failure("stop_snapshot", &error);
-            true
-        } else {
-            false
-        };
+        let snapshot_failed =
+            if let Err(error) = self.persisted.save(&self.store_actor, &self.state).await {
+                self.log("stop_snapshot_failed", &[("error", &error.to_string())]);
+                self.say_step_failure("stop_snapshot", &error);
+                true
+            } else {
+                false
+            };
         for effect in decision.effects {
             if matches!(effect, Effect::Interrupt) {
                 self.interrupt_turn(interrupted_request.as_deref(), false)
@@ -262,7 +263,7 @@ impl Runtime {
             }
         }
         let final_snapshot_failed = if self.state != persisted_before_effects {
-            if let Err(error) = self.store_actor.snapshot(&self.state).await {
+            if let Err(error) = self.persisted.save(&self.store_actor, &self.state).await {
                 self.say_step_failure("stop_snapshot", &error);
                 true
             } else {

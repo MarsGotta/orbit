@@ -477,7 +477,11 @@ impl MainLoop<'_> {
     ) {
         cancel_remote_reads(&mut self.runtime.reads.tasks);
         if !self.runtime.store_actor.bounded_exit_declared() {
-            let _ = self.runtime.store_actor.snapshot(&self.runtime.state).await;
+            let runtime = &mut *self.runtime;
+            let _ = runtime
+                .persisted
+                .save(&runtime.store_actor, &runtime.state)
+                .await;
         }
         if let Some(task) = self.runtime.link.task.take() {
             task.abort();

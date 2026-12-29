@@ -115,11 +115,8 @@ impl Runtime {
         self.audio.lifecycle.voice.end = false;
     }
 
-    pub(in crate::daemon) fn retire_voice_transcription(
-        &mut self,
-        change: AuthorityChange,
-    ) -> bool {
-        self.mark_voice_transcription_cancelled(VoiceCancellationCause::Authority(change))
+    pub(in crate::daemon) fn retire_voice_transcription(&mut self, change: AuthorityChange) {
+        self.mark_voice_transcription_cancelled(VoiceCancellationCause::Authority(change));
     }
 
     fn mark_voice_transcription_cancelled(&mut self, cause: VoiceCancellationCause) -> bool {
@@ -162,8 +159,7 @@ impl Runtime {
     ) -> Result<()> {
         let pending = self.mark_voice_transcription_cancelled(cause);
         if pending {
-            self.store_actor.snapshot(&self.state).await?;
-            self.persisted.durable = crate::daemon::DurableSnapshot::from(&self.state);
+            self.persisted.save(&self.store_actor, &self.state).await?;
         }
         Ok(())
     }

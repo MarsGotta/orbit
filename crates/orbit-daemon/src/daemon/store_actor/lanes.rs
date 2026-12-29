@@ -51,9 +51,10 @@ pub(super) struct Parked {
 /// its first attempt joins the lane without postponing the retry already due.
 ///
 /// A coalesced snapshot is the one deliberate exception, and only towards
-/// seals: audio goes ahead of it, and it may wait for the interval, but a
-/// later `Run` forces it out first (`Step::Flush`). A critical snapshot
-/// supersedes a pending one by writing the newer state, as before.
+/// seals: audio goes ahead of it, and it may wait for the interval when nobody
+/// waits for it, but a later `Run` forces it out first (`Step::Flush`). A
+/// critical snapshot supersedes a pending one by writing the newer state, as
+/// before.
 ///
 /// A parked seal does not hold a coalesced snapshot either, for the
 /// same reason it does not hold a `Run`: `snapshot().await` has no deadline

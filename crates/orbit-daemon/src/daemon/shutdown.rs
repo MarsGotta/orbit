@@ -37,9 +37,9 @@ use std::time::{Duration, Instant};
 /// removed).
 pub const SHUTDOWN_BUDGET: Duration = Duration::from_secs(10);
 
-/// Extra time for the final critical snapshot after the closure budget expires.
-/// It protects the audio-loss declaration from the writer's 250 ms coalescing
-/// lane and from a brief scheduler stall before the thread is detached.
+/// Extra time for the final snapshot after the closure budget expires.
+/// It protects the audio-loss declaration from a brief scheduler stall before
+/// the thread is detached; an awaited snapshot is written at once.
 /// Twenty critical receipts took 17–94 ms at load 13.46–15.10; the previous
 /// two-write path took up to 1721 ms in 12 runs at load 18.86–37.30. This
 /// 1128 ms bound is twelve times the critical path's observed worst; the
@@ -305,11 +305,11 @@ impl Runtime {
                 .with(NoticeKey::AudioUnsaved, unsealed_audio)
                 .with(NoticeKey::ReserveExhausted, self.capture.reserve_exhausted),
         );
-        // This non-coalesced lane supersedes a waiting presentation snapshot.
-        // Its receipt confirms the loss declaration before detach.
+        // It takes the place of a snapshot still waiting. Its receipt
+        // confirms the loss declaration before detach.
         match tokio::time::timeout(
             snapshot_receipt_grace,
-            self.store_actor.critical_snapshot(&self.state),
+            self.persisted.save(&self.store_actor, &self.state),
         )
         .await
         {

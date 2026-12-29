@@ -196,7 +196,6 @@ impl Runtime {
             && !matches!(code, "operation_cancelled_by_stop" | "privacy_stopped")
         {
             self.say(Notice::new(NoticeCode::OtherTrackStopped).with_token(NoticeKey::Code, code));
-            self.store_actor.snapshot(&self.state).await?;
         }
         Ok(())
     }

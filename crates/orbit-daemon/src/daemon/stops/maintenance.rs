@@ -38,7 +38,7 @@ impl Runtime {
                 .is_ok()
             {
                 self.privacy_retirement_owed = false;
-                if let Err(error) = self.store_actor.defer_snapshot(&self.state) {
+                if let Err(error) = self.persisted.save_soon(&self.store_actor, &self.state) {
                     self.log(
                         "stop_snapshot_defer_failed",
                         &[("error", &error.to_string())],

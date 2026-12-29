@@ -193,8 +193,9 @@ impl Runtime {
         } else {
             self.say(Notice::new(confirmed).with(NoticeKey::Fragments, true));
         }
-        self.store_actor.snapshot(&self.state).await?;
-        Ok(())
+        // Waited for whatever changed: the writer puts the seals it already
+        // has first, so the audio the stop left behind is on disk too.
+        self.persisted.save(&self.store_actor, &self.state).await
     }
 
     pub(in crate::daemon) async fn complete_audio_drain(&mut self) -> Result<()> {
@@ -219,7 +220,6 @@ impl Runtime {
         if self.state.notice_code() == Some(NoticeCode::AudioDrainWaiting) {
             self.say(NoticeCode::AudioDrainConfirmed);
         }
-        self.store_actor.snapshot(&self.state).await?;
         Ok(())
     }
 

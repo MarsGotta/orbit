@@ -99,7 +99,6 @@ impl Runtime {
         // Persist that this attempt began. A restart must not resend work
         // whose receipt may have been lost. The original WAV remains local.
         self.apply(Event::VoiceResume { id: id.to_owned() }).await?;
-        self.store_actor.snapshot(&self.state).await?;
         self.spawn_voice_transcription(VoiceSource { chunk_id, ..source }, wav, token, false)
             .await
     }
@@ -136,7 +135,6 @@ impl Runtime {
             failure: VoiceTranscriptionFailure::local("voice_delivery_unconfirmed"),
         })
         .await?;
-        self.store_actor.snapshot(&self.state).await?;
         self.send(crate::hub::command(
             &source.message_id,
             "chat.send",
@@ -168,7 +166,6 @@ impl Runtime {
             session_id: session.to_owned(),
         })
         .await?;
-        self.store_actor.snapshot(&self.state).await?;
         Ok(true)
     }
 }

@@ -119,10 +119,7 @@ impl Runtime {
         };
         decide(&self.state, discard.clone(), now())?;
         self.forget_voice_audio(&message_id).await?;
-        self.apply(discard).await?;
-        // Messages are outside the snapshot's fingerprint.
-        self.store_actor.snapshot(&self.state).await?;
-        Ok(())
+        self.apply(discard).await
     }
 
     /// A voice turn left without a trace, counted in the log with why:
@@ -159,7 +156,6 @@ impl Runtime {
             id: message_id.to_owned(),
         })
         .await?;
-        self.store_actor.snapshot(&self.state).await?;
         if let Err(error) = self.forget_voice_audio(message_id).await {
             self.log(
                 "voice_note_audio_discard_failed",
@@ -238,7 +234,6 @@ impl Runtime {
                 failure: orbit_core::VoiceTranscriptionFailure::local("voice_resend_failed"),
             })
             .await?;
-            self.store_actor.snapshot(&self.state).await?;
         }
         Ok(())
     }

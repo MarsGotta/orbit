@@ -36,14 +36,8 @@ use std::{
 /// the topic publication late; at the ~94 helper events/s of two recording
 /// tracks it leaves about 94 of the native channel's 1000 slots queued, while
 /// the drop that cuts a recording needs ~10.6 s. It is not Zed's 100 ms,
-/// which serves a UI thread that must answer every frame, and it cannot be
-/// 250 ms: every turn that awaits `StoreActor::snapshot` waits for the
-/// writer's 250 ms coalescing interval (`SNAPSHOT_INTERVAL`) by design. On
-/// Linux at load 33–35, six runs of the two-track capture lifecycle
-/// (`tests/track_signal_lifecycle.rs`) logged turns of 250–258 ms (one
-/// awaited snapshot: an audio start's answer, the tick's capture upkeep) and
-/// 497–499 ms (a seal's turn, two snapshots) several times per run, which
-/// at 250 ms would mean a flushed log line about every second of a meeting.
+/// which serves a UI thread that must answer every frame: a turn may wait
+/// for the disk, one write per saved change that cannot be lost.
 /// It stops, delays and bounds nothing.
 pub(super) const SLOW_TURN_THRESHOLD: Duration = Duration::from_secs(1);
 

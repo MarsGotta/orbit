@@ -153,7 +153,7 @@ impl Runtime {
                     CallPhase::Listening
                 };
             }
-            self.store_actor.snapshot(&self.state).await?;
+            self.persisted.save(&self.store_actor, &self.state).await?;
         }
         Ok(())
     }

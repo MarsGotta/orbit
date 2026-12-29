@@ -36,7 +36,7 @@ impl Runtime {
             let _ = self.note_bound_audio_gap(source);
         } else if let Some(recording) = self.state.durable.capture.recording.as_mut() {
             recording.gaps = recording.gaps.saturating_add(1);
-            let _ = self.store_actor.defer_snapshot(&self.state);
+            let _ = self.persisted.save_soon(&self.store_actor, &self.state);
         }
         if self
             .capture

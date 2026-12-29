@@ -438,7 +438,7 @@ async fn interrupt_snapshot_failure_keeps_the_call_listening() -> Result<()> {
         tokio::spawn(std::future::pending()),
     );
     runtime.store_actor.snapshot(&runtime.state).await?;
-    runtime.persisted.durable = crate::daemon::kernel::DurableSnapshot::from(&runtime.state);
+    runtime.persisted = crate::daemon::kernel::Persisted::new(&runtime.state);
     let database = rusqlite::Connection::open(runtime.paths.store.join("orbit.sqlite3"))?;
     database.execute_batch(
         "CREATE TRIGGER fail_call_interrupt_snapshot BEFORE UPDATE ON settings
