@@ -1,7 +1,8 @@
 #![allow(clippy::unwrap_used)]
 use orbit_core::notice::{DataValue, NoticeCode, NoticeKey, Token};
 use orbit_core::{
-    CapturePhase, Connection, Event, PermissionState, State, decide, protocol::MeetingAudio,
+    CaptureGap, CapturePhase, Connection, Event, PermissionState, SealedChunk, State, decide,
+    protocol::MeetingAudio,
 };
 
 /// Every recording's safety ceiling, in milliseconds.
@@ -24,6 +25,14 @@ fn microphone_ready() -> State {
     )
     .unwrap()
     .state
+}
+
+fn sealed(recording_id: &str) -> Event {
+    Event::ChunksSealed(vec![SealedChunk {
+        recording_id: recording_id.into(),
+        track: "mic_local".into(),
+        started_at_ms: 1_400,
+    }])
 }
 
 #[test]
@@ -56,9 +65,11 @@ fn pending_recording_refusal_names_identity_phase_and_numbers() {
     )
     .unwrap()
     .state;
-    let state = decide(&state, Event::ChunkSealed, 1_500).unwrap().state;
-    let state = decide(&state, Event::ChunkSealed, 1_501).unwrap().state;
-    let mut state = decide(&state, Event::CaptureGap, 1_502).unwrap().state;
+    let state = decide(&state, sealed("pending-307"), 1_500).unwrap().state;
+    let state = decide(&state, sealed("pending-307"), 1_501).unwrap().state;
+    let mut state = decide(&state, Event::CaptureGap(CaptureGap::Unattributed), 1_502)
+        .unwrap()
+        .state;
     state.durable.capture.recording.as_mut().unwrap().phase = CapturePhase::Interrupted;
     let refusal = decide(
         &state,
@@ -166,7 +177,9 @@ fn retired_expiry_keeps_every_fragment_and_never_closes() {
     let recording = recording_for_tick_copy();
     for has_chunk in [false, true] {
         let recording = if has_chunk {
-            decide(&recording, Event::ChunkSealed, 1_600).unwrap().state
+            decide(&recording, sealed("tick-copy"), 1_600)
+                .unwrap()
+                .state
         } else {
             recording.clone()
         };
@@ -184,7 +197,9 @@ fn finalize_deadline_names_saved_fragments_only_when_there_are_any() {
     let recording = recording_for_tick_copy();
     for has_chunk in [false, true] {
         let recording = if has_chunk {
-            decide(&recording, Event::ChunkSealed, 1_600).unwrap().state
+            decide(&recording, sealed("tick-copy"), 1_600)
+                .unwrap()
+                .state
         } else {
             recording.clone()
         };
@@ -298,7 +313,9 @@ fn a_cut_recording_that_cannot_go_on_is_closed_at_its_last_audio() {
     .unwrap()
     .state;
     let state = decide(&state, Event::CaptureStarted, 1_100).unwrap().state;
-    let state = decide(&state, Event::ChunkSealed, 2_000).unwrap().state;
+    let state = decide(&state, sealed("reunion-cortada"), 2_000)
+        .unwrap()
+        .state;
     let cut = decide(
         &state,
         Event::CaptureCut {

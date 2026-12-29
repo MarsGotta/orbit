@@ -6,6 +6,7 @@ use super::*;
 use orbit_core::authority::{AuthorityChange, retire};
 
 mod adopt;
+mod observe;
 mod persist;
 
 pub(super) use persist::Persisted;

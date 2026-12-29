@@ -14,12 +14,16 @@ use crate::refusal::{Expected, Parameter, Refusal};
 mod closing;
 mod discard;
 mod meeting;
+mod record;
 
 pub(super) use closing::tick_close;
 pub(super) use discard::{discard, drain_timed_out, settle};
 pub(super) use meeting::{
     cut_closed, empty_closed, finalized, finish, pause, resume, start, started,
 };
+
+pub use record::{CaptureGap, SealedChunk, SealedRecord};
+pub(super) use record::{chunks_sealed, gap, microphone_muted, sealed_record};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CaptureState {
@@ -89,22 +93,10 @@ pub(super) fn interrupt(capture: &mut CaptureState) -> Option<u64> {
     Some(recording.sealed_chunks)
 }
 
-pub(super) fn chunk_sealed(capture: &mut CaptureState) {
-    if let Some(recording) = capture.recording.as_mut() {
-        recording.sealed_chunks += 1;
-    }
-}
-
-pub(super) fn gap(capture: &mut CaptureState, cx: &mut Step) {
-    if let Some(recording) = capture.recording.as_mut() {
-        recording.gaps = recording.gaps.saturating_add(1);
-    }
-    cx.say(NoticeCode::AudioGap);
-}
-
 pub(super) fn degraded(capture: &mut CaptureState, kind: DegradedKind, cx: &mut Step) {
     if matches!(kind, DegradedKind::AudioGap) {
-        gap(capture, cx);
+        gap(capture, &CaptureGap::Unattributed);
+        cx.say(NoticeCode::AudioGap);
     }
 }
 

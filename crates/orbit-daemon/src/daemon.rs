@@ -276,5 +276,9 @@ mod hub_devices_tests;
 #[cfg(test)]
 mod hub_warning_tests;
 #[cfg(test)]
+mod observed_fact_tests;
+#[cfg(test)]
+mod refused_disk_tests;
+#[cfg(test)]
 mod saving_tests;
 mod silence;

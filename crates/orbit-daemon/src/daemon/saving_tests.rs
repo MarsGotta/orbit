@@ -30,7 +30,7 @@ fn kept(state: &State) -> Value {
     })
 }
 
-fn on_disk(runtime: &Runtime) -> Result<State> {
+pub(super) fn on_disk(runtime: &Runtime) -> Result<State> {
     let stored = runtime.fixture_store.load_snapshot::<State>()?;
     stored.context("nothing was saved")
 }
@@ -83,7 +83,7 @@ fn asked(turn: &str) -> Event {
 
 /// A conversation open, on disk, with the hub on line. What comes back takes
 /// the frames written to it.
-async fn in_conversation(runtime: &mut Runtime) -> Result<mpsc::Receiver<Value>> {
+pub(super) async fn in_conversation(runtime: &mut Runtime) -> Result<mpsc::Receiver<Value>> {
     let (sender, frames) = mpsc::channel(16);
     runtime.link.outbound.install(sender);
     let session = Event::Session {
@@ -94,7 +94,7 @@ async fn in_conversation(runtime: &mut Runtime) -> Result<mpsc::Receiver<Value>>
     Ok(frames)
 }
 
-fn refuse_snapshots(runtime: &Runtime) -> Result<rusqlite::Connection> {
+pub(super) fn refuse_snapshots(runtime: &Runtime) -> Result<rusqlite::Connection> {
     let database = rusqlite::Connection::open(runtime.paths.store.join("orbit.sqlite3"))?;
     database.execute_batch(
         "CREATE TRIGGER refuse_snapshots BEFORE UPDATE ON settings
@@ -107,7 +107,7 @@ fn refuse_snapshots(runtime: &Runtime) -> Result<rusqlite::Connection> {
 
 /// Waits until the writer owes nothing. It writes a snapshot it owes before
 /// the second operation admitted after it, not always before the first.
-async fn all_is_written(runtime: &Runtime) -> Result<()> {
+pub(super) async fn all_is_written(runtime: &Runtime) -> Result<()> {
     runtime.store_actor.run(|_| Ok(())).await?;
     runtime.store_actor.run(|_| Ok(())).await?;
     Ok(())

@@ -1,4 +1,3 @@
-use crate::daemon::now;
 use anyhow::Result;
 use orbit_core::calendar::{
     self, CalendarInventoryPage, CalendarReadFacts, CalendarReadPage, CalendarStatus,

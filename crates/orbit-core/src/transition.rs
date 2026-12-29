@@ -30,7 +30,7 @@ mod voice_call;
 
 pub use assistant::AssistantState;
 pub(crate) use assistant::next_queued;
-pub use capture::CaptureState;
+pub use capture::{CaptureGap, CaptureState, SealedChunk, SealedRecord};
 pub use hub_link::HubLinkState;
 pub use privacy::PrivacyState;
 pub use voice_call::VoiceState;
@@ -155,8 +155,17 @@ pub enum Event {
     DiscardMeeting {
         recording_id: String,
     },
-    ChunkSealed,
-    CaptureGap,
+    /// The writer's receipts of the fragments it has just sealed: usually
+    /// one, and all those it owed when a disk that refused them comes back.
+    ChunksSealed(Vec<SealedChunk>),
+    /// A hole in what was captured. Counted, not said: whoever lost the
+    /// audio says why.
+    CaptureGap(CaptureGap),
+    /// What the store holds of a recording when Orbit starts: it may be newer
+    /// than the state a sudden end left.
+    CaptureRecord(SealedRecord),
+    /// The helper muted the recording's microphone, or opened it again.
+    MicrophoneMuted(bool),
     VoiceStart,
     VoiceEnd,
     /// Esc in the composer: the note in progress ends and is not sent.
@@ -402,8 +411,10 @@ fn route(n: &mut DurableState, views: &mut Views, e: Event, cx: &mut Step) -> Re
         Event::CutRecordingClosed { ended_at_ms, cause } => {
             capture::cut_closed(c, ended_at_ms, &cause, cx)?
         }
-        Event::ChunkSealed => capture::chunk_sealed(c),
-        Event::CaptureGap => capture::gap(c, cx),
+        Event::ChunksSealed(chunks) => capture::chunks_sealed(c, &chunks),
+        Event::CaptureGap(gap) => capture::gap(c, &gap),
+        Event::CaptureRecord(record) => capture::sealed_record(c, record),
+        Event::MicrophoneMuted(muted) => capture::microphone_muted(c, muted, cx),
         Event::Degraded(kind) => capture::degraded(c, kind, cx),
         Event::VoiceTooShort(s) => voice_call::too_short(&mut views.short_voice_note, s, cx),
         Event::VoiceStart => voice_call::voice_start(v, &mut views.short_voice_note, cx)?,

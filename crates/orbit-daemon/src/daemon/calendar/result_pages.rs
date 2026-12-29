@@ -43,12 +43,7 @@ impl Runtime {
     pub(super) fn admit_calendar_permission(&mut self, value: &Value) -> Result<()> {
         let authorization =
             decode_result_body::<CalendarPermissionReply>("permissions", value)?.calendars;
-        self.state = orbit_core::decide(
-            &self.state,
-            orbit_core::Event::CalendarAuthorization(authorization),
-            now(),
-        )?
-        .state;
+        self.observe(orbit_core::Event::CalendarAuthorization(authorization))?;
         self.calendar_status_observation(CalendarStatus {
             authorization,
             physical_read_pending: false,

@@ -13,13 +13,13 @@
 //! is said with its code and the microphone stays as it was shown. A meeting
 //! keeps its spans in its durable state and its closure; a call keeps the
 //! fact until it hangs up. Each new recording or call starts unmuted.
-use super::super::{Runtime, now};
+use super::super::Runtime;
 use anyhow::{Context, Result};
 use orbit_core::microphone_mute;
 use orbit_core::notice::{Notice, NoticeCode, NoticeKey};
 use orbit_core::refusal::{Operation, Refusal};
 use orbit_core::wire::native::{NativeCommandHeader, NativeResponseFields, decode_result_body};
-use orbit_core::{CallPhase, CapturePhase};
+use orbit_core::{CallPhase, CapturePhase, Event};
 use serde::Deserialize;
 use serde_json::json;
 
@@ -234,28 +234,18 @@ impl Runtime {
         match holder {
             Holder::Call(id) => self.audio.lifecycle.mute.call = muted.then(|| id.clone()),
             Holder::Meeting(_) => {
-                let Some(recording) = self.state.durable.capture.recording.as_mut() else {
+                let Some(recording) = self.state.durable.capture.recording.as_ref() else {
                     return;
                 };
-                let at_ms = now().saturating_sub(recording.started_at_ms);
-                if muted {
-                    if let Err(refused) = microphone_mute::mute(&mut recording.muted_spans, at_ms) {
-                        // Checked before the order left; only a second order
-                        // could reach it, and one waits for the other.
-                        self.log(
-                            "microphone_mute_span_refused",
-                            &[("spans", &refused.spans.to_string())],
-                        );
-                    }
-                } else {
-                    microphone_mute::unmute(&mut recording.muted_spans, at_ms);
-                }
-                if let Err(error) = self.persisted.save_soon(&self.store_actor, &self.state) {
+                if muted && let Err(refused) = microphone_mute::may_mute(&recording.muted_spans) {
+                    // Checked before the order left; only a second order
+                    // could reach it, and one waits for the other.
                     self.log(
-                        "microphone_mute_not_saved",
-                        &[("error", &error.to_string())],
+                        "microphone_mute_span_refused",
+                        &[("spans", &refused.spans.to_string())],
                     );
                 }
+                let _ = self.observe(Event::MicrophoneMuted(muted));
             }
         }
         self.log(

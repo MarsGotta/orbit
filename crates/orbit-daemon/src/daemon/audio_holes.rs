@@ -1,6 +1,7 @@
 //! Damaged audio is a hole, never a capture stop. Both ingest lanes report
 //! through this boundary; consecutive failures are summarized on recovery.
 use super::*;
+use orbit_core::CaptureGap;
 use orbit_core::notice::{Notice, NoticeCode, NoticeKey};
 
 impl Runtime {
@@ -34,9 +35,8 @@ impl Runtime {
             }
             self.capture.burst_tail_owed = !self.capture.pending_seals.is_empty();
             let _ = self.note_bound_audio_gap(source);
-        } else if let Some(recording) = self.state.durable.capture.recording.as_mut() {
-            recording.gaps = recording.gaps.saturating_add(1);
-            let _ = self.persisted.save_soon(&self.store_actor, &self.state);
+        } else {
+            let _ = self.observe(Event::CaptureGap(CaptureGap::Unattributed));
         }
         if self
             .capture

@@ -52,7 +52,7 @@ impl Runtime {
             self.audio.retired_call_starts.clear();
             self.audio.retired_stops.clear();
         }
-        self.state = decide(&self.state, Event::HelperReady, now())?.state;
+        self.observe(Event::HelperReady)?;
         // A new helper plays nothing the old one was playing.
         self.assistant.read_aloud = None;
         // A new helper says where its «Oye Deimos» detector is after `ready`,
@@ -155,7 +155,7 @@ impl Runtime {
                 },
             )],
         );
-        self.state = decide(&self.state, Event::HelperLost, now())?.state;
+        self.observe(Event::HelperLost)?;
         self.call_signal_lost().await;
         self.question.voice_trigger_unknown();
         self.question.helper_listens = false;

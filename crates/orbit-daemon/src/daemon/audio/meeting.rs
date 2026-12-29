@@ -7,7 +7,7 @@ use super::drain::FullStop;
 use super::microphone::Holder;
 use anyhow::Result;
 use orbit_core::notice::NoticeCode;
-use orbit_core::{CapturePhase, Event, decide, protocol::MeetingAudio};
+use orbit_core::{CaptureGap, CapturePhase, Event, protocol::MeetingAudio};
 use orbit_store::{Job, JobState};
 use serde_json::json;
 
@@ -170,11 +170,7 @@ impl Runtime {
                 .as_ref()
                 .is_some_and(|r| r.phase == CapturePhase::Starting)
         {
-            let decision = decide(&self.state, Event::CaptureStarted, now())?;
-            self.persisted
-                .save(&self.store_actor, &decision.state)
-                .await?;
-            self.state = decision.state;
+            self.apply(Event::CaptureStarted).await?;
             self.confirm_cut_resumed();
         }
         Ok(())
@@ -241,67 +237,35 @@ impl Runtime {
                 .as_ref()
                 .is_some_and(|r| r.phase == CapturePhase::Finalizing)
         {
-            let decision = decide(&self.state, Event::CaptureFinalized, now())?;
-            self.persisted
-                .save(&self.store_actor, &decision.state)
-                .await?;
-            self.state = decision.state;
-            self.queue_finalize().await?;
+            // The kernel leaves the closure of a recording that ended.
+            self.apply(Event::CaptureFinalized).await?;
         }
         Ok(true)
     }
 
     /// Attribute a safety fact to the actual producer owner, not the UI phase.
-    /// Keep it in RAM even if persisting the snapshot fails; pretending no gap
-    /// would be less safe than retaining this conservative monotonic counter.
+    /// It is kept even if the disk refuses it; pretending no gap would be less
+    /// safe than retaining this conservative monotonic counter.
     pub(in crate::daemon) fn note_bound_audio_gap(&mut self, source: &str) -> Result<()> {
         let Some(owner) = self.capture.recording_owner(source).map(str::to_owned) else {
             return Ok(());
         };
         self.audio.note_call_gap(&owner);
-        if let Some(recording) = self
-            .state
-            .durable
-            .capture
-            .recording
-            .as_mut()
-            .filter(|recording| recording.id == owner)
-        {
-            recording.gaps = recording.gaps.saturating_add(1);
-            if let Some(track) = recording
-                .tracks
-                .iter_mut()
-                .find(|track| track.name == source)
-            {
-                track.gaps = track.gaps.saturating_add(1);
-            }
-            self.persisted.save_soon(&self.store_actor, &self.state)?;
-        }
-        Ok(())
+        self.observe(Event::CaptureGap(CaptureGap::Track {
+            recording_id: owner,
+            track: source.to_owned(),
+        }))
     }
 
+    /// The track's part of a hole its producer declared, which the recording
+    /// has already counted.
     pub(in crate::daemon) fn note_bound_track_gap(&mut self, source: &str) -> Result<()> {
         let Some(owner) = self.capture.recording_owner(source).map(str::to_owned) else {
             return Ok(());
         };
-        let Some(track) = self
-            .state
-            .durable
-            .capture
-            .recording
-            .as_mut()
-            .filter(|recording| recording.id == owner)
-            .and_then(|recording| {
-                recording
-                    .tracks
-                    .iter_mut()
-                    .find(|track| track.name == source)
-            })
-        else {
-            return Ok(());
-        };
-        track.gaps = track.gaps.saturating_add(1);
-        self.persisted.save_soon(&self.store_actor, &self.state)?;
-        Ok(())
+        self.observe(Event::CaptureGap(CaptureGap::Declared {
+            recording_id: owner,
+            track: source.to_owned(),
+        }))
     }
 }

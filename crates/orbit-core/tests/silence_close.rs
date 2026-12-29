@@ -4,7 +4,9 @@ use orbit_core::audio_signal::{RecordingSignalView, SignalCondition, TrackSignal
 use orbit_core::notice::NoticeCode;
 use orbit_core::protocol::MeetingAudio;
 use orbit_core::silence::CallQuiet;
-use orbit_core::{CallOrigin, Connection, Effect, Event, PermissionState, State, decide};
+use orbit_core::{
+    CallOrigin, Connection, Effect, Event, PermissionState, SealedChunk, State, decide,
+};
 
 fn ready() -> State {
     let mut s = State::default();
@@ -62,6 +64,13 @@ fn meeting() -> State {
     .unwrap()
     .state;
     decide(&s, Event::CaptureStarted, 0).unwrap().state
+}
+fn sealed() -> Event {
+    Event::ChunksSealed(vec![SealedChunk {
+        recording_id: "meeting".into(),
+        track: "remote_app".into(),
+        started_at_ms: 0,
+    }])
 }
 fn signal(low: u64) -> TrackSignalView {
     TrackSignalView {
@@ -208,7 +217,7 @@ fn recording_asks_only_after_two_minutes_on_both_sides() {
 }
 #[test]
 fn recording_timeout_uses_the_full_normal_drain_and_save() {
-    let s = decide(&meeting(), Event::ChunkSealed, 1).unwrap().state;
+    let s = decide(&meeting(), sealed(), 1).unwrap().state;
     let asked = check_meeting(&s, 120_000, 120_000, 120_000, false).state;
     let d = check_meeting(&asked, 150_000, 150_000, 150_000, false);
     assert_eq!(
@@ -217,7 +226,7 @@ fn recording_timeout_uses_the_full_normal_drain_and_save() {
             .unwrap()
             .effects
     );
-    let drained = decide(&d.state, Event::ChunkSealed, 150_001).unwrap().state;
+    let drained = decide(&d.state, sealed(), 150_001).unwrap().state;
     let saved = decide(&drained, Event::CaptureFinalized, 150_002)
         .unwrap()
         .state;

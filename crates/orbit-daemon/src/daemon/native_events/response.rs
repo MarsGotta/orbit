@@ -149,18 +149,12 @@ impl Runtime {
     /// requested was also the one never observed.
     fn observe_permissions(&mut self, permissions: &Value) -> Result<()> {
         let observed = crate::permissions::observe(permissions)?;
-        self.state = decide(
-            &self.state,
-            Event::PermissionObserved {
-                microphone: observed.microphone,
-                screen: observed.screen,
-                accessibility: observed.accessibility,
-                calendar: observed.calendar,
-            },
-            now(),
-        )?
-        .state;
-        Ok(())
+        self.observe(Event::PermissionObserved {
+            microphone: observed.microphone,
+            screen: observed.screen,
+            accessibility: observed.accessibility,
+            calendar: observed.calendar,
+        })
     }
 
     /// Every order the helper answered with an error is recorded,

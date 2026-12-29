@@ -1070,3 +1070,28 @@ async fn queued_audio_holds_the_calls_question_until_a_fresh_observation() -> Re
     );
     Ok(())
 }
+
+/// Each change of phase between turns comes with a frame of the call, on the
+/// audio's path: it is adopted with the frame and saved soon.
+#[tokio::test]
+async fn the_phase_between_turns_follows_the_frame_without_waiting_for_the_disk() -> Result<()> {
+    let directory = tempfile::tempdir()?;
+    let (mut runtime, mut receiver) = fixture(directory.path())?;
+    let stream = start_call(&mut runtime, &mut receiver).await?;
+    let release = crate::daemon::store_actor_tests::hold_the_actor(&runtime)?;
+    for (sequence, playing, phase) in [
+        (0, true, CallPhase::Responding),
+        (1, false, CallPhase::Listening),
+    ] {
+        let mut frame = call_frame(&stream, sequence, false);
+        frame["playback_active"] = json!(playing);
+        let taken = runtime.prepare_call_frame(&frame, now());
+        tokio::time::timeout(Duration::from_secs(5), taken)
+            .await
+            .context("the frame waited for the disk")??;
+        let call = runtime.state.durable.voice.call.as_ref();
+        assert_eq!(call.context("call absent")?.phase, phase);
+    }
+    drop(release);
+    Ok(())
+}

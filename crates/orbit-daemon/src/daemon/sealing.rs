@@ -4,6 +4,7 @@
 use super::{Runtime, store_actor::SEAL_RETRY_DELAY};
 use anyhow::{Result, bail};
 use orbit_core::notice::NoticeCode;
+use orbit_core::{CaptureGap, Event, SealedChunk};
 use std::time::{Duration, Instant};
 
 // `seal` never waits on the writer: the receipt returns through
@@ -43,18 +44,10 @@ impl Runtime {
     fn declare_reserve_overflow(&mut self, overflow: &[crate::capture::Segment]) {
         for segment in overflow {
             self.audio.note_call_gap(&segment.metadata.recording_id);
-            if let Some(recording) = self.state.durable.capture.recording.as_mut()
-                && recording.id == segment.metadata.recording_id
-            {
-                recording.gaps = recording.gaps.saturating_add(1);
-                if let Some(track) = recording
-                    .tracks
-                    .iter_mut()
-                    .find(|track| track.name == segment.metadata.track)
-                {
-                    track.gaps = track.gaps.saturating_add(1);
-                }
-            }
+            let _ = self.observe(Event::CaptureGap(CaptureGap::Track {
+                recording_id: segment.metadata.recording_id.clone(),
+                track: segment.metadata.track.clone(),
+            }));
         }
         self.capture.reserve_exhausted = true;
         self.say(NoticeCode::AudioReserveExhausted);
@@ -137,11 +130,19 @@ impl Runtime {
             )
         };
         let applied = !receipts.is_empty();
-        for receipt in receipts {
-            self.count_sealed_receipt(&receipt);
-        }
         if applied {
-            self.defer_sealed_snapshot()?;
+            for receipt in &receipts {
+                self.transfers.finalize_ready.remove(&receipt.recording);
+            }
+            // Each seal is already durable. Saving its counters without
+            // waiting only keeps them across a restart, which reads them
+            // again anyway.
+            let sealed = receipts.into_iter().map(|receipt| SealedChunk {
+                recording_id: receipt.recording,
+                track: receipt.track,
+                started_at_ms: receipt.started_at_ms,
+            });
+            self.observe(Event::ChunksSealed(sealed.collect()))?;
             if failure.is_none() && self.capture.pending_seals.is_empty() {
                 // The writer is well again, or audio after the burst is
                 // sealed. The receipt of the audio before it is neither.
@@ -153,35 +154,6 @@ impl Runtime {
             }
         }
         Ok(failure)
-    }
-
-    fn count_sealed_receipt(&mut self, receipt: &super::capture_lane::Receipt) {
-        if let Some(active) = self
-            .state
-            .durable
-            .capture
-            .recording
-            .as_mut()
-            .filter(|active| active.id == receipt.recording)
-        {
-            active.sealed_chunks = active.sealed_chunks.saturating_add(1);
-            if let Some(track) = active
-                .tracks
-                .iter_mut()
-                .find(|track| track.name == receipt.track)
-            {
-                track.sealed_chunks = track.sealed_chunks.saturating_add(1);
-                track.last_chunk_at_ms = track.last_chunk_at_ms.max(receipt.started_at_ms);
-            }
-        }
-        self.transfers.finalize_ready.remove(&receipt.recording);
-    }
-
-    /// Admit the coalesced projection snapshot without waiting for its disk
-    /// write. The seal itself is already durable; this snapshot only preserves
-    /// its counters across restart.
-    pub(super) fn defer_sealed_snapshot(&mut self) -> Result<()> {
-        self.persisted.save_soon(&self.store_actor, &self.state)
     }
 
     /// The verticals' timers: notes, the meeting question, calendars, an
