@@ -1,6 +1,6 @@
 //! App-facing daemon operations that own credentials, configuration and hub reads.
 
-use super::{Runtime, account_summary, decide, hub, now};
+use super::{Runtime, account_summary, hub};
 use anyhow::{Result, bail};
 use orbit_core::Connection;
 use orbit_core::Event;
@@ -18,23 +18,20 @@ impl Runtime {
             return;
         }
         if let (Some(token), Some(_), Some(_)) = (
-            &self.link.token,
+            self.link.token.clone(),
             &self.settings.hub_url,
             &self.settings.device_id,
         ) {
             // Existing 16-frame command queue: bounds local frames while the
             // websocket is blocked. It is not a Deimos receipt or a retry queue.
-            match decide(&self.state, Event::Connecting, now()) {
-                Ok(decision) => self.state = decision.state,
-                Err(error) => {
-                    self.log("connect_decision_failed", &[("error", &error.to_string())]);
-                    return;
-                }
+            if let Err(error) = self.observe(Event::Connecting) {
+                self.log("connect_decision_failed", &[("error", &error.to_string())]);
+                return;
             }
             let commands = self.link.outbound.open(16);
             let run = hub::run(
                 crate::config::hub_endpoint(&self.settings),
-                token.clone(),
+                token,
                 self.development,
                 commands,
                 hub::Events {

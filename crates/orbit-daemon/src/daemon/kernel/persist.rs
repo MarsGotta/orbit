@@ -57,10 +57,15 @@ impl Persisted {
         Ok(())
     }
 
+    /// What `state` asks of the disk since the last one handed to the writer.
+    pub(super) fn owes(&self, state: &State) -> Saving {
+        state.durable.saving_since(&self.last)
+    }
+
     /// Saves `state` as its change since the last one asks, waiting for the
     /// disk only when losing it would lose data or authority.
     pub(super) async fn save_changes(&mut self, store: &StoreActor, state: &State) -> Result<()> {
-        match state.durable.saving_since(&self.last) {
+        match self.owes(state) {
             Saving::Nothing => Ok(()),
             Saving::Soon => {
                 // Not taken by the writer, it is asked for again by the next

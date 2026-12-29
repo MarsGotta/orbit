@@ -7,7 +7,7 @@ use crate::native;
 use anyhow::{Result, bail};
 use orbit_core::notice::{Notice, NoticeCode, NoticeKey};
 use orbit_core::wire::native::{NativeCommandHeader, NativeEventHeader, decode_result_body};
-use orbit_core::{CapturePhase, Event, decide};
+use orbit_core::{CapturePhase, Event};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -269,7 +269,7 @@ impl Runtime {
         {
             Ok(Ok(())) => Ok(()),
             Ok(Err(_closed)) => {
-                self.state = decide(&self.state, Event::HelperStopUndelivered, now())?.state;
+                self.observe(Event::HelperStopUndelivered)?;
                 bail!(
                     "The Mac did not receive command {name}: the Orbit.app channel is closed. Orbit no longer retains audio from that capture."
                 )
@@ -312,7 +312,7 @@ impl Runtime {
                 Ok(())
             }
             Ok(Err(_closed)) => {
-                self.state = decide(&self.state, Event::HelperStopUndelivered, now())?.state;
+                self.observe(Event::HelperStopUndelivered)?;
                 bail!("The Mac did not receive command {name}: the Orbit.app channel is closed")
             }
             Err(_elapsed) => bail!(

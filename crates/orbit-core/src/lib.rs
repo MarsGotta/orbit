@@ -56,7 +56,9 @@ pub use model::*;
 pub use pending_voice::{
     PendingVoiceNote, SHORT_REFUSED_VOICE_MS, VoiceNoteConversation, omit_voice_failure,
 };
-pub use transition::{Decision, Effect, Event, QueueEvent, decide};
+pub use transition::{
+    CaptureGap, Decision, Effect, Event, QueueEvent, SealedChunk, SealedRecord, decide,
+};
 pub use voice::{CallOrigin, CallPhase, CallState};
 
 pub mod wire;

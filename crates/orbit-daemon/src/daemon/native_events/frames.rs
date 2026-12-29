@@ -76,7 +76,7 @@ impl Runtime {
                             )
                         });
                     let gap = if recording_attributable {
-                        self.apply(Event::Degraded(kind)).await?;
+                        self.observe(Event::Degraded(kind))?;
                         NativeGapSource::deserialize(event)?
                     } else {
                         // The microphone of a voice note or a call, which

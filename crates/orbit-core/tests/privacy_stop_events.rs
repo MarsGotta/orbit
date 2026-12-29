@@ -3,7 +3,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use orbit_core::{
-    Approval, CallPhase, CapturePhase, Connection, Effect, Event, State, decide,
+    Approval, CallPhase, CaptureGap, CapturePhase, Connection, Effect, Event, SealedRecord, State,
+    decide,
     failure::DegradedKind,
     privacy_stop::{StopCause, StopClass, StopRequester, latches_helper},
     protocol::MeetingAudio,
@@ -38,8 +39,10 @@ fn classify(event: &Event) -> (usize, bool) {
         Event::PauseMeeting => (12, false),
         Event::ResumeMeeting => (13, false),
         Event::FinishMeeting => (14, false),
-        Event::ChunkSealed => (15, false),
-        Event::CaptureGap => (16, false),
+        Event::ChunksSealed(_) => (15, false),
+        Event::CaptureGap(_) => (16, false),
+        Event::CaptureRecord(_) => (59, false),
+        Event::MicrophoneMuted(_) => (60, false),
         Event::VoiceStart => (17, false),
         Event::VoiceEnd => (18, false),
         Event::CallStart { .. } => (19, false),
@@ -79,7 +82,7 @@ fn classify(event: &Event) -> (usize, bool) {
         Event::Queue(_) => (58, false),
     }
 }
-const VARIANTS: usize = 59;
+const VARIANTS: usize = 61;
 
 #[test]
 fn voice_transcription_retires_with_authority_but_survives_hub_link_changes() {
@@ -199,8 +202,13 @@ fn samples() -> Vec<Event> {
         Event::DiscardMeeting {
             recording_id: "r".into(),
         },
-        Event::ChunkSealed,
-        Event::CaptureGap,
+        Event::ChunksSealed(Vec::new()),
+        Event::CaptureGap(CaptureGap::Unattributed),
+        Event::CaptureRecord(SealedRecord {
+            recording_id: "id".into(),
+            tracks: Vec::new(),
+        }),
+        Event::MicrophoneMuted(true),
         Event::VoiceStart,
         Event::VoiceEnd,
         Event::VoiceCancel,

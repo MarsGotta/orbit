@@ -28,9 +28,8 @@ impl Runtime {
             call.carried = None;
             call.capturing_over_answer = false;
             self.capture.buffer.voice = None;
-            if let Some(state) = self.state.durable.voice.call.as_mut() {
-                state.phase = CallPhase::Listening;
-            }
+            // Part of the decision that interrupts, and saved with it.
+            let _ = self.adopt_fact(Event::CallPhase(CallPhase::Listening));
         }
     }
 
@@ -109,7 +108,7 @@ impl Runtime {
                     .as_ref()
                     .is_some_and(|call| call.detector.is_capturing()) =>
             {
-                self.update_call_phase(responding, waiting).await?;
+                self.update_call_phase(responding, waiting)?;
             }
             TurnAction::None | TurnAction::Finish { .. } => {}
         }
@@ -117,11 +116,7 @@ impl Runtime {
     }
 
     /// The call's phase while no turn is being captured.
-    pub(super) async fn update_call_phase(
-        &mut self,
-        responding: bool,
-        waiting: bool,
-    ) -> Result<()> {
+    fn update_call_phase(&mut self, responding: bool, waiting: bool) -> Result<()> {
         let phase = if responding {
             CallPhase::Responding
         } else if waiting {
@@ -137,7 +132,7 @@ impl Runtime {
             .as_ref()
             .is_some_and(|call| call.phase != phase)
         {
-            self.apply(Event::CallPhase(phase)).await?;
+            self.observe(Event::CallPhase(phase))?;
         }
         Ok(())
     }
@@ -146,14 +141,11 @@ impl Runtime {
     pub(in crate::daemon) async fn finish_call_frame(&mut self, action: TurnAction) -> Result<()> {
         if let TurnAction::Finish { submit } = action {
             self.finish_call_voice(submit).await?;
-            if let Some(call) = self.state.durable.voice.call.as_mut() {
-                call.phase = if submit {
-                    CallPhase::Waiting
-                } else {
-                    CallPhase::Listening
-                };
-            }
-            self.persisted.save(&self.store_actor, &self.state).await?;
+            self.observe(Event::CallPhase(if submit {
+                CallPhase::Waiting
+            } else {
+                CallPhase::Listening
+            }))?;
         }
         Ok(())
     }
