@@ -7,7 +7,7 @@ use super::drain::FullStop;
 use super::microphone::Holder;
 use anyhow::Result;
 use orbit_core::notice::NoticeCode;
-use orbit_core::{CapturePhase, Event, decide, protocol::MeetingAudio};
+use orbit_core::{CapturePhase, Event, protocol::MeetingAudio};
 use orbit_store::{Job, JobState};
 use serde_json::json;
 
@@ -170,11 +170,7 @@ impl Runtime {
                 .as_ref()
                 .is_some_and(|r| r.phase == CapturePhase::Starting)
         {
-            let decision = decide(&self.state, Event::CaptureStarted, now())?;
-            self.persisted
-                .save(&self.store_actor, &decision.state)
-                .await?;
-            self.state = decision.state;
+            self.apply(Event::CaptureStarted).await?;
             self.confirm_cut_resumed();
         }
         Ok(())
@@ -241,12 +237,8 @@ impl Runtime {
                 .as_ref()
                 .is_some_and(|r| r.phase == CapturePhase::Finalizing)
         {
-            let decision = decide(&self.state, Event::CaptureFinalized, now())?;
-            self.persisted
-                .save(&self.store_actor, &decision.state)
-                .await?;
-            self.state = decision.state;
-            self.queue_finalize().await?;
+            // The kernel leaves the closure of a recording that ended.
+            self.apply(Event::CaptureFinalized).await?;
         }
         Ok(true)
     }

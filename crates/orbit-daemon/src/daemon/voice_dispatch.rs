@@ -4,8 +4,8 @@ use super::audio::VoiceSource;
 use super::{Runtime, WorkResult, id, now};
 use crate::{hub, native};
 use anyhow::{Context, Result};
+use orbit_core::Event;
 use orbit_core::notice::NoticeCode;
-use orbit_core::{Event, decide};
 use orbit_store::{ChunkMetadata, Job, JobState};
 use serde_json::json;
 
@@ -31,12 +31,7 @@ impl Runtime {
             && let Some(short) = orbit_core::voice::short_voice_note(duration_ms)
         {
             self.capture.buffer.voice = None;
-            let decision = decide(&self.state, Event::VoiceTooShort(short), now())?;
-            self.persisted
-                .save(&self.store_actor, &decision.state)
-                .await?;
-            self.state = decision.state;
-            return Ok(());
+            return self.apply(Event::VoiceTooShort(short)).await;
         }
         // A call turn begun while Deimos answered is heard before it
         // interrupts him: its words are asked for first, and until they come
@@ -109,18 +104,11 @@ impl Runtime {
         // copy, and the PCM in memory is never sealed a second time (a later
         // stop once stored it again, under another id, as cancelled).
         let voice = self.capture.buffer.voice.take();
-        let decision = decide(
-            &self.state,
-            Event::VoiceStored {
-                id: source.message_id.clone(),
-                duration_ms: source.duration_ms,
-            },
-            now(),
-        )?;
-        self.persisted
-            .save(&self.store_actor, &decision.state)
-            .await?;
-        self.state = decision.state;
+        self.apply(Event::VoiceStored {
+            id: source.message_id.clone(),
+            duration_ms: source.duration_ms,
+        })
+        .await?;
         let in_turn = self
             .state
             .durable
@@ -154,19 +142,11 @@ impl Runtime {
 
     /// The note `message_id` stays on this Mac unsent, saying why (`code`).
     async fn keep_voice_unsent(&mut self, message_id: String, code: &str) -> Result<()> {
-        let decision = decide(
-            &self.state,
-            Event::VoiceFailed {
-                id: message_id,
-                failure: orbit_core::VoiceTranscriptionFailure::local(code),
-            },
-            now(),
-        )?;
-        self.persisted
-            .save(&self.store_actor, &decision.state)
-            .await?;
-        self.state = decision.state;
-        Ok(())
+        self.apply(Event::VoiceFailed {
+            id: message_id,
+            failure: orbit_core::VoiceTranscriptionFailure::local(code),
+        })
+        .await
     }
 
     /// The voice turn's manifest, before its first blob exists: orphan
@@ -350,20 +330,8 @@ impl Runtime {
         );
         if started.is_none() {
             self.assistant.voice_operation = None;
-            let decision = decide(
-                &self.state,
-                Event::VoiceFailed {
-                    id: operation_id,
-                    failure: orbit_core::VoiceTranscriptionFailure::local(
-                        "voice_transcription_slot_unavailable",
-                    ),
-                },
-                now(),
-            )?;
-            self.persisted
-                .save(&self.store_actor, &decision.state)
+            self.keep_voice_unsent(operation_id, "voice_transcription_slot_unavailable")
                 .await?;
-            self.state = decision.state;
             // One slot protects the active voice transcription worker: a second
             // note cannot replace its receipt. This is not an audio size limit.
             return Err(orbit_core::refusal::Refusal::WorkInFlight {
