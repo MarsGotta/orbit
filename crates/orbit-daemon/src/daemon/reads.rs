@@ -5,11 +5,8 @@
 use orbit_core::{
     calendar::{CalendarWindow, MAX_UNIX_MS, MIN_UNIX_MS},
     reads::{ReadId, ReadRequest},
-    refusal::{EngineCause, Expected, Operation, Parameter, Refusal, Resource},
-    topics::{
-        Cursor, Knowledge, Page, Pending,
-        control::{Engine, engine_knowledge_with_permissions},
-    },
+    refusal::{Expected, Operation, Parameter, Refusal, Resource},
+    topics::{Cursor, Knowledge, Page, Pending},
 };
 
 use serde::Serialize;
@@ -47,7 +44,6 @@ pub(super) fn dispatch(
             cursor,
         } => agenda_range(runtime, start_ms, end_ms, cursor, revision),
         ReadRequest::ControlHistory { cursor } => control_history(runtime, cursor),
-        ReadRequest::EngineTools { cursor } => engine_tools(runtime, cursor),
         // The IPC loop answers these with remote reads (`notes_read`).
         ReadRequest::NotesPage { .. }
         | ReadRequest::NoteDetail { .. }
@@ -134,74 +130,6 @@ fn control_history(
         None,
         ReadId::ControlHistory,
     )
-}
-
-/// The engine's declared tool names, one page: MAX_ENGINE_TOOLS names of at
-/// most MAX_TOOL_NAME_BYTES fit the 96 KiB ceiling whole, matching how the
-/// catalogue already pages toward Deimos. Without a connected
-/// engine there is no catalogue to page, and that is a refusal, not an
-/// empty list.
-fn engine_tools(runtime: &Runtime, cursor: Option<Cursor>) -> Knowledge<Page<serde_json::Value>> {
-    let skip = match index_cursor(cursor) {
-        Ok(skip) => skip,
-        Err(refusal) => return Knowledge::Absent { refusal },
-    };
-    match engine_knowledge_with_permissions(
-        runtime.engine_status(),
-        runtime.computer.engine_failure_cause(),
-        runtime.state.capabilities().accessibility_state(),
-        runtime.state.capabilities().screen_state(),
-    ) {
-        Knowledge::Absent { refusal } => return Knowledge::Absent { refusal },
-        Knowledge::Unknown { why } => return Knowledge::Unknown { why },
-        Knowledge::Present {
-            value: Engine::Starting,
-            ..
-        } => {
-            return Knowledge::Absent {
-                refusal: Refusal::EngineUnavailable {
-                    cause: EngineCause::NotRunning,
-                },
-            };
-        }
-        Knowledge::Present {
-            value: Engine::Ready { .. },
-            ..
-        } => {}
-    }
-    let names: Vec<String> = runtime
-        .computer
-        .engine_tools()
-        .into_iter()
-        .map(|tool| tool.name)
-        .collect();
-    let total = names.len();
-    if skip > 0 && skip >= total {
-        return invalid_cursor();
-    }
-    let page: Vec<serde_json::Value> = names
-        .into_iter()
-        .skip(skip)
-        .take(orbit_core::computer_control::MAX_ENGINE_TOOLS)
-        .map(serde_json::Value::String)
-        .collect();
-    Knowledge::Present {
-        value: finish_page(page, total),
-        as_of_ms: None,
-    }
-}
-
-/// Fills the shared page tail. One page always holds the whole bounded
-/// collection here, so there is no next cursor to compute.
-fn finish_page(items: Vec<serde_json::Value>, total: usize) -> Page<serde_json::Value> {
-    Page {
-        items,
-        next: None,
-        total: total as u64,
-        revision: 0,
-        store_version: None,
-        handed_over_from: None,
-    }
 }
 
 pub(super) fn cursor_error() -> Refusal {

@@ -98,8 +98,9 @@ fn projects_pending_call_and_voice_note_from_topic_frames() {
     let message = &snapshot["chat"]["turn"][0];
     assert_eq!(message["at_ms"], json!(1_700_000_014_000_i64));
     assert_eq!(message["voice"], json!({ "duration_ms": 14_000 }));
-    assert_eq!(message["receipts"], json!([]));
-    assert!(message.get("seeing_screen").is_none());
+    for retired in ["receipts", "seeing_screen"] {
+        assert!(message.get(retired).is_none(), "{retired}: {message}");
+    }
 }
 
 #[test]

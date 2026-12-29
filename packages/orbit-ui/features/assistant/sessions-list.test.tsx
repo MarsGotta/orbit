@@ -157,7 +157,6 @@ describe("the list of conversations", () => {
       at_ms: at(21, 11, 58),
       streaming: false,
       voice: null,
-      receipts: [],
     };
     // Begun a moment ago: the hub does not list it yet.
     list({ session_id: "s-new", turn: [question], activity: "thinking" });

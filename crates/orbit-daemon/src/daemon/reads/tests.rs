@@ -181,32 +181,10 @@ fn history_cursor_does_not_repeat_a_row_after_a_new_action() -> anyhow::Result<(
     Ok(())
 }
 
-#[tokio::test]
-async fn cursors_of_other_shapes_and_missing_offsets_are_refused() -> anyhow::Result<()> {
+#[test]
+fn cursors_of_other_shapes_and_missing_offsets_are_refused() -> anyhow::Result<()> {
     let directory = tempfile::tempdir()?;
     let (mut runtime, _) = fixture(directory.path())?;
-    {
-        let fixture_value = serde_json::json!(orbit_core::PermissionState::Granted);
-        crate::daemon::authority_fixture::set(
-            &mut runtime.state,
-            "capabilities.accessibility_state",
-            fixture_value,
-        );
-    }
-    {
-        let fixture_value = serde_json::json!(orbit_core::PermissionState::Granted);
-        crate::daemon::authority_fixture::set(
-            &mut runtime.state,
-            "capabilities.screen_state",
-            fixture_value,
-        );
-    }
-    runtime.computer.declared_tools = Some(0);
-    let generation = runtime.state.generation();
-    runtime
-        .computer
-        .work
-        .attach_test(generation, (), tokio::spawn(async {}));
     let invalid = Knowledge::Absent {
         refusal: Refusal::InvalidParameter {
             parameter: Parameter::Identifier,
@@ -226,14 +204,6 @@ async fn cursors_of_other_shapes_and_missing_offsets_are_refused() -> anyhow::Re
             cursor: Some(Cursor::Id {
                 id: "missing".into(),
             }),
-        },
-        ReadRequest::EngineTools {
-            cursor: Some(Cursor::Name {
-                name: "wrong".into(),
-            }),
-        },
-        ReadRequest::EngineTools {
-            cursor: Some(Cursor::Index { index: 1 }),
         },
     ] {
         assert_eq!(read(&mut runtime, request), invalid);
@@ -263,39 +233,6 @@ fn an_unreadable_record_refuses_with_its_cause() -> anyhow::Result<()> {
             }
         ),
         "{answer:?}"
-    );
-    Ok(())
-}
-
-#[test]
-fn without_reported_permissions_the_catalogue_names_the_cause() -> anyhow::Result<()> {
-    let directory = tempfile::tempdir()?;
-    let (mut runtime, _) = fixture(directory.path())?;
-    {
-        let fixture_value = serde_json::json!(orbit_core::PermissionState::Unknown);
-        crate::daemon::authority_fixture::set(
-            &mut runtime.state,
-            "capabilities.accessibility_state",
-            fixture_value,
-        );
-    }
-    {
-        let fixture_value = serde_json::json!(orbit_core::PermissionState::Unknown);
-        crate::daemon::authority_fixture::set(
-            &mut runtime.state,
-            "capabilities.screen_state",
-            fixture_value,
-        );
-    }
-    assert!(!runtime.computer.engine_is_ready());
-    let answer = read(&mut runtime, ReadRequest::EngineTools { cursor: None });
-    assert_eq!(
-        answer,
-        Knowledge::Absent {
-            refusal: Refusal::PermissionUnknown {
-                permission: orbit_core::refusal::Permission::ScreenAndAccessibility,
-            },
-        }
     );
     Ok(())
 }

@@ -10,7 +10,7 @@ export const SESSION = "s-ribera";
 type Draft = Pick<ChatMessage, "id" | "role" | "text" | "at_ms"> & Partial<ChatMessage>;
 
 export function message(draft: Draft): ChatMessage {
-  return { streaming: false, voice: null, receipts: [], ...draft };
+  return { streaming: false, voice: null, ...draft };
 }
 
 export const conversation: ChatMessage[] = [
@@ -25,18 +25,6 @@ export const conversation: ChatMessage[] = [
     role: "assistant",
     text: prepAnswer,
     at_ms: at(0, 9, 32),
-    receipts: [
-      {
-        kind: "read",
-        label: "Leí la nota «Hoteles Ribera · arranque del piloto»",
-        path: "notes/rec-ribera-09",
-      },
-      {
-        kind: "read",
-        label: "Leí la nota «Revisión del diseño de reservas»",
-        path: "notes/rec-review-14",
-      },
-    ],
   }),
   message({
     id: "m3",
@@ -56,9 +44,6 @@ export const conversation: ChatMessage[] = [
     role: "assistant",
     text: mailAnswer,
     at_ms: at(0, 10, 3),
-    receipts: [
-      { kind: "written", label: "Escribí un borrador en Mail", path: "mail/drafts/ribera" },
-    ],
   }),
 ];
 

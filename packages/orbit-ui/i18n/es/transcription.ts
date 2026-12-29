@@ -1,20 +1,8 @@
 export const transcription = {
-  title: "Transcripción",
-  label: "Modelo de transcripción",
   whisper: "El modelo de tu hub",
   mai: "MAI-Transcribe-2 (OpenRouter)",
   privacy:
     "El audio de reuniones, notas de voz y llamadas se envía a Microsoft a través de OpenRouter. Se solicita retención cero de datos (ZDR).",
-  scope: "Esta elección se guarda en el hub y se aplica a todos sus Mac.",
-  key: "Clave de OpenRouter",
-  keyStored: "Ya hay una clave guardada en el hub. Deja el campo vacío para conservarla.",
-  keyHelp: "Se valida antes de guardar y se conserva cifrada en el hub. La clave no vuelve al Mac.",
-  save: "Guardar transcripción",
-  saving: "Validando y guardando…",
-  saved: "Guardado en el hub",
-  loading: "Leyendo la transcripción del hub…",
-  unavailable: "Conecta con el hub para cambiar la transcripción.",
-  invalid: "El hub no devolvió la configuración de transcripción.",
   compare: "Volver a transcribir con…",
 } as const;
 

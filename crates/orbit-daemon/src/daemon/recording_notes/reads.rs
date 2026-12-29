@@ -217,8 +217,7 @@ impl Runtime {
             | ReadRequest::AgendaCalendars { .. }
             | ReadRequest::Sessions { .. }
             | ReadRequest::SessionMessages { .. }
-            | ReadRequest::ControlHistory { .. }
-            | ReadRequest::EngineTools { .. } => return None,
+            | ReadRequest::ControlHistory { .. } => return None,
         };
         Some(answer)
     }

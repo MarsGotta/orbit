@@ -9,11 +9,7 @@ export type ComputerControlSnapshot = { availability?: FeatureAvailability, oper
  * Whether the engine is ready and, when it is not, why — the
  * macOS permission it is missing, the privacy stop, or its failure.
  */
-engine: EngineSnapshot, 
-/**
- * The tools the engine declares, as it declares them.
- */
-engine_tools: Array<string>, engine_tools_error?: string, history_error?: string, history: Array<ControlHistorySnapshot>, 
+engine: EngineSnapshot, history_error?: string, history: Array<ControlHistorySnapshot>, 
 /**
  * Settings › the assistant's folders: each one and whether it opens.
  */

@@ -1,21 +1,8 @@
 export const transcription = {
-  title: "Transcript",
-  label: "Transcription model",
   whisper: "Your hub's model",
   mai: "MAI-Transcribe-2 (OpenRouter)",
   privacy:
     "Audio from meetings, voice notes and calls is sent to Microsoft through OpenRouter. Zero data retention (ZDR) is requested.",
-  scope: "This choice is saved on the hub and applies to all its Macs.",
-  key: "OpenRouter key",
-  keyStored: "A key is already saved on the hub. Leave this empty to keep it.",
-  keyHelp:
-    "Validated before saving and stored encrypted on the hub. The key never returns to the Mac.",
-  save: "Save transcription settings",
-  saving: "Validating and saving…",
-  saved: "Saved to the hub",
-  loading: "Reading transcription settings from the hub…",
-  unavailable: "Connect to the hub to change transcription settings.",
-  invalid: "The hub didn’t return transcription settings.",
   compare: "Transcribe again with…",
 } as const;
 

@@ -76,11 +76,6 @@ app_type! {
         /// Whether the engine is ready and, when it is not, why — the
         /// macOS permission it is missing, the privacy stop, or its failure.
         pub engine: EngineSnapshot,
-        /// The tools the engine declares, as it declares them.
-        pub engine_tools: Vec<String>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[ts(optional)]
-        pub engine_tools_error: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         pub history_error: Option<String>,

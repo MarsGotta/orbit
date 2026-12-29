@@ -129,7 +129,6 @@ describe("the folded line of an answer", () => {
     at_ms: 1_000,
     streaming: false,
     voice: null,
-    receipts: [],
   };
 
   it("names the two Macs the turn used, and marks the one that is not connected", () => {

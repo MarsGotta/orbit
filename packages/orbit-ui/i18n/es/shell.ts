@@ -3,11 +3,6 @@ import { numberFormat } from "../locale";
 // The window: the sidebar with its recording and call cards, the top bar
 // with its notices, and what the window says before Orbit answers.
 
-/** «hasta las 12:00», and «hasta la 1:00» for one o'clock. */
-function until(time: string): string {
-  return time.startsWith("1:") ? `hasta la ${time}` : `hasta las ${time}`;
-}
-
 function sidebarCopy(assistantName: string) {
   return {
     shell: {
@@ -65,7 +60,6 @@ function recordingCopy(assistantName: string) {
         application: "Audio de una app",
       },
       audioOf: (application: string) => `Audio de ${application}`,
-      until,
       listening: `«Oye ${assistantName}» te escucha`,
       notInPause: `«Oye ${assistantName}» no escucha en pausa`,
       ask: `Preguntar a ${assistantName}`,

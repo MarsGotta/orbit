@@ -3,11 +3,6 @@ import { numberFormat } from "../locale";
 // The window: the sidebar with its recording and call cards, the top bar
 // with its notices, and what the window says before Orbit answers.
 
-/** The already-localized time the recording runs until. */
-function until(time: string): string {
-  return `until ${time}`;
-}
-
 function sidebarCopy(assistantName: string) {
   return {
     shell: {
@@ -65,7 +60,6 @@ function recordingCopy(assistantName: string) {
         application: "App audio",
       },
       audioOf: (application: string) => `${application} audio`,
-      until,
       listening: `“Hey ${assistantName}” is listening`,
       notInPause: `“Hey ${assistantName}” doesn’t listen while paused`,
       ask: `Ask ${assistantName}`,

@@ -97,7 +97,6 @@ describe("a voice note of another Mac whose audio the hub keeps", () => {
       text: "Lo que dije en el otro Mac",
       at_ms: 1,
       streaming: false,
-      receipts: [],
       voice: {
         duration_ms: 2_000,
         transcript: "Lo que dije en el otro Mac",

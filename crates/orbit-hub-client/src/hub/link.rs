@@ -486,7 +486,7 @@ mod frame_tests {
 
     #[test]
     fn largest_engine_page_frame_fits_outgoing_hub_bound() -> Result<()> {
-        let page = orbit_core::reads::ReadId::EngineTools.max_bytes();
+        let page = orbit_core::device_bridge::MAX_CATALOGUE_PAGE_BYTES;
         let frame = command(
             "00000000-0000-4000-8000-000000000001",
             "device.reply",

@@ -73,7 +73,6 @@ it.each(["light", "dark"] as const)(
       at_ms: 0,
       streaming: false,
       voice: null,
-      receipts: [],
     };
     render(<MessageList messages={[reply]} send={send} />);
     const opener = page.getByRole("button", { name: "Editar y copiar" });

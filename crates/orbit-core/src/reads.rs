@@ -65,7 +65,8 @@ macro_rules! reads {
 // full page measured 516,314 bytes (the daemon's test of a full messages page).
 // 640 KiB holds it below the 1 MiB IPC frame. This bounds one read, not a
 // conversation.
-// ControlHistory and EngineTools: 96 KiB pages the 148 KiB measured catalog.
+// ControlHistory: 96 KiB pages the 256-entry record, whose largest entries
+// reach about 690 bytes each; it bounds one read, not the record.
 // SeriesPrevious: the earlier meeting of a calendar series and the tasks of
 // its note (`GET /v1/series/previous-meeting`), one item. The tasks are part of
 // a note the model wrote, and a whole note measured 52,933 bytes at the hub's
@@ -86,7 +87,6 @@ reads! {
     Sessions => 32 * 1024;
     SessionMessages { session_id: String } => 640 * 1024;
     ControlHistory => 96 * 1024;
-    EngineTools => 96 * 1024;
     SeriesPrevious { calendar_item_id: String, before_ms: i64, title_digest: Option<String> } => 64 * 1024;
     PersonalReminder { key: String } => 8 * 1024;
 }

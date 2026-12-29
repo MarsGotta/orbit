@@ -1,13 +1,10 @@
 use crate::{DaemonConnection, EngineSnapshot, features::FeatureInput, topics::TopicCache};
-use orbit_core::{
-    reads::ReadRequest,
-    topics::{Knowledge, TopicData, TopicFrame, TopicId, control},
-};
+use orbit_core::topics::{Knowledge, TopicData, TopicFrame, control};
 
-/// The typed topic and keyed catalogue carry no retired
-/// frictionless or per-action approval field.
+/// The view says how many tools the engine offers, and carries neither their
+/// names nor a retired frictionless or per-action approval field.
 #[test]
-fn projects_the_engine_catalogue_and_nothing_to_approve() {
+fn projects_the_engine_without_its_catalogue_and_nothing_to_approve() {
     let mut topics = TopicCache::default();
     topics.observe_at(
         TopicFrame {
@@ -37,34 +34,14 @@ fn projects_the_engine_catalogue_and_nothing_to_approve() {
         },
         Some(1),
     );
-    assert!(topics.remember_read(
-        &ReadRequest::EngineTools { cursor: None },
-        TopicId::Control,
-        Knowledge::Present {
-            value: orbit_core::topics::Page {
-                items: vec![
-                    serde_json::json!("launch_app"),
-                    serde_json::json!("a_tool_invented_by_a_newer_engine")
-                ],
-                next: None,
-                total: 2,
-                revision: 1,
-                store_version: None,
-                handed_over_from: None,
-            },
-            as_of_ms: None
-        }
-    ));
     let local = crate::AppSnapshot::empty(1, DaemonConnection::Ready);
     let control = crate::features::control::project(&FeatureInput::new(&local, &topics))
         .expect("the control topic projects a view");
     assert_eq!(control.engine, EngineSnapshot::Ready { tools: 2 });
-    assert_eq!(
-        control.engine_tools,
-        vec!["launch_app", "a_tool_invented_by_a_newer_engine"]
-    );
     let encoded = serde_json::to_value(&control).expect("control wire");
     for retired in [
+        "engine_tools",
+        "engine_tools_error",
         "frictionless",
         "frictionless_stopped_by_privacy",
         "approval_classes",

@@ -221,7 +221,6 @@ describe("the turn a queued message follows", () => {
     at_ms: 1,
     streaming: false,
     voice: null,
-    receipts: [],
   });
 
   it("stays after what the hub holds until the page read again holds it", () => {

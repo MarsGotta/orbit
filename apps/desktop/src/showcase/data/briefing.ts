@@ -16,7 +16,6 @@ const agendaRows: BriefingAgendaSnapshot[] = today.map((event) => ({
   start_ms: event.start_ms,
   title: event.title,
   color: colors[event.calendar_id ?? "work"] ?? "accent",
-  people_label: "",
   minutes: (event.end_ms - event.start_ms) / 60_000,
   people_count: event.attendees?.length ?? 0,
 }));

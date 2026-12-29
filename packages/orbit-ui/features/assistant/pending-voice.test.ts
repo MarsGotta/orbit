@@ -23,7 +23,6 @@ function message(id: string, voice: ChatMessage["voice"] = null): ChatMessage {
     at_ms: 1,
     streaming: false,
     voice,
-    receipts: [],
     attachments: [],
   };
 }

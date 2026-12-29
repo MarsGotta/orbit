@@ -52,7 +52,6 @@ impl DaemonClient {
                         audio_available: voice.audio_available,
                     }),
                     text: message.text,
-                    receipts: Vec::new(),
                     attachments: message.attachments,
                     work: message.work,
                     ui: message.ui,

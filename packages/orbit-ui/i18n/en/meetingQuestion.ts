@@ -7,8 +7,6 @@ const base = {
     askAgain: "Another question",
 
     placeholder: "What did Riley say about the budget?",
-    windowLabel: "Meeting context",
-    window: (minutes: number) => `Last ${numberFormat().format(minutes)} min`,
     send: "Ask",
     cancel: "Cancel",
     close: "Close",
@@ -76,7 +74,6 @@ export function meetingQuestionCopy(assistantName: string) {
     meetingQuestion: {
       ...base.meetingQuestion,
       ask: `Ask ${assistantName}`,
-      fieldLabel: `Question for ${assistantName}`,
       panelLabel: `${assistantName} in the meeting`,
       thinking: `${assistantName} is thinking…`,
       responding: `${assistantName} is responding…`,

@@ -104,15 +104,11 @@ async fn topic_subscription_loop(
             loop {
                 let frame = receiver.borrow_and_update().clone();
                 let agenda = frame.id() == orbit_core::topics::TopicId::Agenda;
-                let control = frame.id() == orbit_core::topics::TopicId::Control;
                 topics.write().await.observe(frame);
                 if agenda {
                     start_agenda_window(&daemon, &snapshots, &topics).await;
                     hydrate_agenda_calendars(&daemon, &topics).await;
                     hydrate_agenda(&daemon, &topics).await;
-                }
-                if control {
-                    hydrate_control(&daemon, &topics).await;
                 }
                 publish_topic_change(&snapshots, &topics, &frames).await;
                 if receiver.changed().await.is_err() {
@@ -132,57 +128,6 @@ async fn topic_subscription_loop(
     cache.ended(ended.describe());
     drop(cache);
     publish_topic_change(&snapshots, &topics, &frames).await;
-}
-
-async fn hydrate_control(daemon: &LocalClient, topics: &RwLock<crate::topics::TopicCache>) {
-    use orbit_core::{
-        reads::ReadRequest,
-        refusal::Refusal,
-        topics::{Knowledge, TopicData, TopicId, control::Engine},
-    };
-    let revision = {
-        let cache = topics.read().await;
-        let Some(head) = cache.topic(TopicId::Control) else {
-            return;
-        };
-        let TopicData::Control(Knowledge::Present { value, .. }) = &head.knowledge else {
-            return;
-        };
-        if !matches!(
-            value.engine,
-            Knowledge::Present {
-                value: Engine::Ready { .. },
-                ..
-            }
-        ) {
-            return;
-        }
-        head.revision
-    };
-    let request = ReadRequest::EngineTools { cursor: None };
-    let answer = match daemon.read_topic(request.clone()).await {
-        Ok(response) if response.revisions.get(&TopicId::Control) == Some(&revision) => {
-            response.answer.unwrap_or(Knowledge::Absent {
-                refusal: Refusal::DaemonReplyInvalid {
-                    field: "engine.tools".into(),
-                    issue: orbit_core::refusal::DaemonReplyIssue::Missing,
-                },
-            })
-        }
-        Ok(_) => return,
-        Err(error) => Knowledge::Absent {
-            refusal: Refusal::DaemonReplyInvalid {
-                field: "engine.tools".into(),
-                issue: orbit_core::refusal::DaemonReplyIssue::Decode {
-                    error: error.to_string(),
-                },
-            },
-        },
-    };
-    let _ = topics
-        .write()
-        .await
-        .remember_read(&request, TopicId::Control, answer);
 }
 
 async fn start_agenda_window(
@@ -333,99 +278,6 @@ mod topic_tests {
             crate::CalendarReadingState::Unknown
         );
         assert_eq!(snapshots.borrow().calendar.reading.detail, None);
-    }
-
-    #[tokio::test]
-    async fn engine_tools_read_hydrates_the_control_frame() {
-        let mut cache = crate::topics::TopicCache::default();
-        cache.observe_at(
-            TopicFrame {
-                epoch: "fixture".into(),
-                revision: 1,
-                data: TopicData::Control(Knowledge::Present {
-                    value: orbit_core::topics::control::Value {
-                        engine: Knowledge::Present {
-                            value: orbit_core::topics::control::Engine::Ready { tools: 1 },
-                            as_of_ms: None,
-                        },
-                        retry_at_ms: None,
-                        action: None,
-                        history: Knowledge::Present {
-                            value: orbit_core::topics::control::History {
-                                total: 0,
-                                recent: Vec::new(),
-                            },
-                            as_of_ms: None,
-                        },
-                        folders: Box::new(Knowledge::Unknown {
-                            why: orbit_core::topics::Pending::NotObservedYet,
-                        }),
-                    },
-                    as_of_ms: None,
-                }),
-            },
-            Some(1),
-        );
-        let topics = RwLock::new(cache);
-        let channels: orbit_ipc::TopicChannels = TopicId::ALL
-            .iter()
-            .copied()
-            .map(|id| {
-                let (sender, receiver) = watch::channel(TopicFrame {
-                    epoch: "fixture".into(),
-                    revision: 1,
-                    data: TopicData::not_observed(id),
-                });
-                drop(receiver);
-                (id, sender)
-            })
-            .collect();
-        let (calls, mut incoming) = mpsc::channel(2);
-        let listener = client_fixture::channel(calls, channels);
-        let actor = tokio::spawn(async move {
-            if let Some(call) = incoming.recv().await {
-                assert!(matches!(
-                    call.request.body,
-                    Command::Read {
-                        read: orbit_core::reads::ReadRequest::EngineTools { cursor: None }
-                    }
-                ));
-                let _ = call.reply.send(TopicResponse {
-                    v: orbit_core::PROTOCOL_VERSION,
-                    id: call.request.id,
-                    ok: true,
-                    revisions: [(TopicId::Control, 1)].into(),
-                    read: Some(orbit_core::reads::ReadId::EngineTools),
-                    answer: Some(Knowledge::Present {
-                        value: orbit_core::topics::Page {
-                            items: vec![serde_json::json!("list_apps")],
-                            next: None,
-                            total: 1,
-                            revision: 0,
-                            store_version: None,
-                            handed_over_from: None,
-                        },
-                        as_of_ms: None,
-                    }),
-                    refusal: None,
-                });
-            }
-        });
-        tokio::time::timeout(
-            Duration::from_secs(5),
-            hydrate_control(&listener.client, &topics),
-        )
-        .await
-        .unwrap();
-        let snapshot = crate::AppSnapshot::empty(1, crate::DaemonConnection::Ready);
-        let guard = topics.read().await;
-        let view = crate::features::control::project(&crate::features::FeatureInput::new(
-            &snapshot, &guard,
-        ))
-        .unwrap();
-        assert_eq!(view.engine_tools, ["list_apps"]);
-        actor.await.unwrap();
-        listener.abort();
     }
 
     #[tokio::test]

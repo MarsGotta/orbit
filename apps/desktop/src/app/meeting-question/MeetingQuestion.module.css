@@ -1,21 +1,17 @@
 /* The question to Deimos and its answer, in the floating panel.
    Orbit's tokens only. */
-.card,
-.ask {
+.card {
   background: var(--o-side);
   border: 1px solid var(--o-line2);
   border-radius: 12px;
   box-sizing: border-box;
   color: var(--o-ink);
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   gap: 8px;
   min-height: 0;
   padding: 12px 14px;
-}
-
-.card {
-  flex: 1 1 auto;
 }
 
 .failed {
@@ -69,35 +65,4 @@
   display: flex;
   gap: 6px;
   justify-content: flex-end;
-}
-
-.field {
-  background: var(--o-bg);
-  border: 1px solid var(--o-line2);
-  border-radius: 8px;
-  color: var(--o-ink);
-  font: inherit;
-  font-size: 13px;
-  padding: 6px 8px;
-  resize: none;
-}
-
-.windows {
-  display: flex;
-  gap: 4px;
-}
-
-.window {
-  background: transparent;
-  border: 1px solid var(--o-line2);
-  border-radius: 999px;
-  color: var(--o-ink2);
-  cursor: pointer;
-  font-size: 11px;
-  padding: 2px 8px;
-}
-
-.window[aria-checked="true"] {
-  background: var(--o-surface);
-  color: var(--o-ink);
 }

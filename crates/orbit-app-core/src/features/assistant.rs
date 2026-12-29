@@ -208,7 +208,6 @@ fn chat_message(message: &orbit_core::Message, streaming: bool) -> ChatMessage {
                 }),
             audio_available: voice.audio_available,
         }),
-        receipts: Vec::new(),
         attachments: message.attachments.clone(),
         // The turn's work rides the topic beside it (`ChatSnapshot.work`).
         work: None,

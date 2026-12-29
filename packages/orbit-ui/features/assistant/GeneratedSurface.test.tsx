@@ -19,7 +19,6 @@ function answer(spec?: unknown): ChatMessage {
     at_ms: 0,
     streaming: false,
     voice: null,
-    receipts: [],
   };
   return spec === undefined
     ? message

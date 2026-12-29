@@ -23,7 +23,6 @@ function snapshot(folders: unknown): AppView {
       remaining_steps: 0,
       expires_in_ms: 0,
       engine: { state: "unknown" },
-      engine_tools: [],
       history: [],
       folders,
     },

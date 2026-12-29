@@ -272,23 +272,25 @@ fn an_unreadable_preference_carries_its_cause() {
     );
 }
 
-/// Retired presentation fields cannot advertise a recording duration ceiling.
+/// The wire advertises no recording duration ceiling and no predicted end,
+/// even when the recording still carries an old deadline.
 #[test]
 fn a_recording_has_no_limit_or_predicted_end_even_with_an_old_deadline() {
-    let manual = 0;
-    assert_eq!(crate::AppSnapshot::default().meeting.limit_minutes, manual);
-    let idle = project_meeting_topic(&head(None));
-    assert_eq!(idle.limit_minutes, manual);
-    assert_eq!(idle.ends_at_ms, None);
     let running = project_meeting_topic(&head(Some(Recording {
         started_at_ms: 1_000,
         expires_at_ms: 1_000 + 78 * 60_000,
         ..recording(CapturePhase::Recording)
     })));
-    assert_eq!(running.limit_minutes, manual);
-    assert_eq!(running.ends_at_ms, None);
-    let wire = serde_json::to_value(&running).expect("meeting wire");
-    assert_eq!(wire["limit_minutes"], 0);
+    for meeting in [
+        crate::AppSnapshot::default().meeting,
+        project_meeting_topic(&head(None)),
+        running,
+    ] {
+        let wire = serde_json::to_value(&meeting).expect("meeting wire");
+        for retired in ["limit_minutes", "ends_at_ms", "expires_at_ms"] {
+            assert!(wire.get(retired).is_none(), "{retired}: {wire}");
+        }
+    }
 }
 
 /// «Micrófono silenciado» is what the daemon's topic says, never assumed.

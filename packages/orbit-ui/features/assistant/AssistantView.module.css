@@ -385,25 +385,6 @@
   animation: blink 1s steps(2) infinite;
 }
 
-.receipts {
-  margin: 8px 0 0;
-  padding: 0;
-  list-style: none;
-  color: var(--o-ink3);
-  font: var(--o-text-meta);
-}
-
-.receipts li {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.receiptCheck {
-  display: flex;
-  color: var(--o-ok);
-}
-
 /* A voice note: ▶, its wave and length in the bubble; what it said under it. */
 .voice {
   display: flex;

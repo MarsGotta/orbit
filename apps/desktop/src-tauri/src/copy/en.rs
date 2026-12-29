@@ -129,10 +129,6 @@ const READ_FAILURES: &[(&str, &str)] = &[
         "read_reminder_invalid",
         "The reminder is invalid: {diagnostic}",
     ),
-    (
-        "read_engine_tools_invalid",
-        "The engine catalogue contains an invalid name.",
-    ),
 ];
 
 const APPLICATION_MENU: &[(&str, &str)] = &[

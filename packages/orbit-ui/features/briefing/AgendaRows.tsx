@@ -23,7 +23,7 @@ function datum(row: BriefingAgendaSnapshot, recording: boolean, noteReady: boole
   if (recording) return getCopy().briefing.recording;
   if (noteReady) return getCopy().briefing.noteReady;
   if (row.people_count !== undefined) return getCopy().briefing.peopleCount(row.people_count);
-  return row.people_label;
+  return "";
 }
 
 /**

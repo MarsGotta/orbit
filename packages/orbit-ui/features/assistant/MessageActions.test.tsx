@@ -20,7 +20,7 @@ vi.mock("../../bridge/clipboard", () => ({
 // a fragment of an answer quoted in the composer. Nothing is sent by itself.
 
 function message(id: string, role: ChatMessage["role"], text: string): ChatMessage {
-  return { id, role, text, at_ms: 1_700_000_000_000, streaming: false, voice: null, receipts: [] };
+  return { id, role, text, at_ms: 1_700_000_000_000, streaming: false, voice: null };
 }
 
 function page(items: ChatMessage[], next: AssistantCursor | null = null): MessagesPage {

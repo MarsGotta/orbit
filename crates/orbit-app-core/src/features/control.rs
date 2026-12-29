@@ -12,12 +12,7 @@ pub fn project(input: &FeatureInput<'_>) -> View {
     if let Some(cell) = input.topics.topic(TopicId::Control)
         && let TopicData::Control(knowledge) = &cell.knowledge
     {
-        return Some(Box::new(from_topic(
-            knowledge,
-            input.topics,
-            &cell.freshness,
-            input.copy,
-        )));
+        return Some(Box::new(from_topic(knowledge, &cell.freshness)));
     }
     Some(Box::new(unknown_view(FeatureAvailability::missing(
         input.topics,
@@ -32,9 +27,7 @@ pub fn apply(view: &View, snapshot: &mut AppSnapshot) {
 /// sent a control topic leaves its availability unknown.
 fn from_topic(
     knowledge: &Knowledge<control::Value>,
-    topics: &crate::topics::TopicCache,
     freshness: &TopicFreshness,
-    copy: crate::PresentationCopy,
 ) -> crate::ComputerControlSnapshot {
     let value = match knowledge {
         Knowledge::Present { value, .. } => value,
@@ -52,7 +45,6 @@ fn from_topic(
         Knowledge::Absent { refusal } => (&[][..], refusal.to_string()),
         Knowledge::Unknown { .. } => (&[][..], String::new()),
     };
-    let (engine_tools, engine_tools_error) = engine_tools(topics, copy);
     let folders = folders_snapshot(&value.folders);
     crate::ComputerControlSnapshot {
         folders,
@@ -74,8 +66,6 @@ fn from_topic(
         remaining_steps: 0,
         expires_in_ms: 0,
         engine: engine_snapshot(&value.engine, value.retry_at_ms),
-        engine_tools,
-        engine_tools_error,
         history_error: (!history_detail.is_empty()).then_some(history_detail),
         history: history
             .iter()
@@ -107,8 +97,6 @@ fn unknown_view(availability: FeatureAvailability) -> crate::ComputerControlSnap
         remaining_steps: 0,
         expires_in_ms: 0,
         engine: crate::EngineSnapshot::Unknown,
-        engine_tools: Vec::new(),
-        engine_tools_error: None,
         history_error: None,
         history: Vec::new(),
         folders: crate::AssistantFoldersSnapshot {
@@ -245,36 +233,6 @@ fn includes_screen_recording(permission: &Permission) -> bool {
         permission,
         Permission::ScreenRecording | Permission::ScreenAndAccessibility
     )
-}
-
-fn engine_tools(
-    topics: &crate::topics::TopicCache,
-    copy: crate::PresentationCopy,
-) -> (Vec<String>, Option<String>) {
-    match topics.read(
-        &orbit_core::reads::ReadRequest::EngineTools { cursor: None },
-        TopicId::Control,
-    ) {
-        Some(Knowledge::Present { value, .. }) => {
-            let names = value
-                .items
-                .iter()
-                .map(|item| item.as_str().map(str::to_owned))
-                .collect::<Option<Vec<_>>>();
-            match names {
-                Some(names) => (names, None),
-                None => (
-                    Vec::new(),
-                    Some(copy.detail(&crate::presentation::read_issue(
-                        "read_engine_tools_invalid",
-                        serde_json::json!({}),
-                    ))),
-                ),
-            }
-        }
-        Some(Knowledge::Absent { refusal }) => (Vec::new(), Some(refusal.to_string())),
-        Some(Knowledge::Unknown { .. }) | None => (Vec::new(), None),
-    }
 }
 
 #[cfg(test)]
@@ -433,7 +391,6 @@ mod topic_tests {
         assert_eq!(view.history.len(), 1);
         assert_eq!(view.history[0].outcome, "unknown");
         assert_eq!(view.stage, "", "no stage names on the topic path");
-        assert!(view.engine_tools.is_empty());
     }
 
     #[test]
@@ -527,8 +484,6 @@ mod topic_tests {
             remaining_steps: 0,
             expires_in_ms: 0,
             engine: EngineSnapshot::Starting,
-            engine_tools: vec!["list_apps".into()],
-            engine_tools_error: None,
             history_error: None,
             history: Vec::new(),
             folders: Default::default(),
@@ -536,7 +491,6 @@ mod topic_tests {
         let topics = TopicCache::default();
         let view = project(&input(&snapshot, &topics)).expect("unknown control view");
         assert_eq!(view.engine, EngineSnapshot::Unknown);
-        assert!(view.engine_tools.is_empty());
         assert!(matches!(
             view.availability,
             Some(FeatureAvailability::Unknown { .. })
@@ -586,30 +540,6 @@ mod topic_tests {
     }
 
     #[test]
-    fn engine_tools_read_reaches_the_control_view() {
-        let snapshot = crate::AppSnapshot::empty(1, crate::DaemonConnection::Ready);
-        let mut topics = cache_with_control(ready_head());
-        let request = orbit_core::reads::ReadRequest::EngineTools { cursor: None };
-        assert!(topics.remember_read(
-            &request,
-            TopicId::Control,
-            Knowledge::Present {
-                value: orbit_core::topics::Page {
-                    items: vec![serde_json::json!("list_apps")],
-                    next: None,
-                    total: 1,
-                    revision: 0,
-                    store_version: None,
-                    handed_over_from: None,
-                },
-                as_of_ms: None,
-            }
-        ));
-        let view = project(&input(&snapshot, &topics)).expect("control head must project");
-        assert_eq!(view.engine_tools, ["list_apps"]);
-    }
-
-    #[test]
     fn broken_history_keeps_a_ready_engine_and_names_only_the_history_failure() {
         let snapshot = crate::AppSnapshot::empty(1, crate::DaemonConnection::Ready);
         let mut head = ready_head();
@@ -630,30 +560,6 @@ mod topic_tests {
                 .is_ok_and(|v| v["code"] == "storage_failed")
         }));
         assert!(view.detail.is_empty());
-    }
-
-    #[test]
-    fn failed_engine_tools_read_keeps_its_cause() {
-        let snapshot = crate::AppSnapshot::empty(1, crate::DaemonConnection::Ready);
-        let mut topics = cache_with_control(ready_head());
-        let request = orbit_core::reads::ReadRequest::EngineTools { cursor: None };
-        assert!(topics.remember_read(
-            &request,
-            TopicId::Control,
-            Knowledge::Absent {
-                refusal: Refusal::StorageFailed {
-                    operation: orbit_core::refusal::Operation::Storage,
-                    cause: None,
-                },
-            }
-        ));
-        let view = project(&input(&snapshot, &topics)).expect("control head must project");
-        assert!(view.engine_tools.is_empty());
-        assert!(view.engine_tools_error.as_deref().is_some_and(|cause| {
-            serde_json::from_str::<serde_json::Value>(cause)
-                .is_ok_and(|v| v["code"] == "storage_failed")
-        }));
-        assert_eq!(view.engine, EngineSnapshot::Ready { tools: 5 });
     }
 
     fn projected_engine(

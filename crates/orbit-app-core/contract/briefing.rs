@@ -132,7 +132,6 @@ app_type! {
         pub start_ms: i64,
         pub title: String,
         pub color: String,
-        pub people_label: String,
         pub minutes: u16,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(optional)]

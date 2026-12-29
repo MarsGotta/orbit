@@ -22,7 +22,6 @@ const answer = {
   at_ms: 0,
   streaming: false,
   voice: null,
-  receipts: [],
   ui: {
     id: "10000000-0000-4000-8000-000000000001",
     catalog_version: "1.12.0",

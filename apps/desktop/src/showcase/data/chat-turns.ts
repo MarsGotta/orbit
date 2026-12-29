@@ -184,13 +184,6 @@ export const voiceMessages: ChatMessage[] = [
     role: "assistant",
     text: "Hecho: mañana a las **10:00** tienes «Llamar a Sara: formación de Ribera Playa» en Recordatorios.",
     at_ms: NOW - 12 * 60_000 + 6_000,
-    receipts: [
-      {
-        kind: "reminder",
-        label: "Creé un recordatorio para mañana a las 10:00",
-        path: "reminders/sara",
-      },
-    ],
   }),
   message({
     id: "v3",

@@ -22,7 +22,6 @@ it("Hoy's agenda formats both local 02:30s of the clock change", () => {
       title: "Guardia",
       start_ms,
       color: "accent",
-      people_label: "",
       minutes: 30,
     })),
   };
@@ -63,7 +62,6 @@ it("Hoy's agenda uses the same time format as the calendar", () => {
         title: "Daily",
         start_ms: at,
         color: "accent",
-        people_label: "",
         minutes: 30,
       },
     ],

@@ -39,7 +39,6 @@ const question: ChatMessage = {
   at_ms: at(21, 11, 58),
   streaming: false,
   voice: null,
-  receipts: [],
 };
 const limited = { ...PHOBOS, limit: { until_ms: RESETS } };
 const notice = {

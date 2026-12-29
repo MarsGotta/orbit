@@ -105,7 +105,6 @@ describe("the agent of a conversation", () => {
       at_ms: 1_700_000_000_000,
       streaming: false,
       voice: null,
-      receipts: [],
     };
     render(
       <CopyProvider name="Atlas">
@@ -236,7 +235,6 @@ describe("«Escuchar» and the agents' voices", () => {
     at_ms: 1_700_000_000_000,
     streaming: false,
     voice: null,
-    receipts: [],
   };
 
   async function offersListening(agents: Agent[], agentId?: string): Promise<boolean> {

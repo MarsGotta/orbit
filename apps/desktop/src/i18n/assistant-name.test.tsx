@@ -109,7 +109,6 @@ it("uses the configured name in chat, notes, permissions and notices, preserving
     copy.settings.pairAgainWarning,
     copy.fullControl.noHistory,
     meeting.ask,
-    meeting.fieldLabel,
     meeting.panelLabel,
     meeting.thinking,
     meeting.responding,

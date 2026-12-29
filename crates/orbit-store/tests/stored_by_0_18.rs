@@ -6,6 +6,7 @@
 //! `tests/fixtures/store-0.18.0` was written once by `Store::open` at the
 //! 0.18.0 tag with the values below and key `[0x5a; 32]`; the database is
 //! named `database.fixture` because the repository ignores `*.sqlite*`.
+use orbit_core::DurableState;
 use orbit_store::{JobState, Store};
 use serde_json::{Value, json};
 use std::{error::Error, fs, os::unix::fs::PermissionsExt, path::Path};
@@ -92,4 +93,73 @@ fn the_reader_opens_a_store_written_by_0_18_and_reads_it_back() -> TestResult {
         reader.get_job("fixture-job")?,
         reader.read_chunk("fixture-chunk")?,
     )
+}
+
+/// Fields 0.18.8 sent to its window that no later version has. Its saved state
+/// held none of them, and one that does loads all the same: what is left over
+/// is ignored, never a reason to refuse the state.
+#[test]
+fn a_state_saved_by_0_18_8_with_fields_since_removed_still_loads() -> TestResult {
+    let mut saved = json!({
+        "schema": 1, "generation": 9, "privacy_stopped": false,
+        "connection": "online", "session_id": "ses-lyra", "active_request": "turn-1",
+        "turn": {
+            "user": {
+                "id": "turn-1", "role": "user", "complete": true, "at_ms": 1_790_000_002_000_i64,
+                "text": "¿Qué dijo Vega del plan de Lyra?"
+            },
+            "answer": {
+                "id": "turn-1:assistant", "role": "assistant", "complete": false,
+                "at_ms": 1_790_000_002_500_i64, "text": "Que se "
+            }
+        },
+        "recording": {
+            "id": "rec-lyra", "title": "Plan de Lyra", "started_at_ms": 1_790_000_001_000_i64,
+            "ended_at_ms": null, "expires_at_ms": 1_790_014_401_000_i64,
+            "application_pid": null, "audio": "system", "phase": "recording",
+            "sealed_chunks": 3, "gaps": 0, "finalizing_since_ms": null
+        },
+        "voice_active": false, "call": null, "pending_approval": null,
+        "capabilities": {
+            "native_helper": true, "microphone": true, "screen_audio": true,
+            "accessibility": false, "wake_word": false
+        },
+        "notice": null, "pending_jobs": 0
+    });
+    let expected: DurableState = serde_json::from_value(saved.clone())?;
+    let receipt = json!([{"kind": "read", "label": "Leí una nota", "path": "notes/rec-lyra"}]);
+    for (at, field, value) in [
+        ("/turn/user", "receipts", json!([])),
+        ("/turn/answer", "receipts", receipt),
+        ("/recording", "ends_at_ms", json!(1_790_014_401_000_i64)),
+        ("/recording", "limit_minutes", json!(240)),
+        ("", "engine_tools", json!(["list_apps"])),
+        ("", "engine_tools_error", json!("storage_failed")),
+        (
+            "",
+            "agenda",
+            json!([{"event_id": "evt-1", "people_label": "Vega y Ada"}]),
+        ),
+        (
+            "",
+            "transcription_settings",
+            json!({"model": "mai", "key_configured": true}),
+        ),
+    ] {
+        saved.pointer_mut(at).ok_or("the saved state lost a part")?[field] = value;
+    }
+
+    let directory = tempfile::tempdir()?;
+    copy_of_fixture(directory.path())?;
+    let mut store = Store::open(directory.path(), KEY)?;
+    store.save_snapshot(&saved)?;
+    drop(store);
+    let store = Store::open(directory.path(), KEY)?;
+    let loaded: DurableState = store
+        .load_snapshot()?
+        .ok_or("the state saved by 0.18.8 is missing")?;
+    assert_eq!(loaded, expected);
+    let recording = loaded.capture.recording.ok_or("the recording was lost")?;
+    assert_eq!(recording.title, "Plan de Lyra");
+    Ok(())
 }

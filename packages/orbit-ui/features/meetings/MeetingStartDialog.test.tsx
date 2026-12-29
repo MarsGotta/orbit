@@ -28,7 +28,6 @@ function view(change: Record<string, unknown> = {}, meeting: Record<string, unkn
     meeting: {
       phase: "idle",
       recording_id: null,
-      limit_minutes: 240,
       applications: [
         { name: "Orbit Pruebas", pid: 4242 },
         { name: "Llamadas Norte", pid: 5151 },
