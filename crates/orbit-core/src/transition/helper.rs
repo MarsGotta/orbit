@@ -33,6 +33,41 @@ pub(super) fn calendar(capabilities: &mut Capabilities, authorization: CalendarA
     capabilities.calendar = Some(authorization);
 }
 
+/// What the helper says of the voice processing and the calendars.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HelperCapability {
+    /// What it reported; `None` is what it did not say.
+    VoiceProcessing {
+        supported: Option<bool>,
+        available: Option<bool>,
+        playback_reference: Option<bool>,
+    },
+    /// How many calendars there are; `None` while they are not known.
+    Calendars(Option<u32>),
+}
+
+pub(super) fn capability(capabilities: &mut Capabilities, observed: HelperCapability) {
+    match observed {
+        HelperCapability::VoiceProcessing {
+            supported,
+            available,
+            playback_reference,
+        } => {
+            for (kept, said) in [
+                (&mut capabilities.voice_processing_supported, supported),
+                (&mut capabilities.voice_processing_available, available),
+                (
+                    &mut capabilities.playback_reference_available,
+                    playback_reference,
+                ),
+            ] {
+                *kept = said.unwrap_or(*kept);
+            }
+        }
+        HelperCapability::Calendars(count) => capabilities.calendars = count,
+    }
+}
+
 /// The helper did not take a stop: it is not there to take anything else.
 pub(super) fn stop_undelivered(capabilities: &mut Capabilities) {
     capabilities.native_helper = false;

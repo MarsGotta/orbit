@@ -77,6 +77,31 @@ answer the same way. A domain uses another only through its handle and its
 types; `scripts/check/boundaries.toml` lists the edges between domains, here
 and in `orbit-core`'s `transition/`, and the gate refuses new ones.
 
+The state changes only through the kernel. Which way in depends on whether
+what happened can still be refused:
+
+- `apply` carries an order out: something asked here that the core may refuse,
+  or that has effects or changes the authority. It waits for the disk when
+  losing the change would lose data or authority, and undoes an order the disk
+  refuses.
+- `observe` takes a fact: lost audio, a sealed fragment, what the helper or
+  the hub says. It is synchronous, so the audio's path can use it, is saved
+  soon and is never undone. It refuses, logs and returns as an error an event
+  with effects or a change of authority. `adopt_fact` is the same without the
+  save, inside a decision or a stop that saves later.
+- `say` says a notice. It decides nothing, so it is not an event; the next
+  decision saves it.
+
+Stops are the exception (`daemon/stops.rs`): they adopt the core's decision
+before anything is saved or retired, because a disk that refuses must not keep
+the microphone open. While the daemon starts there is no kernel yet:
+`startup/service.rs` takes a stop on its own copy of the state.
+
+Elsewhere the state can only be read: `daemon/kernel/held.rs` does not let a
+write compile. The functions it offers to change it, the files that use them
+and why are in `scripts/check/boundaries.toml`, which the gate checks. The
+views (`State::views`), shown and never saved, belong to each domain.
+
 ## Boundaries and contracts
 
 | Boundary | Transport | Contract |

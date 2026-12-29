@@ -100,7 +100,7 @@ impl Runtime {
         // A second door into the closure finds the link already offline:
         // the first one's view is kept.
         self.online_at_close |= self.state.connection() == Connection::Online;
-        self.state = decision.state.clone();
+        self.state.adopt_stop(decision.state.clone());
         if let Err(error) = self
             .request_full_audio_stop(super::audio::FullStop::Cut)
             .await

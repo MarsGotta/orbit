@@ -213,7 +213,7 @@ impl Runtime {
     /// one that fails is recorded and the drain is abandoned so the audio
     /// that arrived is kept locally.
     async fn halt(&mut self, decision: orbit_core::Decision, voice: CallStopVoice) {
-        self.state = decision.state.clone();
+        self.state.adopt_stop(decision.state.clone());
         let interrupted_request = self.state.durable.assistant.active_request.clone();
         let persisted_before_effects = self.state.clone();
         let snapshot_failed =

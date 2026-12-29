@@ -1230,6 +1230,11 @@ async fn the_calendar_list_is_joined_whatever_its_length() -> Result<()> {
     page_two["after_index"] = json!(200);
     ack(&mut runtime, &second, page_two).await?;
     assert_eq!(runtime.state.capabilities().calendars, Some(300));
+    // Another helper has not counted them yet.
+    runtime
+        .native_event(json!({"event":"ready","capabilities":["calendar"]}))
+        .await?;
+    assert_eq!(runtime.state.capabilities().calendars, None);
     Ok(())
 }
 

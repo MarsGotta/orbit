@@ -125,7 +125,7 @@ impl MainLoop<'_> {
         } else {
             let refusal = result.err().map(|error| refusal_from_error(&error));
             let status = matches!(command, Command::Status | Command::PrivacyStop)
-                .then(|| DaemonStatus::from(&runtime.state));
+                .then(|| DaemonStatus::from(&*runtime.state));
             let epoch = Some(board.epoch().to_owned());
             let response = command_response(id, status, refusal, epoch, board.revisions());
             record_ipc_reply_loss(reply.send(response), command, runtime.diagnostics.as_ref());

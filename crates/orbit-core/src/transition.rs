@@ -28,9 +28,10 @@ mod privacy;
 mod stops;
 mod voice_call;
 
-pub use assistant::AssistantState;
 pub(crate) use assistant::next_queued;
+pub use assistant::{AssistantState, HubObserved, HubTurn, HubTurnState};
 pub use capture::{CaptureGap, CaptureState, SealedChunk, SealedRecord};
+pub use helper::HelperCapability;
 pub use hub_link::HubLinkState;
 pub use privacy::PrivacyState;
 pub use voice_call::VoiceState;
@@ -195,6 +196,11 @@ pub enum Event {
     /// unknown, and the stop is kept.
     HelperLatched,
     LocalRearm,
+    /// What the hub says of the open conversation: its turn, or its receipt
+    /// for an answer.
+    HubObserved(HubObserved),
+    /// The store's jobs still to deliver.
+    JobsCounted(u64),
     HelperReady,
     HelperLost,
     PermissionObserved {
@@ -204,6 +210,9 @@ pub enum Event {
         calendar: crate::calendar::CalendarAuthorization,
     },
     CalendarAuthorization(crate::calendar::CalendarAuthorization),
+    /// What else the helper says this Mac can do. Observations, never a
+    /// grant.
+    CapabilityObserved(HelperCapability),
     HelperStopUndelivered,
     Tick,
     /// A failed chat turn, carrying the hub code rather than its message,
@@ -363,10 +372,9 @@ pub fn decide(state: &State, event: Event, now_ms: i64) -> Result<Decision, Refu
 }
 
 /// Each event to the domain that owns it: `a` is the assistant's part, `c`
-/// the capture's, `v` the microphone's (`voice_call`) and `h` the helper's.
+/// the capture's and `v` the microphone's (`voice_call`).
 fn route(n: &mut DurableState, views: &mut Views, e: Event, cx: &mut Step) -> Result<(), Refusal> {
-    let (a, c) = (&mut n.assistant, &mut n.capture);
-    let (v, h) = (&mut n.voice, &mut n.capabilities);
+    let (a, c, v) = (&mut n.assistant, &mut n.capture, &mut n.voice);
     match e {
         Event::Connecting => hub_link::connecting(&mut n.link, cx)?,
         Event::Connect(connection) => stops::connect(n, connection, cx),
@@ -376,7 +384,10 @@ fn route(n: &mut DurableState, views: &mut Views, e: Event, cx: &mut Step) -> Re
         | Event::HelperLost
         | Event::PermissionObserved { .. }
         | Event::CalendarAuthorization(_)
-        | Event::HelperStopUndelivered) => helper::event(h, event),
+        | Event::HelperStopUndelivered) => helper::event(&mut n.capabilities, event),
+        Event::CapabilityObserved(seen) => helper::capability(&mut n.capabilities, seen),
+        Event::HubObserved(seen) => assistant::hub_observed(a, seen, cx),
+        Event::JobsCounted(jobs) => n.pending_jobs = jobs,
         Event::Session { id, agent_id } => assistant::session(a, id, agent_id, cx),
         Event::NewSession { agent_id } => assistant::new_session(a, agent_id, cx),
         Event::OpenSession { id, agent_id } => assistant::open_session(a, id, agent_id, cx),

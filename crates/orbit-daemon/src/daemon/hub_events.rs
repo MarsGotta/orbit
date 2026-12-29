@@ -237,7 +237,7 @@ impl Runtime {
         }
         let frame_id = frame.id.as_deref();
         match frame.kind {
-            HubEventKind::StateSnapshot(data) => self.reconcile_typed_snapshot(&data).await?,
+            HubEventKind::StateSnapshot(data) => self.reconcile_typed_snapshot(&data)?,
             HubEventKind::InteractionResolved(data) => {
                 self.interaction_result_typed(true, frame_id, &data).await?
             }

@@ -321,7 +321,10 @@ impl Runtime {
     /// capture commands it can emit.
     pub(super) fn maintain_state(&mut self) -> impl std::future::Future<Output = Result<()>> + '_ {
         Box::pin(async move {
-            self.state.durable.pending_jobs = self.reader.pending_job_count()?;
+            let jobs = self.reader.pending_job_count()?;
+            if jobs != self.state.durable.pending_jobs {
+                self.observe(Event::JobsCounted(jobs))?;
+            }
             Box::pin(self.schedule_upload()).await?;
             // A voice note whose seal failed is still only in memory, and
             // nothing else comes back for it: its seal is retried like a

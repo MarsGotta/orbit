@@ -14,12 +14,19 @@ English and Spanish; labels quoted below may use either language.
   one taken out with «Quitar» came back.
 - An answer that has ended ends on your Mac even when its disk refuses to
   write: the conversation used to go on showing it as under way.
+- After reconnecting, a question the assistant is waiting for you to answer is
+  shown even when your Mac's disk refuses to write. It stayed hidden until the
+  next reconnection.
+- When the disk refuses to save a voice note, or the start or the end of a
+  recording, Orbit no longer finds it after a restart as if it had been taken.
 
 ### Changed
 
 - What cannot be lost (a stop, a recording, a call, a voice note, what you
   queue) is written to disk at once instead of waiting up to a quarter of a
   second for its turn, so the app answers sooner.
+- A call or a recording does not wait for the disk when some audio is lost or
+  you stop speaking, so a slow disk no longer holds up the audio.
 
 ## [0.18.8] - 2026-12-28
 

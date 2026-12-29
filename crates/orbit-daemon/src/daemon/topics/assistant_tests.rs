@@ -378,7 +378,7 @@ async fn a_turn_and_its_work_at_their_ceilings_fit_the_topic() {
     };
     let directory = tempfile::tempdir().unwrap();
     let (mut runtime, _helper) = crate::daemon::audio::tests::fixture(directory.path()).unwrap();
-    runtime.state = turn_state(
+    *runtime.state = turn_state(
         &"\"".repeat(orbit_core::MAX_TEXT_BYTES),
         &"\n".repeat(orbit_core::MAX_TEXT_BYTES * 3),
     );

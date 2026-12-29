@@ -59,8 +59,8 @@ struct ApplicationRow {
 
 impl Runtime {
     pub(super) fn refresh_audio_sources(&mut self) -> Result<()> {
-        self.state.views.audio_sources.clear();
-        self.state.views.audio_sources_unavailable = None;
+        self.state.views_mut().audio_sources.clear();
+        self.state.views_mut().audio_sources_unavailable = None;
         self.audio.inventory.audio_source_requests.clear();
         self.audio.inventory.audio_source_observed = false;
         if self.state.privacy_stopped() || !self.state.capabilities().native_helper() {
@@ -89,7 +89,7 @@ impl Runtime {
                         total_reads: total_reads as u64,
                     },
                 };
-                self.state.views.audio_sources_unavailable = Some(cause.clone());
+                self.state.views_mut().audio_sources_unavailable = Some(cause.clone());
                 return Err(cause.into());
             }
             self.helper.record_pending(&command);
@@ -138,8 +138,8 @@ impl Runtime {
             // partial list never passes for the complete one.
             Ok(_) if self.state.views.audio_sources_unavailable.is_some() => {}
             Ok(rows) => {
-                self.state.views.audio_sources.extend(rows);
-                self.state.views.audio_sources.sort_by(|left, right| {
+                self.state.views_mut().audio_sources.extend(rows);
+                self.state.views_mut().audio_sources.sort_by(|left, right| {
                     left.application_name
                         .cmp(&right.application_name)
                         .then_with(|| left.application_pid.cmp(&right.application_pid))
@@ -156,8 +156,8 @@ impl Runtime {
             }
             Err(cause) => {
                 let text = cause.to_string();
-                self.state.views.audio_sources.clear();
-                self.state.views.audio_sources_unavailable = Some(cause);
+                self.state.views_mut().audio_sources.clear();
+                self.state.views_mut().audio_sources_unavailable = Some(cause);
                 self.contain_coded(
                     orbit_core::privacy_stop::StopCause::AudioInventoryUnverifiable,
                     &code,
@@ -213,8 +213,8 @@ impl Runtime {
     pub(super) fn clear_audio_sources(&mut self) {
         self.audio.inventory.audio_source_requests.clear();
         self.audio.inventory.audio_source_observed = false;
-        self.state.views.audio_sources.clear();
-        self.state.views.audio_sources_unavailable = None;
+        self.state.views_mut().audio_sources.clear();
+        self.state.views_mut().audio_sources_unavailable = None;
     }
 }
 

@@ -5,6 +5,9 @@ use crate::hub::HubEvent;
 use orbit_core::notice::{DataValue, NoticeCode, NoticeKey, Token};
 use orbit_core::protocol::Command;
 
+#[path = "interaction_rules_tests.rs"]
+mod rules;
+
 /// A cause is no longer a sentence in the notice; it is logged in
 /// `daemon.log` under the turn's op. The fixture logs there.
 fn logging(runtime: &mut Runtime, directory: &std::path::Path) {
@@ -34,7 +37,7 @@ fn datum(runtime: &Runtime, key: NoticeKey) -> Option<DataValue> {
 impl Runtime {
     async fn reconcile_snapshot(&mut self, value: &Value) -> Result<()> {
         let snapshot = serde_json::from_value(value.clone())?;
-        self.reconcile_typed_snapshot(&snapshot).await
+        self.reconcile_typed_snapshot(&snapshot)
     }
 
     async fn interaction_result(&mut self, event: &str, frame: &Value) -> Result<()> {

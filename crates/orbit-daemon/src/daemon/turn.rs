@@ -31,7 +31,7 @@ impl Runtime {
     /// that said it, and everything from here belongs to `op`.
     pub(super) fn begin_turn(&mut self, op: Op, source: ReportSource) {
         self.report_notices();
-        self.state.durable.notice_log.begin_turn(op.clone());
+        self.state.begin_notices(op.clone());
         self.turn = Turn {
             op,
             source,
@@ -89,7 +89,7 @@ impl Runtime {
 
     /// Says a notice of this turn.
     pub(super) fn say(&mut self, notice: impl Into<Notice>) {
-        self.state.set_notice(self.scoped(notice));
+        self.state.keep_notice(self.scoped(notice));
         self.report_notices();
     }
 

@@ -127,8 +127,8 @@ impl Runtime {
         let command_id = format!("source-list-{operation_id}");
         let command = crate::native::command("screen_sources", json!({"id":command_id}))
             .map_err(SourceStartError::NativeCommand)?;
-        self.state.views.source_inventory = None;
-        self.state.views.source_receipt = None;
+        self.state.views_mut().source_inventory = None;
+        self.state.views_mut().source_receipt = None;
         self.sources.last_failure = None;
         self.sources.inventory_deadline = None;
         self.source_progress(
@@ -192,9 +192,9 @@ impl Runtime {
         };
         intent.validate()?;
         // Retire the entire local inventory before dispatch, not after a reply.
-        self.state.views.source_inventory = None;
+        self.state.views_mut().source_inventory = None;
         self.sources.inventory_deadline = None;
-        self.state.views.source_receipt = None;
+        self.state.views_mut().source_receipt = None;
         self.source_progress(&intent.id, SourceStage::Capturing, detail);
         let command_id = format!("source-capture-{}", intent.id);
         let result = crate::native::command(
@@ -243,7 +243,7 @@ impl Runtime {
             .inventory_deadline
             .is_none_or(|deadline| Instant::now() >= deadline)
         {
-            self.state.views.source_inventory = None;
+            self.state.views_mut().source_inventory = None;
             bail!("The selection expired; list windows again and choose one");
         }
         let inventory = self
@@ -261,7 +261,7 @@ impl Runtime {
     }
 
     fn source_progress(&mut self, operation_id: &str, stage: SourceStage, detail: &str) {
-        self.state.views.source_request = Some(SourceProgress {
+        self.state.views_mut().source_request = Some(SourceProgress {
             id: operation_id.into(),
             stage: stage.clone(),
             detail: detail.into(),
@@ -326,7 +326,7 @@ impl Runtime {
         cause: &str,
         _explanation: &str,
     ) -> Result<()> {
-        self.state.views.source_inventory = None;
+        self.state.views_mut().source_inventory = None;
         self.sources.inventory_deadline = None;
         let mut close_result = Ok(());
         if let Some(operation) = self.sources.operation.as_ref().cloned() {
@@ -379,7 +379,7 @@ impl Runtime {
     }
 
     pub(super) fn cancel_sources_volatile(&mut self) {
-        self.state.views.source_inventory = None;
+        self.state.views_mut().source_inventory = None;
         self.sources.inventory_deadline = None;
         // Release the remote requests, and their uploads, with the source's
         // recorded cause, if one closed, or the explicit cancellation cause
@@ -394,7 +394,7 @@ impl Runtime {
             .is_some_and(|deadline| Instant::now() >= deadline)
         {
             self.sources.inventory_deadline = None;
-            self.state.views.source_inventory = None;
+            self.state.views_mut().source_inventory = None;
             if let Some(progress) = &self.state.views.source_request
                 && progress.stage == SourceStage::Available
             {

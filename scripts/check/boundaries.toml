@@ -43,3 +43,56 @@ meeting_question = ["assistant", "audio", "capture_handle"]
 recording_notes = ["capture_handle"]
 sources = ["assistant", "helper"]
 transfers = ["capture_handle", "recording_notes"]
+
+# Who may change the daemon's state outside the kernel. It does not compile
+# but through the functions of `held`, and each use of one is here with its
+# reason. The state of a daemon that is still starting is not in it: there is
+# no kernel yet, and `startup/service.rs` takes a stop on its own copy.
+[doors]
+crate = "crates/orbit-daemon"
+held = "crates/orbit-daemon/src/daemon/kernel/held.rs"
+
+[[doors.uses]]
+function = "from_start"
+file = "crates/orbit-daemon/src/daemon/runtime_build.rs"
+reason = "The runtime is born here, with the state the start recovered."
+
+[[doors.uses]]
+function = "adopt_stop"
+file = "crates/orbit-daemon/src/daemon/stops.rs"
+reason = """`halt` carries a stop out whatever the disk says: a refused \
+snapshot must not undo it."""
+
+[[doors.uses]]
+function = "adopt_stop"
+file = "crates/orbit-daemon/src/daemon/stops/cuts.rs"
+reason = """Orbit closing: the state is closed before the audio stops, so \
+nothing opens again on the way out."""
+
+[[doors.uses]]
+function = "adopt_stop"
+file = "crates/orbit-daemon/src/daemon/stops/user_stop.rs"
+reason = """The person's stop latches before any write or retirement: a \
+stuck disk must not keep the microphone open."""
+
+[[doors.uses]]
+function = "keep_notice"
+file = "crates/orbit-daemon/src/daemon/turn.rs"
+reason = """`say`: a notice decides nothing, so it is not an event; it is \
+said with the turn's op and reported at once."""
+
+[[doors.uses]]
+function = "begin_notices"
+file = "crates/orbit-daemon/src/daemon/turn.rs"
+reason = "Each turn of the loop gives its op to what is said in it."
+
+[[doors.uses]]
+function = "log_notice"
+file = "crates/orbit-daemon/src/daemon/audio/voice.rs"
+reason = """A cancelled voice note closes its own op in the log, without \
+taking the place of the notice that says why it was cancelled."""
+
+[[doors.everywhere]]
+function = "views_mut"
+reason = """The views are what the app is shown and nobody saves: each \
+domain writes its own."""

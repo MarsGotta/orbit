@@ -44,7 +44,7 @@ impl Runtime {
         // The latch and the helper order precede every store write in
         // retirement and halt. A stuck writer must not keep the Mac's
         // microphone open or let a late frame restart this generation.
-        self.state = decision.state.clone();
+        self.state.adopt_stop(decision.state.clone());
         if let Err(error) = self
             .execute_retire_plan(
                 plan,
@@ -193,7 +193,7 @@ impl Runtime {
         // The attribution is the control the user pressed, independent of whether
         // the writer subsequently responds within the retirement budget.
         match decide(&self.state, privacy_event(&origin), now()) {
-            Ok(decision) => self.state = decision.state,
+            Ok(decision) => self.state.adopt_stop(decision.state),
             Err(error) => {
                 self.log(
                     "privacy_stop_attribution_failed",

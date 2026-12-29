@@ -111,7 +111,7 @@ impl Runtime {
         settings.device_id = Some(device_id);
         self.paths.save_settings(&settings)?;
         self.settings = settings;
-        self.state.views.account = Some(account_summary(&self.settings));
+        self.state.views_mut().account = Some(account_summary(&self.settings));
         self.link.token = Some(token);
         self.restart_hub_connection().await?;
         self.say(NoticeCode::Paired);

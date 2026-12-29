@@ -100,7 +100,7 @@ pub(in crate::daemon) fn fixture(
             // No client: a test that wants one points it at a fake Sentry.
             error_reports: Default::default(),
             turn: crate::daemon::turn::Turn::fresh(orbit_core::notice::ReportSource::Daemon),
-            state,
+            state: crate::daemon::kernel::Held::from_start(state),
             reader,
             turn_watch,
             voice_audio_reader,

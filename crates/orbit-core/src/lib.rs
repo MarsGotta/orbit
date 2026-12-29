@@ -57,7 +57,8 @@ pub use pending_voice::{
     PendingVoiceNote, SHORT_REFUSED_VOICE_MS, VoiceNoteConversation, omit_voice_failure,
 };
 pub use transition::{
-    CaptureGap, Decision, Effect, Event, QueueEvent, SealedChunk, SealedRecord, decide,
+    CaptureGap, Decision, Effect, Event, HelperCapability, HubObserved, HubTurn, HubTurnState,
+    QueueEvent, SealedChunk, SealedRecord, decide,
 };
 pub use voice::{CallOrigin, CallPhase, CallState};
 

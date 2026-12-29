@@ -1,37 +1,9 @@
-//! The hub's snapshot of the conversation: the open conversation's turn and
-//! its pending question are adopted from it, never from an older revision.
+//! The hub's snapshot of the conversation, translated for the core, which
+//! decides what turn and what question stay open (`HubObserved`). Here is
+//! what belongs to the link: the revisions, the bounds, the conversations
+//! that wait and the turns interrupted on this Mac.
 use super::*;
-
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub(super) enum TurnState {
-    Idle,
-    Submitting,
-    Streaming,
-    Interrupting,
-    Completed,
-    Failed,
-    OutcomeUnknown,
-}
-
-impl TurnState {
-    fn keeps_response_visible(self) -> bool {
-        match self {
-            Self::Idle => false,
-            Self::Submitting => true,
-            Self::Streaming => true,
-            // Orbit has already applied the local interrupt and discarded the
-            // request identity. The hub may still observe a terminal upstream
-            // event, but it is the answer the person chose to interrupt.
-            Self::Interrupting => false,
-            Self::Completed => false,
-            Self::Failed => false,
-            // The hub makes this state terminal and forbids a resend. There is
-            // no response known safe to attach to the selected conversation.
-            Self::OutcomeUnknown => false,
-        }
-    }
-}
+use orbit_core::{HubTurn, HubTurnState};
 
 /// The first pending question of a snapshot, as the Mac admits it: its
 /// request id, its state and kind, and its text within their bounds.
@@ -82,7 +54,7 @@ impl Runtime {
         Option<(
             String,
             &'a orbit_core::wire::hub::SnapshotSession,
-            TurnState,
+            HubTurnState,
         )>,
     > {
         let revision = snapshot.revision;
@@ -108,20 +80,15 @@ impl Runtime {
             // Omitted sessions are not proof of completion or loss of ownership.
             return Ok(None);
         };
-        if self
-            .state
-            .durable
-            .assistant
-            .active_request
-            .as_deref()
-            .is_some_and(|active| session.turn_id.as_deref() != Some(active))
-        {
-            // A snapshot emitted just before our new command reached the hub
-            // must not erase that command's locally admitted identity.
+        let assistant = &self.state.durable.assistant;
+        if assistant.awaits_another_turn(session.turn_id.as_deref()) {
+            // A snapshot emitted just before our new command reached the hub:
+            // it decides nothing, nor does it make a later one old.
             return Ok(None);
         }
         let raw_status = &session.status;
-        let Ok(turn_state) = serde_json::from_value::<TurnState>(Value::String(raw_status.clone()))
+        let Ok(turn_state) =
+            serde_json::from_value::<HubTurnState>(Value::String(raw_status.clone()))
         else {
             // The hub runs from `main` and the Mac from its last release, so a
             // newer hub may publish a state this version does not know (the
@@ -138,7 +105,7 @@ impl Runtime {
         Ok(Some((selected, session, turn_state)))
     }
 
-    pub(in crate::daemon) async fn reconcile_typed_snapshot(
+    pub(in crate::daemon) fn reconcile_typed_snapshot(
         &mut self,
         snapshot: &SnapshotData,
     ) -> Result<()> {
@@ -146,14 +113,6 @@ impl Runtime {
         let Some((selected, session, turn_state)) = self.snapshot_turn(snapshot)? else {
             return Ok(());
         };
-        let revision = snapshot.revision;
-        let snapshot_turn_id = session.turn_id.as_deref();
-        let was_interrupted = snapshot_turn_id.is_some_and(|turn_id| {
-            self.assistant
-                .interrupted_turns
-                .contains(&selected, turn_id)
-        });
-        let mut next = self.state.clone();
         let pending = &session.pending;
         if pending.len() > 128 {
             bail!(
@@ -161,46 +120,42 @@ impl Runtime {
                 pending.len()
             );
         }
-        next.durable.assistant.pending_approval = None;
-        if turn_state.keeps_response_visible() && !was_interrupted {
+        let mut turn = HubTurn {
+            interrupted: session.turn_id.as_deref().is_some_and(|turn_id| {
+                self.assistant
+                    .interrupted_turns
+                    .contains(&selected, turn_id)
+            }),
+            session_id: selected,
+            turn_id: session.turn_id.clone(),
+            state: turn_state,
+            said: None,
+            question: None,
+            questions: pending.len(),
+        };
+        if turn.is_open() {
             let turn_id = session
                 .turn_id
                 .as_deref()
                 .context("Active turn has no identity")?;
             uuid::Uuid::parse_str(turn_id).context("Incompatible turn identity")?;
-            next.durable.assistant.active_request = Some(turn_id.into());
-            if let Some(turn) = &session.turn {
-                next.durable.assistant.turn = Some(recovered_turn(turn, turn_id)?);
-            }
-            self.assistant.retry = retry_activity(session.retry.as_deref());
-            if let Some(question) = pending.first() {
-                next.durable.assistant.pending_approval = Some(recovered_approval(question)?);
-                next.set_notice(
-                    self.scoped(
-                        Notice::new(NoticeCode::ApprovalsRecovered)
-                            .with(NoticeKey::Count, pending.len()),
-                    ),
-                );
-            }
-        } else {
-            if turn_state == TurnState::OutcomeUnknown
-                && next.durable.assistant.active_request.is_some()
-            {
-                // Otherwise the last thing said would stay «Deimos está
-                // pensando…» for a turn the hub will never finish.
-                next.set_notice(self.scoped(NoticeCode::AssistantOutcomeUnknown));
-            }
-            next.durable.assistant.active_request = None;
-            self.assistant.retry = None;
+            let said = session.turn.as_ref();
+            turn.said = said.map(|said| recovered_turn(said, turn_id)).transpose()?;
+            turn.question = pending.first().map(recovered_approval).transpose()?;
         }
-        self.persisted.save(&self.store_actor, &next).await?;
-        if !turn_state.keeps_response_visible()
-            && let Some(turn_id) = snapshot_turn_id
+        let retry = session.retry.as_deref().filter(|_| turn.is_open());
+        self.assistant.retry = retry_activity(retry);
+        if !turn_state.may_answer()
+            && let Some(turn_id) = turn.turn_id.as_deref()
         {
-            self.assistant.interrupted_turns.forget(&selected, turn_id);
+            self.assistant
+                .interrupted_turns
+                .forget(&turn.session_id, turn_id);
         }
-        self.state = next;
-        self.assistant.observe_snapshot_revision(revision);
+        // It has happened at the hub: a disk that refuses it does not make
+        // it otherwise, and hides no question that waits for an answer.
+        self.observe(Event::HubObserved(HubObserved::Turn(Box::new(turn))))?;
+        self.assistant.observe_snapshot_revision(snapshot.revision);
         Ok(())
     }
 }

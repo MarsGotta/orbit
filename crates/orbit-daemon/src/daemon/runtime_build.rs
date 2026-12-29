@@ -78,7 +78,7 @@ pub(super) fn build_runtime(boot: Boot, recovered: Recovered<'_>) -> Result<Buil
         work_events,
         persisted: kernel::Persisted::new(&state),
         transfers: transfers::TransfersHandle::default(),
-        state,
+        state: kernel::Held::from_start(state),
         reader,
         turn_watch,
         voice_audio_reader,
