@@ -17,7 +17,6 @@ const inCall = (base: Views): Views => ({
         text: "",
         at_ms: NOW - 20_000,
         streaming: false,
-        receipts: [],
         voice: {
           duration_ms: 3_000,
           transcript: "¿Qué hotel va peor comparado con septiembre?",

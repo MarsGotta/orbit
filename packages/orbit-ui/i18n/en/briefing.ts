@@ -59,7 +59,6 @@ const base = {
     paused: "Paused",
     recordingHint:
       "Jot down anything you don’t want to forget while recording. Orbit will use it to write the note.",
-    recordsUntil: (clock: string) => `Records until ${clock}`,
     privateNotes: "Write in my private notes",
     finish: "End",
     during: "During the meeting",

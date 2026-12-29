@@ -4,7 +4,6 @@ import type { ChatSnapshot } from "../../bridge/generated/ChatSnapshot";
 import type { ChatMessage } from "../../bridge/generated/ChatMessage";
 import type { VoiceNoteAudioSnapshot } from "../../bridge/generated/VoiceNoteAudioSnapshot";
 import type { DaemonPort } from "../../bridge/port";
-import { Icon } from "../../design/Icon";
 import { useCopy } from "../../i18n/CopyProvider";
 import { AgentWorkView, AnswerHead, offlineMarks, type StepWait, workSummary } from "./AgentWork";
 import { AssistantAnswer } from "./AssistantAnswer";
@@ -114,18 +113,6 @@ function Answer({
         speaking={answering.speaking ?? null}
       />
       {message.streaming && <span aria-hidden="true" className={styles.cursor} />}
-      {message.receipts.length > 0 && (
-        <ul className={styles.receipts}>
-          {message.receipts.map((receipt) => (
-            <li key={`${receipt.kind}-${receipt.path}`}>
-              <span className={styles.receiptCheck}>
-                <Icon name="check" size={14} />
-              </span>
-              <span>{receipt.label}</span>
-            </li>
-          ))}
-        </ul>
-      )}
     </article>
   );
 }

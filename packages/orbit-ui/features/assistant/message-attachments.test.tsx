@@ -60,7 +60,6 @@ function message(id: string, attachments: Attachment[]): ChatMessage {
     at_ms: 1_700_000_000_000,
     streaming: false,
     voice: null,
-    receipts: [],
     attachments,
   };
 }

@@ -12,15 +12,7 @@ import type { MeetingUploadSnapshot } from "./MeetingUploadSnapshot";
 import type { RecentMeetingSnapshot } from "./RecentMeetingSnapshot";
 import type { VoiceStatusSnapshot } from "./VoiceStatusSnapshot";
 
-export type MeetingSnapshot = { phase: MeetingPhase, recording_id: string | null, title: string | null, started_at_ms: number | null, 
-/**
- * Retired compatibility field; no predicted recording end.
- */
-ends_at_ms: number | null, 
-/**
- * Retired compatibility field: zero means no duration ceiling.
- */
-limit_minutes: number, audio: MeetingAudioKind, tracks: Array<MeetingTrackSnapshot>, upload: MeetingUploadSnapshot, 
+export type MeetingSnapshot = { phase: MeetingPhase, recording_id: string | null, title: string | null, started_at_ms: number | null, audio: MeetingAudioKind, tracks: Array<MeetingTrackSnapshot>, upload: MeetingUploadSnapshot, 
 /**
  * What the floating panel says, if anything.
  */

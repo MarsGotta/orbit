@@ -479,7 +479,6 @@ fn agenda_event(event: &CalendarEventSnapshot) -> BriefingAgendaSnapshot {
             .calendar_id
             .as_deref()
             .map_or_else(|| "gray".into(), crate::projection::stable_calendar_color),
-        people_label: String::new(),
         minutes: u16::try_from(
             event
                 .end_ms
@@ -905,6 +904,8 @@ mod tests {
             Some(now + 4 * 60 * 60_000)
         );
         assert_eq!(view.agenda.len(), 2);
+        let row = serde_json::to_value(&view.agenda[0])?;
+        assert!(row.get("people_label").is_none(), "{row}");
         assert_eq!(view.upcoming.as_ref().map(Vec::len), Some(2));
         assert!(matches!(
             view.sources.as_ref().map(|sources| &sources.notes),

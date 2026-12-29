@@ -26,7 +26,6 @@ it("does not parse old answers on unrelated frames, but updates changed inputs a
     at_ms: 1,
     streaming,
     voice: null,
-    receipts: [],
   });
   const view = (language: "en" | "es", source = text, streaming = false) => (
     <CopyProvider choice={language}>

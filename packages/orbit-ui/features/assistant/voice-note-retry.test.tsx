@@ -11,7 +11,7 @@ import { MessageList } from "./MessageList";
 // there is nothing to retry, and the note says the audio is not here.
 
 function note(id: string, voice: VoiceNote): ChatMessage {
-  return { id, role: "user", text: "", at_ms: 1, streaming: false, voice, receipts: [] };
+  return { id, role: "user", text: "", at_ms: 1, streaming: false, voice };
 }
 
 const failed = {

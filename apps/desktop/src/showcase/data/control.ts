@@ -9,7 +9,6 @@ export const control: NonNullable<Views["control"]> = {
   remaining_steps: 0,
   expires_in_ms: 0,
   engine: { state: "ready", tools: 14 },
-  engine_tools: ["click", "type_text", "press_key", "scroll", "screenshot", "open_application"],
   history: [
     {
       operation_id: "op-31",

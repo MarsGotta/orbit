@@ -45,7 +45,6 @@ function answer(text: string): ChatMessage {
     at_ms: 1,
     streaming: false,
     voice: null,
-    receipts: [],
   };
 }
 

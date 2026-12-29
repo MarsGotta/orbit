@@ -68,11 +68,6 @@ fn route_parts(call: &AgentCall) -> RouteParts {
         Voice { voice_id, .. } => voice_choice_route(agent(&["voice"]), voice_id),
         Models { .. } => (Method::GET, agent(&["model"]), None),
         ModelSave { choice, .. } => put(agent(&["model"]), json!({ "choice": choice })),
-        TranscriptionSettings => transcription_route(Method::GET, None),
-        TranscriptionSave { model, api_key } => transcription_route(
-            Method::PUT,
-            Some(serde_json::json!({ "model": model, "api_key": api_key })),
-        ),
         Config { .. } => (Method::GET, agent(&["config"]), None),
         WorkingFolder { path, .. } => working_folder_route(agent(&["working-folder"]), path),
         Personality { text, .. } => put(agent(&["personality"]), json!({ "text": text })),
@@ -145,9 +140,7 @@ fn agent_id(call: &AgentCall) -> Option<&str> {
         | AiFunctionSave { .. }
         | AiVoiceSave { .. }
         | AiDefaultVoice { .. }
-        | Add { .. }
-        | TranscriptionSettings
-        | TranscriptionSave { .. } => None,
+        | Add { .. } => None,
     }
 }
 
@@ -221,16 +214,6 @@ fn instructions_route(method: Method, session: &str, body: Option<Value>) -> Rou
     (
         method,
         ["v1", "sessions", session, "instructions"]
-            .map(str::to_owned)
-            .into(),
-        body,
-    )
-}
-
-fn transcription_route(method: Method, body: Option<Value>) -> RouteParts {
-    (
-        method,
-        ["v1", "settings", "transcription"]
             .map(str::to_owned)
             .into(),
         body,
@@ -564,21 +547,5 @@ mod tests {
         assert_eq!(route.method, Method::PUT);
         assert_eq!(route.segments, ["v1", "agents", "vega", "working-folder"]);
         assert_eq!(route.body, Some(json!({"path": "/home/example/project"})));
-    }
-
-    #[test]
-    fn transcription_preferences_use_hub_routes_and_keys_are_redacted() {
-        let read: AgentCall = serde_json::from_value(json!({"call": "transcription_settings"}))
-            .expect("valid transcription fixture");
-        assert_eq!(route(&read).segments, ["v1", "settings", "transcription"]);
-        let save: AgentCall = serde_json::from_value(json!({
-            "call": "transcription_save", "model": "mai", "api_key": "invented-secret"
-        }))
-        .expect("valid transcription fixture");
-        assert_eq!(
-            route(&save).body.expect("valid transcription fixture")["api_key"],
-            "invented-secret"
-        );
-        assert!(!format!("{save:?}").contains("invented-secret"));
     }
 }

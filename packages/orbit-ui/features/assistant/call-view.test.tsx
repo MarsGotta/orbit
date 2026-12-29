@@ -43,7 +43,6 @@ const question: ChatMessage = {
   at_ms: NOW - 20_000,
   streaming: false,
   voice: null,
-  receipts: [],
 };
 
 function snapshot(current: CallSnapshot | null): AppView {

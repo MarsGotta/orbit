@@ -39,7 +39,7 @@ for (const copy of languages) {
           {panel ? (
             <PanelRecordingCard call={null} meeting={meeting} send={send} voice={null} />
           ) : (
-            <RecordingCard meeting={meeting} send={send} timezone="UTC" />
+            <RecordingCard meeting={meeting} send={send} />
           )}
         </CopyProvider>,
       );

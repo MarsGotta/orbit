@@ -77,25 +77,6 @@ app_type! {
 }
 
 app_type! {
-    #[serde(rename_all = "snake_case")]
-    pub enum ReceiptKind {
-        Read,
-        Written,
-        Updated,
-        Attached,
-        Reminder,
-    }
-}
-
-app_type! {
-    pub struct ToolReceipt {
-        pub kind: ReceiptKind,
-        pub label: String,
-        pub path: String,
-    }
-}
-
-app_type! {
     pub struct ChatMessage {
         pub id: String,
         pub role: ChatRole,
@@ -104,7 +85,6 @@ app_type! {
         pub at_ms: i64,
         pub streaming: bool,
         pub voice: Option<VoiceNote>,
-        pub receipts: Vec<ToolReceipt>,
         /// The files the user's message carried.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         #[ts(as = "Option<Vec<orbit_core::attachments::Attachment>>", optional)]

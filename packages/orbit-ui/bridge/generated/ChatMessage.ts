@@ -3,11 +3,10 @@ import type { Attachment } from "./Attachment";
 import type { ChatRole } from "./ChatRole";
 import type { GeneratedUi } from "./GeneratedUi";
 import type { GeneratedUiAction } from "./GeneratedUiAction";
-import type { ToolReceipt } from "./ToolReceipt";
 import type { VoiceNote } from "./VoiceNote";
 import type { WorkSummary } from "./WorkSummary";
 
-export type ChatMessage = { id: string, role: ChatRole, text: string, at_ms: number, streaming: boolean, voice: VoiceNote | null, receipts: Array<ToolReceipt>, 
+export type ChatMessage = { id: string, role: ChatRole, text: string, at_ms: number, streaming: boolean, voice: VoiceNote | null, 
 /**
  * The files the user's message carried.
  */

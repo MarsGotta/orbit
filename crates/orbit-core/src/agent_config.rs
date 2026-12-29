@@ -195,13 +195,6 @@ pub enum AgentCall {
         agent_id: String,
         choice: Option<crate::ai_config::AgentModelChoice>,
     },
-    TranscriptionSettings,
-    TranscriptionSave {
-        model: crate::transcription_config::TranscriptionModel,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[cfg_attr(feature = "ts", ts(optional))]
-        api_key: Option<crate::transcription_config::TranscriptionKey>,
-    },
     Config {
         agent_id: String,
     },
@@ -431,9 +424,6 @@ pub enum AgentOutcome {
     },
     AgentModels {
         settings: crate::ai_config::AgentModels,
-    },
-    TranscriptionSettings {
-        settings: crate::transcription_config::TranscriptionSettings,
     },
     Config {
         config: AgentConfig,

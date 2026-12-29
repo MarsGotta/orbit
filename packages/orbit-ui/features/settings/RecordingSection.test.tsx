@@ -8,7 +8,7 @@ afterEach(cleanup);
 /** An old snapshot cannot restore the retired duration ceiling copy. */
 it("never presents retired duration ceilings from an older snapshot", () => {
   const snapshot = {
-    meeting: { call_preference: "notify", limit_minutes: 240 },
+    meeting: { call_preference: "notify" },
     settings: { call_minutes: 240 },
   } as unknown as AppView;
   render(<RecordingSection send={vi.fn()} snapshot={snapshot} />);

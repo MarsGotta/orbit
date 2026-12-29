@@ -12,7 +12,6 @@ fn chat(activity: Option<AssistantActivity>) -> ChatSnapshot {
         at_ms: 1_000,
         streaming: false,
         voice: None,
-        receipts: Vec::new(),
         attachments: Vec::new(),
         work: None,
         ui: None,

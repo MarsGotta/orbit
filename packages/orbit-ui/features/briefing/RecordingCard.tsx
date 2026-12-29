@@ -7,7 +7,6 @@ import { Button } from "../../design/Button";
 
 import { mmss } from "../../time-format";
 import { useNow } from "../../use-now";
-import { timeLabel } from "../calendar/date";
 import { meetingWhen } from "./NextMeetingCard";
 import { PreviousActions } from "./PreviousActions";
 import type { Send } from "./send";
@@ -45,12 +44,7 @@ export function RecordingCard({ meeting, event, send, timezone }: Props) {
   const es = useCopy();
   const nowMs = useNow(meeting.phase === "recording" ? 1_000 : null);
   const recordingId = meeting.recording_id;
-  const when =
-    event !== null
-      ? meetingWhen(event, timezone)
-      : meeting.ends_at_ms !== null
-        ? es.briefing.recordsUntil(timeLabel(meeting.ends_at_ms, timezone))
-        : null;
+  const when = event !== null ? meetingWhen(event, timezone) : null;
   return (
     <section aria-labelledby="hoy-recording" className={`${styles.card} ${styles.next}`}>
       <header className={styles.nextHeader} data-phase={meeting.phase}>

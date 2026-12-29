@@ -2,7 +2,6 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { AppCommand } from "orbit-ui/bridge/generated";
-import type { MeetingAskSnapshot } from "orbit-ui/bridge/generated/MeetingAskSnapshot";
 import type { MeetingQuestionCause } from "orbit-ui/bridge/generated/MeetingQuestionCause";
 import type { MeetingQuestionSnapshot } from "orbit-ui/bridge/generated/MeetingQuestionSnapshot";
 import type { PhraseAbandonedCause } from "orbit-ui/bridge/generated/PhraseAbandonedCause";
@@ -11,16 +10,8 @@ import { configureCopy } from "orbit-ui/i18n";
 import { english } from "orbit-ui/i18n/en";
 import { spanish } from "orbit-ui/i18n/es";
 import { es } from "orbit-ui/i18n/es";
-import { AskDeimos } from "./AskDeimos";
 import { causeText, voiceStatusText } from "./copy";
 import { QuestionCard } from "./QuestionCard";
-
-/** What app-core publishes; the interface never writes these numbers. */
-const ASK: MeetingAskSnapshot = {
-  windows: [{ minutes: 2 }, { minutes: 5 }, { minutes: 10 }],
-  default_minutes: 2,
-  max_question_bytes: 40,
-};
 
 function question(overrides: Partial<MeetingQuestionSnapshot> = {}): MeetingQuestionSnapshot {
   return {
@@ -85,77 +76,6 @@ describe("the answer panel", () => {
       );
       failed.view.unmount();
     }
-  });
-});
-
-function ask(props: Partial<Parameters<typeof AskDeimos>[0]> = {}) {
-  const sent: AppCommand[] = [];
-  let done = 0;
-  render(
-    <AskDeimos
-      ask={ASK}
-      onDone={() => (done += 1)}
-      send={(command) => sent.push(command)}
-      {...props}
-    />,
-  );
-  return { sent, done: () => done };
-}
-
-describe("«Preguntar a Deimos»", () => {
-  it("asks with the windows app-core offers, two minutes by default", async () => {
-    const { sent, done } = ask();
-    const windows = screen.getAllByRole("radio");
-    expect(windows.map((window) => window.textContent)).toEqual([
-      es.meetingQuestion.window(2),
-      es.meetingQuestion.window(5),
-      es.meetingQuestion.window(10),
-    ]);
-    expect(windows[0]?.getAttribute("aria-checked")).toBe("true");
-    await userEvent.type(
-      screen.getByRole("textbox", { name: es.meetingQuestion.fieldLabel }),
-      "¿Qué dijo Lucía?{Enter}",
-    );
-    expect(sent).toEqual([{ command: "meeting_ask", question: "¿Qué dijo Lucía?", minutes: 2 }]);
-    expect(done()).toBe(1);
-  });
-
-  it("sends the chosen window and nothing while the question is empty", async () => {
-    const { sent } = ask();
-    const button = screen.getByRole("button", { name: es.meetingQuestion.send });
-    expect((button as HTMLButtonElement).disabled).toBe(true);
-    await userEvent.click(screen.getByRole("radio", { name: es.meetingQuestion.window(10) }));
-    await userEvent.type(screen.getByRole("textbox"), "  ¿Y antes?  ");
-    await userEvent.click(button);
-    expect(sent).toEqual([{ command: "meeting_ask", question: "¿Y antes?", minutes: 10 }]);
-  });
-
-  it("shows the question’s UTF-8 bytes and ceiling and does not send it", async () => {
-    const { sent } = ask();
-    await userEvent.type(screen.getByRole("textbox"), "ñ".repeat(21));
-    expect(screen.getByRole("alert").textContent).toBe(
-      es.meetingQuestion.causes.questionTooLong(42, 40),
-    );
-    expect(
-      (screen.getByRole("button", { name: es.meetingQuestion.send }) as HTMLButtonElement).disabled,
-    ).toBe(true);
-    expect(sent).toEqual([]);
-  });
-
-  it("Escape closes the field without asking", async () => {
-    const { sent, done } = ask();
-    await userEvent.type(screen.getByRole("textbox"), "hola{Escape}");
-    expect(done()).toBe(1);
-    expect(sent).toEqual([]);
-  });
-
-  it("says beside the field whether «Oye Deimos» listens and why not", () => {
-    ask({
-      voiceStatus: { state: "not_listening", why: { cause: "macos_version", os_version: "15.4" } },
-    });
-    expect(
-      screen.getByText(es.meetingQuestion.voice.off(es.meetingQuestion.voice.why.macosVersion)),
-    ).toBeTruthy();
   });
 });
 

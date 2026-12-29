@@ -346,11 +346,6 @@ app_type! {
         pub title: Option<String>,
         #[ts(type = "number | null")]
         pub started_at_ms: Option<i64>,
-        /// Retired compatibility field; no predicted recording end.
-        #[ts(type = "number | null")]
-        pub ends_at_ms: Option<i64>,
-        /// Retired compatibility field: zero means no duration ceiling.
-        pub limit_minutes: u16,
         pub audio: MeetingAudioKind,
         pub tracks: Vec<MeetingTrackSnapshot>,
         pub upload: MeetingUploadSnapshot,

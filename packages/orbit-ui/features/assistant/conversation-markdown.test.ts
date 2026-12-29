@@ -4,7 +4,7 @@ import { conversationMarkdown, lastCodeBlock, retryText } from "./conversation-m
 import { quoteFragment } from "../../shared/markdown/quote-fragment";
 
 function message(id: string, role: ChatMessage["role"], text: string): ChatMessage {
-  return { id, role, text, at_ms: 1, streaming: false, voice: null, receipts: [] };
+  return { id, role, text, at_ms: 1, streaming: false, voice: null };
 }
 
 const names = { user: "Tú", assistant: "Deimos", voiceNote: "(nota de voz)" };

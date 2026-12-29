@@ -36,7 +36,6 @@ async function ask(agent: AgentPort, call: AgentCall): Promise<Result> {
       // `added` and `sign_in` answer the assistant calls, which this screen does not make.
       case "ai_settings":
       case "agent_models":
-      case "transcription_settings":
       case "conversation_preferences":
       case "conversation_instructions":
       case "done":

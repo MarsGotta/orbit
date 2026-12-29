@@ -14,7 +14,6 @@ const question: ChatMessage = {
   at_ms: 1,
   streaming: false,
   voice: null,
-  receipts: [],
 };
 
 const waiting: ChatMessage = {
@@ -35,7 +34,6 @@ const waiting: ChatMessage = {
     },
     audio_available: true,
   },
-  receipts: [],
 };
 
 describe("the conversation with a voice note kept for the hub", () => {

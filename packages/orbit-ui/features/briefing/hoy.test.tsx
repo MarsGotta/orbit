@@ -92,7 +92,6 @@ function row(
     start_ms: Date.UTC(2026, 8, 15, hour, minute),
     title: titles[id] ?? id,
     color,
-    people_label: "",
     minutes,
     people_count: people,
   };
@@ -103,8 +102,6 @@ const idle = {
   recording_id: null,
   title: null,
   started_at_ms: null,
-  ends_at_ms: null,
-  limit_minutes: 60,
   tracks: [],
   recent: [
     {

@@ -10,17 +10,12 @@ import { createOrbitStore } from "orbit-ui/state/orbit-store";
 import { RecordingCard } from "./RecordingCard";
 import { messageFor } from "./visible-error";
 
-// 11:45 in Madrid on 21 October 2026, an invented deadline.
-const ENDS = Date.UTC(2026, 9, 21, 9, 45);
-
 function meeting(change: Partial<MeetingSnapshot> = {}): MeetingSnapshot {
   return {
     phase: "recording",
     recording_id: "rec-1",
     title: "Revisión del presupuesto",
     started_at_ms: Date.now() - 62_000,
-    ends_at_ms: ENDS,
-    limit_minutes: 240,
     audio: "system",
     tracks: [],
     upload: { pending_chunks: 0, offline: false },
@@ -41,21 +36,9 @@ function meeting(change: Partial<MeetingSnapshot> = {}): MeetingSnapshot {
 
 function renderCard(value = meeting()) {
   const sent: AppCommand[] = [];
-  const view = render(
-    <RecordingCard
-      meeting={value}
-      send={(command) => sent.push(command)}
-      timezone="Europe/Madrid"
-    />,
-  );
+  const view = render(<RecordingCard meeting={value} send={(command) => sent.push(command)} />);
   const rerender = (next: MeetingSnapshot) =>
-    view.rerender(
-      <RecordingCard
-        meeting={next}
-        send={(command) => sent.push(command)}
-        timezone="Europe/Madrid"
-      />,
-    );
+    view.rerender(<RecordingCard meeting={next} send={(command) => sent.push(command)} />);
   return { sent, rerender, view };
 }
 
@@ -64,12 +47,13 @@ afterEach(() => {
 });
 
 describe("the recording card", () => {
-  it("says what it records, until when, and whether «Oye Deimos» listens", () => {
+  it("says what it records and whether «Oye Deimos» listens", () => {
     renderCard();
     const card = screen.getByRole("region", { name: "Grabación en curso" });
     expect(card.textContent).toContain("Grabando");
     expect(card.textContent).toContain("Revisión del presupuesto");
-    expect(card.textContent).toContain("Audio del sistema · hasta las 11:45");
+    // The whole line: nothing predicts when the recording ends.
+    expect(within(card).getByText("Audio del sistema")).toBeTruthy();
     expect(card.textContent).toContain("«Oye Deimos» te escucha");
     expect(within(card).getByRole("timer", { name: "Tiempo grabado" }).textContent).toBe("01:02");
   });
@@ -256,7 +240,6 @@ describe("«Preguntar a Deimos» keeps the question until the daemon takes it", 
             accept = resolve;
           });
         }}
-        timezone="Europe/Madrid"
       />,
     );
     return { sent, accept: (accepted: boolean) => accept(accepted) };
@@ -294,7 +277,6 @@ describe("«Preguntar a Deimos» keeps the question until the daemon takes it", 
       <RecordingCard
         meeting={meeting()}
         send={(command) => store.getState().send(command, "recording")}
-        timezone="Europe/Madrid"
       />,
     );
     await userEvent.click(screen.getByRole("button", { name: "Preguntar a Deimos" }));

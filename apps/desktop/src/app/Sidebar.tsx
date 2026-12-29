@@ -49,7 +49,7 @@ function Live({ onRecord, send, snapshot }: Omit<SidebarProps, "view">) {
   const agent = agentFor(snapshot, call?.agent_id)?.name ?? es.shell.assistantName;
   return (
     <>
-      <RecordingCard meeting={snapshot.meeting} send={send} timezone={snapshot.system_timezone} />
+      <RecordingCard meeting={snapshot.meeting} send={send} />
       {call && <CallCard agentName={agent} call={call} send={send} />}
     </>
   );

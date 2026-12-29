@@ -245,10 +245,6 @@
       [
         "read_reminder_invalid",
         "The reminder is invalid: {diagnostic}"
-      ],
-      [
-        "read_engine_tools_invalid",
-        "The engine catalogue contains an invalid name."
       ]
     ],
     "record": "Record meeting now",
@@ -517,10 +513,6 @@
       [
         "read_reminder_invalid",
         "Recordatorio no válido: {diagnostic}"
-      ],
-      [
-        "read_engine_tools_invalid",
-        "El catálogo del motor contiene un nombre no válido."
       ]
     ],
     "record": "Grabar reunión ahora",

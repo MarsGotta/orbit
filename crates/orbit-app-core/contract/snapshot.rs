@@ -89,8 +89,6 @@ fn idle_meeting() -> MeetingSnapshot {
         recording_id: None,
         title: None,
         started_at_ms: None,
-        ends_at_ms: None,
-        limit_minutes: 0,
         audio: MeetingAudioKind::System,
         tracks: Vec::new(),
         upload: MeetingUploadSnapshot {

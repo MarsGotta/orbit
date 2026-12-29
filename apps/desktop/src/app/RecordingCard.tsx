@@ -1,10 +1,8 @@
-import { dateTime } from "orbit-ui/i18n/locale";
 import type { AppCommand } from "orbit-ui/bridge/generated";
 import type { MeetingSnapshot } from "orbit-ui/bridge/generated/MeetingSnapshot";
 import { Button } from "orbit-ui/design/Button";
 import { Spinner } from "orbit-ui/design/Spinner";
 import { useCopy } from "orbit-ui/i18n/CopyProvider";
-import { effectiveTimezone } from "orbit-ui/local-time";
 import { settingsRoute } from "orbit-ui/state/ui";
 import { mmss } from "orbit-ui/time-format";
 import { useNow } from "orbit-ui/use-now";
@@ -19,21 +17,12 @@ import styles from "./SidebarCard.module.css";
 type Send = (command: AppCommand) => unknown;
 type Copy = ReturnType<typeof useCopy>;
 
-/** What it records and until when: «Audio del sistema · hasta las 12:00». */
-function audioLine(meeting: MeetingSnapshot, timezone: string, es: Copy): string {
+/** What it records: «Audio del sistema». */
+function audioLine(meeting: MeetingSnapshot, es: Copy): string {
   const panel = meeting.call_panel;
-  const audio =
-    meeting.audio === "application" && panel && panel.state !== "offer"
-      ? es.recordingCard.audioOf(panel.application)
-      : es.recordingCard.audio[meeting.audio];
-  if (meeting.ends_at_ms === null) return audio;
-  const zone = effectiveTimezone(timezone) ?? undefined;
-  const time = dateTime({
-    hour: "numeric",
-    minute: "2-digit",
-    timeZone: zone,
-  }).format(meeting.ends_at_ms);
-  return `${audio} · ${es.recordingCard.until(time)}`;
+  return meeting.audio === "application" && panel && panel.state !== "offer"
+    ? es.recordingCard.audioOf(panel.application)
+    : es.recordingCard.audio[meeting.audio];
 }
 
 /** Whether «Oye Deimos» listens, and why not; nothing while it gets ready. */
@@ -120,15 +109,7 @@ function MutedLine({ meeting }: { meeting: MeetingSnapshot }) {
  * The recording in progress, at the top of the sidebar in every view, with
  * its controls always in sight (the pill hid them behind a hover).
  */
-export function RecordingCard({
-  meeting,
-  send,
-  timezone,
-}: {
-  meeting: MeetingSnapshot;
-  send: Send;
-  timezone: string;
-}) {
+export function RecordingCard({ meeting, send }: { meeting: MeetingSnapshot; send: Send }) {
   const es = useCopy();
   const active = meeting.phase !== "idle";
   const now = useNow(active ? 1_000 : null);
@@ -156,7 +137,7 @@ export function RecordingCard({
         )}
       </div>
       <div className={styles.title}>{meeting.title ?? es.meeting.defaultTitle}</div>
-      <div className={styles.meta}>{audioLine(meeting, timezone, es)}</div>
+      <div className={styles.meta}>{audioLine(meeting, es)}</div>
       <MutedLine meeting={meeting} />
       {voice !== null && <div className={styles.meta}>{voice}</div>}
       {silent !== null && (

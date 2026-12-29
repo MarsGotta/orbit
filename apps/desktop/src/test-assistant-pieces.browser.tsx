@@ -23,7 +23,6 @@ const question: ChatMessage = {
   at_ms: 0,
   streaming: false,
   voice: null,
-  receipts: [],
 };
 
 const answer: ChatMessage = {

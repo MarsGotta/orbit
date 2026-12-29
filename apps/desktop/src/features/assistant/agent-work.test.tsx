@@ -43,7 +43,6 @@ const question: ChatMessage = {
   at_ms: 1_000,
   streaming: false,
   voice: null,
-  receipts: [],
 };
 
 describe("the agent's work in the chat", () => {

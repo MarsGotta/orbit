@@ -13,17 +13,6 @@ pub enum TranscriptionModel {
     Mai,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[cfg_attr(
-    feature = "ts",
-    ts(export_to = "../../packages/orbit-ui/bridge/generated/")
-)]
-pub struct TranscriptionSettings {
-    pub model: TranscriptionModel,
-    pub key_configured: bool,
-}
-
 /// Only serialized toward the hub. Debug formatting never reveals the key.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]

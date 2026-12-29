@@ -123,10 +123,6 @@ const READ_FAILURES: &[(&str, &str)] = &[
         "read_reminder_invalid",
         "Recordatorio no válido: {diagnostic}",
     ),
-    (
-        "read_engine_tools_invalid",
-        "El catálogo del motor contiene un nombre no válido.",
-    ),
 ];
 
 const APPLICATION_MENU: &[(&str, &str)] = &[

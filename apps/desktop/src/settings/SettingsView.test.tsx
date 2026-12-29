@@ -29,7 +29,7 @@ function snapshot(overrides: Overrides = {}): AppView {
   return {
     connection: { daemon: "ready" },
     status_availability: { state: overrides.status ?? "current" },
-    meeting: { call_preference: "notify", limit_minutes: 60, ...overrides.meeting },
+    meeting: { call_preference: "notify", ...overrides.meeting },
     settings: {
       agents: [],
       permissions: {

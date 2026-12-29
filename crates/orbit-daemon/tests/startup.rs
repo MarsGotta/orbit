@@ -580,7 +580,7 @@ async fn embedded_recovery_serves_privacy_stop_without_a_listener() -> Result<()
                 }
             ));
             let error = client
-                .read_topic(orbit_core::reads::ReadRequest::EngineTools { cursor: None })
+                .read_topic(orbit_core::reads::ReadRequest::ControlHistory { cursor: None })
                 .await
                 .err()
                 .context("recovering daemon accepted a read")?;
