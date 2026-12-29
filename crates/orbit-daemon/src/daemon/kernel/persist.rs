@@ -14,6 +14,9 @@ pub(in crate::daemon) struct DurableSnapshot {
     session_id: Option<String>,
     agent_id: Option<String>,
     pending_approval: Option<Approval>,
+    /// What the person wrote and still waits: one more, one sent or one
+    /// removed is on disk before the decision's effects run.
+    queue: Vec<orbit_core::QueuedMessage>,
     call: Option<orbit_core::voice::CallState>,
 }
 
@@ -44,6 +47,7 @@ impl From<&State> for DurableSnapshot {
             session_id: state.session_id().clone(),
             agent_id: state.agent_id().map(str::to_owned),
             pending_approval: state.durable.assistant.pending_approval.clone(),
+            queue: state.durable.assistant.queue.clone(),
             call: state.durable.voice.call.clone(),
         }
     }
@@ -97,6 +101,11 @@ impl Runtime {
                     )
                 {
                     self.state = previous;
+                    // The writer keeps a refused snapshot and writes it when
+                    // the disk recovers: this one takes its place, or what
+                    // was just refused would be there after a restart. It
+                    // fails only without a writer, and then neither is written.
+                    let _ = self.store_actor.defer_snapshot(&self.state);
                 }
                 Err(error)
             }

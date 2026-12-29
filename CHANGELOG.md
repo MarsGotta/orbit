@@ -7,6 +7,12 @@ English and Spanish; labels quoted below may use either language.
 
 ## [Unreleased]
 
+### Fixed
+
+- What you write while the assistant works is saved at once. If Orbit died
+  suddenly, the messages «En cola» were lost, one already sent went again and
+  one taken out with «Quitar» came back.
+
 ## [0.18.8] - 2026-12-28
 
 The app only: the hub stays at 0.18.6.
