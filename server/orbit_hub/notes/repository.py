@@ -89,15 +89,7 @@ class NoteRepository:
         Both come from the recording's final manifest; a recording
         still open has neither yet.
         """
-        row = db.execute(
-            "SELECT body FROM recording_manifests WHERE device_id=? AND recording=?",
-            (device, recording),
-        ).fetchone()
-        manifest = (
-            json.loads(self.store.decrypt(row["body"], f"manifest:{device}:{recording}"))
-            if row is not None
-            else {}
-        )
+        manifest = meetings.closed_manifest(self.store, db, device, recording) or {}
         event = manifest.get("event")
         return NoteInputs(
             template_id=template_id,

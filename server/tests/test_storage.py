@@ -45,6 +45,25 @@ def test_encrypted_history_ownership_and_restart(environment):
     second.close()
 
 
+def test_a_status_set_in_a_transaction_that_fails_is_not_kept(environment):
+    _, store, _ = environment
+    owner = device(store)["device_id"]
+    session = store.chat.create_session(owner, "default", "runtime", "stored", "epoch", 1000)
+    before = store.commits
+    with pytest.raises(LookupError), store.transaction() as db:
+        store.chat.set_status(session, "submitting", transaction=db)
+        raise LookupError
+    assert store.chat.session(owner, session)["status"] == "idle"
+    assert store.commits == before
+    with store.transaction() as db:
+        store.chat.set_status(session, "submitting", transaction=db)
+        # The caller's transaction, not one of its own: nobody reads it yet.
+        with store.read_snapshot() as other:
+            row = other.execute("SELECT status FROM sessions WHERE id=?", (session,)).fetchone()
+        assert row["status"] == "idle"
+    assert store.chat.session(owner, session)["status"] == "submitting"
+
+
 def test_cipher_detects_context_substitution_and_modification(environment):
     _, store, _ = environment
     encrypted = store.encrypt(b"fixture", "context-a")

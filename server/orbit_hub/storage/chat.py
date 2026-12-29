@@ -170,8 +170,8 @@ class ChatRepository:
                 "The conversation changed while another Mac was taking it; send again",
             )
 
-    def set_status(self, session_id: str, status: str) -> None:
-        with self.store.transaction() as db:
+    def set_status(self, session_id: str, status: str, *, transaction=None) -> None:
+        with self.store.transaction() if transaction is None else nullcontext(transaction) as db:
             db.execute("UPDATE sessions SET status=? WHERE id=?", (status, session_id))
 
     def resume_session(

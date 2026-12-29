@@ -25,6 +25,13 @@ from orbit_hub.protocol import HubError
 
 # Long enough for a frame just sent to reach its lane and wait there.
 REACHED_SECONDS = 0.2
+# How long an answer that is owed may take. These examples check in which order
+# things are answered, never how soon: the hub commits to disk before each
+# answer, and on a loaded host one `fsync` alone took 2 s. An answer parked
+# behind the turn never comes, however long the wait. It is under the 30 s of
+# `INTERRUPT_DEADLINE_SECONDS`, which ends an interrupted turn by itself and
+# would let through what a wrong order holds.
+ANSWER_SECONDS = 20.0
 
 
 class Frames:
@@ -50,7 +57,7 @@ class Frames:
                 return frame
         return None
 
-    def answer(self, frame_id: str | None, event: str, seconds: float = 2.0) -> dict:
+    def answer(self, frame_id: str | None, event: str, seconds: float = ANSWER_SECONDS) -> dict:
         """The answer to one frame: `event` or a refusal."""
         deadline = time.monotonic() + seconds
         while (found := self._match(frame_id, event)) is None:
@@ -90,15 +97,21 @@ class Mac:
         self.ws.send_json({"v": 1, "id": frame_id, "method": method, "params": params})
         return frame_id
 
+    def reached(self) -> None:
+        """The hub has read every frame sent, and each has had time to park:
+        the read loop answers a ping itself, after what was sent before it."""
+        self.frames.answer(self.request("ping"), "pong")
+        time.sleep(REACHED_SECONDS)
+
     def waiting_send(self, session: str, text: str) -> str:
         """Sends words the hub must keep waiting, and lets them reach the queue."""
         frame_id = self.request("chat.send", text=text, session_id=session)
-        time.sleep(REACHED_SECONDS)
+        self.reached()
         return frame_id
 
     def parked_cut(self, session: str, turn: str) -> str:
         frame_id = self.request("chat.interrupt", session_id=session, turn_id=turn)
-        time.sleep(REACHED_SECONDS)
+        self.reached()
         return frame_id
 
     def end_turn(self, status: str = "interrupted") -> None:
@@ -223,7 +236,7 @@ def test_an_answer_goes_past_an_interrupt_parked_behind_a_waiting_message(held, 
             approved=True,
             turn_id=first,
         )
-        answer = mac.frames.answer(reply, "interaction.resolved", seconds=1)
+        answer = mac.frames.answer(reply, "interaction.resolved")
         assert answer["event"] == "interaction.resolved", answer["data"]
         assert answer["data"]["applied"] is True
         calls = [method for method, _ in mac.connection.calls]

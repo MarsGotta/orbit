@@ -222,13 +222,9 @@ def missing_audio(store, db, device: str, recording: str, started: int | None):
     after it starts; one at a track's start begins with the meeting, one at
     its end lasts until the closure.
     """
-    row = db.execute(
-        "SELECT body FROM recording_manifests WHERE device_id=? AND recording=?",
-        (device, recording),
-    ).fetchone()
-    if row is None:
+    manifest = repository.closed_manifest(store, db, device, recording)
+    if manifest is None:
         return ()
-    manifest = json.loads(store.decrypt(row["body"], f"manifest:{device}:{recording}"))
 
     def chunk_metadata(track: str, sequence: int) -> dict | None:
         found = db.execute(
@@ -327,14 +323,9 @@ def started_at(store, db, device: str, recording: str) -> int | None:
     None when neither is known (chunks of an old Mac carry no wall clock):
     unknown, not zero, though every turn then reads from 0.
     """
-    row = db.execute(
-        "SELECT body FROM recording_manifests WHERE device_id=? AND recording=?",
-        (device, recording),
-    ).fetchone()
-    if row is not None:
-        manifest = json.loads(store.decrypt(row["body"], f"manifest:{device}:{recording}"))
-        if type(manifest.get("started_at_ms")) is int:
-            return manifest["started_at_ms"]
+    manifest = repository.closed_manifest(store, db, device, recording)
+    if manifest is not None and type(manifest.get("started_at_ms")) is int:
+        return manifest["started_at_ms"]
     return open_capture(store, db, device, recording)["started_at_ms"]
 
 

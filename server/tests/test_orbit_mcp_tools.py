@@ -325,6 +325,55 @@ async def test_duplicate_name_uses_the_newest_connected_identity_and_says_so(tmp
     assert "most recently connected" in text
 
 
+async def test_a_connected_identity_goes_before_one_paired_later(tmp_path):
+    connected_id = "5f1d0000-0000-4000-8000-000000000046"
+    hub = FakeHub(
+        devices=[
+            {
+                "id": connected_id,
+                "name": "Sample Mac",
+                "paired_at": 1_000.0,
+                "connected": True,
+                "last_seen": 1_100.0,
+            },
+            {
+                "id": "5f1d0000-0000-4000-8000-000000000047",
+                "name": "Sample Mac",
+                "paired_at": 1_200.0,
+                "connected": False,
+                "last_seen": 1_300.0,
+            },
+        ]
+    )
+    async with serving(tmp_path, hub, default_device="Sample Mac", devices={}) as (_client, server):
+        result = await server.call_tool("orbit_windows", {"device": "Sample Mac"})
+
+    assert not result.is_error
+    assert [request["device_id"] for request in hub.device_requests] == [connected_id]
+
+
+async def test_a_beginning_that_two_names_share_reaches_no_mac(tmp_path):
+    hub = FakeHub(
+        devices=[
+            {
+                "id": f"5f1d0000-0000-4000-8000-0000000000{suffix}",
+                "name": name,
+                "paired_at": 1_000.0,
+                "connected": True,
+                "last_seen": 1_100.0,
+            }
+            for suffix, name in (("48", "Sample Mac"), ("49", "Sample Studio"))
+        ]
+    )
+    async with serving(tmp_path, hub, default_device="Sample Mac", devices={}) as (_client, server):
+        result = await server.call_tool("orbit_windows", {"device": "Sample"})
+
+    assert result.is_error
+    assert hub.device_requests == []
+    assert "Sample Mac" in text_of(result)
+    assert "Sample Studio" in text_of(result)
+
+
 async def test_devices_names_connection_and_last_seen_without_ids(tmp_path):
     connected_id = "5f1d0000-0000-4000-8000-000000000044"
     disconnected_id = "5f1d0000-0000-4000-8000-000000000045"

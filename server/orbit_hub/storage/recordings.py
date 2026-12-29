@@ -9,6 +9,7 @@ import hashlib
 import json
 import sqlite3
 
+from ..meetings import repository as meetings
 from ..meetings.deletion import refuse_if_deleted
 from ..protocol import HubError
 
@@ -139,12 +140,9 @@ class RecordingRepository:
             )
         with self.store.transaction() as db:
             _require_active(db, device)
-            previous = db.execute(
-                "SELECT body FROM recording_manifests WHERE device_id=? AND recording=?",
-                (device, recording),
-            ).fetchone()
-            if previous:
-                self._same_manifest(device, recording, previous, manifest)
+            previous = meetings.closed_manifest(self.store, db, device, recording)
+            if previous is not None:
+                self._same_manifest(previous, manifest)
             else:
                 refuse_if_deleted(db, device, recording)
                 self._check_tracks(db, device, recording, tracks)
@@ -158,8 +156,7 @@ class RecordingRepository:
             "transcript_ready": transcript["transcript_ready"],
         }
 
-    def _same_manifest(self, device, recording, previous, manifest) -> None:
-        old = json.loads(self.store.decrypt(previous["body"], f"manifest:{device}:{recording}"))
+    def _same_manifest(self, old, manifest) -> None:
         # A field the manifest does not carry reads as its default, so
         # a retried closure matches whichever of them it left out.
         for field, default in (("title", None), ("kind", "meeting"), ("event", None)):

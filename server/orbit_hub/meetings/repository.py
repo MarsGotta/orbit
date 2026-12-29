@@ -89,6 +89,23 @@ def seal(store, value, context: str) -> bytes:
     return store.encrypt(payload, context)
 
 
+def closed_manifest(store, db, device: str, recording: str) -> dict | None:
+    """The manifest the Mac closed the recording with; None while it is open.
+
+    One that cannot be read raises: it is never "there is none".
+    """
+    row = db.execute(
+        "SELECT body FROM recording_manifests WHERE device_id=? AND recording=?",
+        (device, recording),
+    ).fetchone()
+    if row is None:
+        return None
+    manifest = unseal(store, row["body"], f"manifest:{device}:{recording}")
+    if not isinstance(manifest, dict):
+        raise TypeError("A manifest is an object")
+    return manifest
+
+
 # The owner of the device: how the local microphone is named.
 
 

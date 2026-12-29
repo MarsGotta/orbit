@@ -5,6 +5,7 @@ from functools import partial
 from fastapi import Request
 
 from ..assistant import orbit_context as context
+from ..assistant.backend import Instructions
 from ..errors import HubError
 from ..log import in_store
 from ..notes.http import parse
@@ -82,7 +83,10 @@ def mount(app, hub, identity, bounded_body):
         context.check_size("text", value.text, context.MAX_CONVERSATION_INSTRUCTIONS_BYTES)
         text = value.text if value.text.strip() else ""
         draft_agent = value.draft_agent_id
-        if draft_agent is not None and hub.agents.get(draft_agent).kind != "codex":
+        if (
+            draft_agent is not None
+            and hub.agents.get(draft_agent).answers.instructions is not Instructions.ON_OPENING
+        ):
             raise HubError(
                 "invalid_conversation_context",
                 "Only Codex takes instructions in a conversation draft",

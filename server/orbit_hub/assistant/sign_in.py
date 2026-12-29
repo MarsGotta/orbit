@@ -103,7 +103,7 @@ class Attempt:
 
 
 def tool_settings_of(agent: Agent) -> ToolSettings:
-    if agent.kind not in HOME_FOLDERS:
+    if not agent.answers.official_tool:
         raise HubError(
             "sign_in_unsupported",
             f"{agent.name} does not sign in through Orbit: whoever runs your hub configures it",
