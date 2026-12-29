@@ -14,10 +14,10 @@ from dataclasses import dataclass
 from uuid import uuid4
 
 from ..assistant import handover
-from ..assistant.backend import ImageBlock, TextBlock
+from ..assistant.backend import ImageBlock, Instructions, TextBlock
 from ..assistant.orbit_context import current_orbit_instructions, turn_system_prompt
 from ..attachments import Stored, turn_parts
-from ..genui import SUPPORTED_AGENTS
+from ..genui import draws_in_its_turn
 from ..genui.turn import TurnGrant, current_grant
 from ..log import report
 from ..meeting_context import MeetingTurn, meeting_context, read_meeting
@@ -163,7 +163,11 @@ class TurnSender:
         runtime.resumes.refuse_other_reopen(session_id, connection)
         if session_id is None:
             session_id = await self._open_session(params, agent_id, connection)
-        elif session is not None and agent.kind == "codex" and not session["stored_id"]:
+        elif (
+            session is not None
+            and agent.answers.instructions is Instructions.ON_OPENING
+            and not session["stored_id"]
+        ):
             await self._open_session(params, agent_id, connection, draft=session_id)
         await self._turn_settled(session_id)
         self._startable(session_id)
@@ -217,7 +221,7 @@ class TurnSender:
             epoch = ""
         else:
             system_prompt = ""
-            if agent.kind == "codex":
+            if agent.answers.instructions is Instructions.ON_OPENING:
                 with runtime.store.read_snapshot() as db:
                     system_prompt = turn_system_prompt(runtime.store, db, draft)
             scope = current_orbit_instructions.set(system_prompt)
@@ -341,12 +345,12 @@ class TurnSender:
             header += "\n" + _READ_ALOUD
         upstream_text = f"{header}\n{sent}"
         now_ms = round(runtime.now() * 1000)
-        agent_kind = runtime.agents.get(agent_id).kind
+        agent = runtime.agents.get(agent_id)
         text = meeting.visible if meeting is not None else params.text
         with runtime.store.transaction() as db:
             system_prompt = (
                 turn_system_prompt(runtime.store, db, session_id)
-                if not mailbox and agent_kind in {"openai", "claude-code"}
+                if not mailbox and agent.answers.instructions is Instructions.WITH_EACH_MESSAGE
                 else ""
             )
             user_message_id = self._save_user(session_id, params, text, now_ms, ui_action, db)
@@ -381,7 +385,7 @@ class TurnSender:
             runtime.store.chat.set_status(
                 session_id, advance(TurnState.IDLE, TurnState.SUBMITTING).value
             )
-        if not mailbox and agent_kind in SUPPORTED_AGENTS:
+        if not mailbox and draws_in_its_turn(agent.kind):
             runtime.ui_turns[session_id] = TurnGrant.issue(
                 agent_id, runtime.device, session_id, request_id, user_message_id
             )

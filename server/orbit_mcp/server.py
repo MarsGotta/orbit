@@ -11,10 +11,10 @@ from orbit_hub.assistant.access import TOOL_GROUP
 from orbit_hub.assistant.agent_config import SKILL_TOOL
 from orbit_hub.genui import (
     COMPONENTS_TOOL_NAME,
-    SUPPORTED_AGENTS,
     TOOL_NAME,
     TURN_BINDING_REFUSALS,
     UI_TOOL_NAMES,
+    draws_in_its_turn,
 )
 from orbit_hub.log import get_logger
 
@@ -82,7 +82,7 @@ class OrbitMCPServer(MCPServer):
     async def list_tools(self):
         known = await self.agent_access()
         tools = await self.tool_definitions(
-            include_ui=known is not None and known[3] in SUPPORTED_AGENTS
+            include_ui=known is not None and draws_in_its_turn(known[3])
         )
         if known is None:
             return tools
@@ -129,7 +129,7 @@ class OrbitMCPServer(MCPServer):
                     )
                 )
         if name == COMPONENTS_TOOL_NAME:
-            if known is None or known[3] not in SUPPORTED_AGENTS:
+            if known is None or not draws_in_its_turn(known[3]):
                 return generated_ui.refusal(
                     "ui_components_access_unknown",
                     "Component lookup requires a supported agent with confirmed generated UI access",

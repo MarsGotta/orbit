@@ -92,7 +92,7 @@ class OfficialBackend:
         configs = self.workspaces.configs
         return configs.runtime_model(self.agent_id) if configs is not None else None
 
-    async def codex_models(self):
+    async def offered_models(self):
         from .jail import launch
 
         async with self._admission:

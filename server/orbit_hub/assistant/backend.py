@@ -8,7 +8,7 @@ from these types, independently of the backend.
 
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
-from enum import Enum
+from enum import Enum, auto
 from typing import Literal, Protocol
 
 from ..errors import HubError
@@ -31,6 +31,33 @@ class Capabilities:
     # False: it keeps none, and the hub hands it the conversation it stores
     # when it resumes.
     history: bool
+
+
+class Models(Enum):
+    """Who offers the models an agent can run on."""
+
+    # The agent chooses its own model; Orbit can neither list nor change it.
+    ITS_OWN = auto()
+    # The hub's AI providers (`ai.registry`). The kind's settings carry the
+    # configured `provider`, `base_url` and `model` it runs on until one is
+    # chosen, and its backend takes the choice as `model_choice`.
+    HUB = auto()
+    # The agent's own tool, for the account it is signed in with.
+    TOOL = auto()
+
+
+class Instructions(Enum):
+    """When an agent takes what the person asks of every conversation and of
+    this one (`orbit_context.turn_system_prompt`)."""
+
+    # Orbit has no way to give them: the agent keeps its own.
+    NEVER = auto()
+    # Once, as its conversation opens; what changes later reaches the next
+    # one. Orbit writes them in a draft before the first message.
+    ON_OPENING = auto()
+    # With each message, as they are then. An agent on the mailbox (agents-v1)
+    # reads them in the message's event, whatever its kind answers here.
+    WITH_EACH_MESSAGE = auto()
 
 
 @dataclass(frozen=True)

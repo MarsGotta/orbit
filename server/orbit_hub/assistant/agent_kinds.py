@@ -7,7 +7,8 @@ agent unless `default_agent` names another. Without `[[agents]]` the hub is
 one implicit agent, `default`, made of `assistant_name` and `profile` as
 before agents existed, so a 0.9.0 `orbit.toml` loads as it did.
 
-Adding a kind is one entry in `KINDS`, an `AgentKind` with three functions:
+Adding a kind is one entry in `KINDS`, an `AgentKind` with three functions and
+three answers about itself, none with a default:
 
     KINDS = {
         "hermes": AgentKind(hermes.parse_agent, hermes.agent_backend, …),
@@ -33,6 +34,9 @@ Adding a kind is one entry in `KINDS`, an `AgentKind` with three functions:
   is where the agent's personality and skills are read and changed from
   Orbit (`agent_config.AgentAdmin`): the hub's database, or the kind's own
   store. Access groups are the hub's for every kind.
+- `official_tool`, `models` and `instructions` say what the rest of the hub
+  must know of the kind (`AgentKind`). Whoever needs one asks `Agent.answers`
+  for it and compares no names, so a new kind needs no change there.
 
 Everything else is the same for every kind: the ids, names and refusals of
 `[[agents]]` here, and the default, the refusals of `chat.send` and the
@@ -51,7 +55,7 @@ from typing import TYPE_CHECKING, Any
 
 from . import external, hermes, openai_settings, tool_settings
 from .agent_config import AgentAdmin, AgentConfigStore, AgentInstructions, StoredAdmin
-from .backend import AssistantBackend
+from .backend import AssistantBackend, Instructions, Models
 from .hermes_panel import HermesPanelAdmin
 from .roster import MAX_AGENTS, spoken
 
@@ -67,6 +71,12 @@ class AgentKind:
     parse: Callable[[dict[str, Any]], Any]
     backend: Callable[[Settings, AgentConfiguration, InstructionSource], AssistantBackend]
     admin: Callable[[Settings, Any, AgentConfigStore], AgentAdmin]
+    # The vendor's tool the hub runs for it, by the name the user knows it by:
+    # with an account of its own, a working folder and keys to the hub's
+    # bridge. None for an agent that is no vendor's tool.
+    official_tool: str | None
+    models: Models
+    instructions: Instructions
 
 
 # The generic backend imports pydantic-ai and both providers' SDKs, over a
@@ -111,16 +121,50 @@ def _hermes_admin(settings: Settings, agent: Any, configs: AgentConfigStore) -> 
 
 
 KINDS: dict[str, AgentKind] = {
-    "external": AgentKind(external.parse_external, external.backend, stored_admin),
+    # Added with `orbit-hub agents add-external`, never in `[[agents]]`, and its
+    # conversations go through the mailbox; for the rest, a kind like the others.
+    "external": AgentKind(
+        external.parse_external,
+        external.backend,
+        stored_admin,
+        official_tool=None,
+        models=Models.ITS_OWN,
+        instructions=Instructions.WITH_EACH_MESSAGE,
+    ),
     # Hermes keeps its own SOUL.md and skills: its panel is where Orbit edits them.
-    "hermes": AgentKind(hermes.parse_agent, hermes.agent_backend, _hermes_admin),
-    "openai": AgentKind(openai_settings.parse_settings, _openai_backend, stored_admin),
+    "hermes": AgentKind(
+        hermes.parse_agent,
+        hermes.agent_backend,
+        _hermes_admin,
+        official_tool=None,
+        models=Models.ITS_OWN,
+        instructions=Instructions.NEVER,
+    ),
+    "openai": AgentKind(
+        openai_settings.parse_settings,
+        _openai_backend,
+        stored_admin,
+        official_tool=None,
+        models=Models.HUB,
+        instructions=Instructions.WITH_EACH_MESSAGE,
+    ),
     "claude-code": AgentKind(
         partial(tool_settings.parse_tool, "claude-code"),
         _claude_backend,
         stored_admin,
+        official_tool="Claude",
+        models=Models.TOOL,
+        instructions=Instructions.WITH_EACH_MESSAGE,
     ),
-    "codex": AgentKind(partial(tool_settings.parse_tool, "codex"), _codex_backend, stored_admin),
+    "codex": AgentKind(
+        partial(tool_settings.parse_tool, "codex"),
+        _codex_backend,
+        stored_admin,
+        official_tool="Codex",
+        models=Models.TOOL,
+        # Its thread keeps the developer prompt it was started with.
+        instructions=Instructions.ON_OPENING,
+    ),
 }
 
 # The id of the one agent a configuration without `[[agents]]` has. Sessions
@@ -132,8 +176,6 @@ AGENT_ID = re.compile(r"[a-z0-9-]{1,32}")
 # Bound the spoken invocation and UI label to a short name (48 Unicode
 # scalars, including spaces), independently of prompts and profile IDs.
 MAX_AGENT_NAME_CHARS = 48
-# The services an agent can be added with from Orbit, as the user knows them.
-SERVICE_NAMES = {"claude-code": "Claude", "codex": "Codex"}
 
 
 def name_refusal(name: str) -> str | None:
@@ -157,6 +199,10 @@ class AgentConfiguration:
     kind: str
     # What the kind's `parse` made of the entry's own keys.
     settings: Any
+
+    @property
+    def answers(self) -> AgentKind:
+        return KINDS[self.kind]
 
 
 def configured_agents(

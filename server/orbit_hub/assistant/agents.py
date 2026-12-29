@@ -21,8 +21,8 @@ from .agent_config import AgentConfigStore, no_instructions
 from .agent_kinds import (
     IMPLICIT_AGENT_ID,
     KINDS,
-    SERVICE_NAMES,
     AgentConfiguration,
+    AgentKind,
     InstructionSource,
     stored_admin,
 )
@@ -59,11 +59,16 @@ class Agent:
     new_conversations_use_agents_v1: bool = False
 
     @property
+    def answers(self) -> AgentKind:
+        """What its kind says of itself (`AgentKind`)."""
+        return KINDS[self.kind]
+
+    @property
     def skills_in_hub(self) -> bool:
         """Whether the hub keeps this agent's skills (`StoredAdmin`) and hands
         them out through orbit-mcp's `orbit_skill`; a Hermes agent's are its
         profile's."""
-        return self.kind in KINDS and KINDS[self.kind].admin is stored_admin
+        return self.answers.admin is stored_admin
 
     @property
     def service(self) -> str:
@@ -169,13 +174,13 @@ class Agents:
                 agent.settings,
                 backend
                 if backend is not None and agent.kind != "external"
-                else KINDS[agent.kind].backend(settings, agent, instructions(agent.id)),
+                else agent.answers.backend(settings, agent, instructions(agent.id)),
                 new_conversations_use_agents_v1=(
                     agent.kind == "external" or agent.id == settings.hermes_agents_v1_agent
                 ),
             )
 
-            if agent.kind in SERVICE_NAMES and hasattr(built.backend, "workspaces"):
+            if built.answers.official_tool and hasattr(built.backend, "workspaces"):
                 built.backend.workspaces.configs = configs
             return built
 
@@ -287,7 +292,7 @@ class Agents:
         }
         if (backend := agent.integration.public()) is not None:
             public["backend"] = backend
-        if agent.kind in SERVICE_NAMES:
+        if agent.answers.official_tool:
             account = self.accounts.get(agent.id, UNKNOWN_ACCOUNT)
             public["account"] = account.state
             if account.email is not None:
@@ -312,7 +317,7 @@ class Agents:
         """Every Mac learns when the agent's backend fails to start or starts
         again; an official backend tells the registry what it learns of its account."""
         agent.integration.changed = lambda: self.changed()
-        if agent.kind in SERVICE_NAMES and hasattr(agent.backend, "observe"):
+        if agent.answers.official_tool and hasattr(agent.backend, "observe"):
             agent.backend.observe = partial(self.observe, agent.id)
 
     def _rename(self, agent: Agent, name: str) -> None:
@@ -369,7 +374,7 @@ class Agents:
         if service not in self.tools:
             raise HubError(
                 "agent_adapter_missing",
-                f"This hub does not offer {SERVICE_NAMES.get(service, service)}; publish the hub again",
+                f"This hub does not offer {KINDS[service].official_tool}; publish the hub again",
                 http_status=409,
                 numbers={"service": service},
             )

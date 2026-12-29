@@ -17,7 +17,8 @@ from ..assistant.agent_config import (
     AgentConfigStore,
     personality_refusal,
 )
-from ..assistant.agents import KINDS, Agents
+from ..assistant.agents import Agents
+from ..assistant.backend import Models
 from ..assistant.skills import MAX_SKILL_BYTES, MAX_SKILLS, check_name, parse, size_refusal
 from ..assistant.workspaces import MAX_WORKING_FOLDER_BYTES, WorkspacePolicy
 from ..errors import HubError
@@ -35,7 +36,6 @@ SMALL_BODY_BYTES = 1024
 # One provider/model pair and its JSON envelope, including escaped characters.
 # This bounds settings input independently of model requests.
 MODEL_BODY_BYTES = 4096
-MODEL_AGENT_KINDS = {"openai", "claude-code", "codex"}
 # Claude Agent SDK's model option accepts these documented Claude Code aliases.
 # The Python SDK does not expose a documented, typed model catalogue.
 CLAUDE_MODELS = ("sonnet", "opus", "haiku")
@@ -79,7 +79,7 @@ def mount(
     app, settings, agents: Agents, configs: AgentConfigStore, registry, identity, bounded_body
 ):
     def admin(agent):
-        return KINDS[agent.kind].admin(settings, agent, configs)
+        return agent.answers.admin(settings, agent, configs)
 
     async def configuration(agent) -> dict:
         kept = admin(agent)
@@ -88,7 +88,7 @@ def mount(
         return {
             "agent_id": agent.id,
             "kind": agent.kind,
-            "model_selection": agent.kind in MODEL_AGENT_KINDS,
+            "model_selection": agent.answers.models is not Models.ITS_OWN,
             "voice_id": configs.voice(agent.id),
             **registry.public_voices(registry.read()),
             **working_folder_config(settings, agent, configs),
@@ -219,9 +219,9 @@ async def runtime_models(agent, configs):
         view["options"] = [
             {"provider_id": None, "models": [{"id": model} for model in CLAUDE_MODELS]}
         ]
-    elif hasattr(agent.backend, "codex_models"):
+    elif hasattr(agent.backend, "offered_models"):
         try:
-            models = await agent.backend.codex_models()
+            models = await agent.backend.offered_models()
             if models:
                 view["options"] = [{"provider_id": None, "models": models}]
         except HubError as error:
@@ -242,7 +242,7 @@ async def runtime_models(agent, configs):
 def mount_models(app, agents, configs, registry, identity, bounded_body):
     def find(agent_id):
         agent = agents.get(agent_id)
-        if agent.kind not in MODEL_AGENT_KINDS:
+        if agent.answers.models is Models.ITS_OWN:
             raise HubError(
                 "agent_model_managed_externally",
                 "This agent manages its own model",
@@ -255,7 +255,7 @@ def mount_models(app, agents, configs, registry, identity, bounded_body):
     async def read_model(agent_id: str, request: Request):
         identity(request)
         agent = find(agent_id)
-        if agent.kind == "openai":
+        if agent.answers.models is Models.HUB:
             return registry.agent_model(agent.id, agent.settings, options=True)
         return await runtime_models(agent, configs)
 
@@ -269,7 +269,8 @@ def mount_models(app, agents, configs, registry, identity, bounded_body):
             "agent_model_invalid",
             "Assistant model",
         ).choice
-        view = None if agent.kind == "openai" else await runtime_models(agent, configs)
+        hub_models = agent.answers.models is Models.HUB
+        view = None if hub_models else await runtime_models(agent, configs)
         if not configs.store.devices.is_active(device):
             raise HubError("revoked", "Device revoked")
         # A Codex catalogue read can await the runtime while an agent is removed.
@@ -294,7 +295,7 @@ def mount_workspaces(app, settings, agents, configs, identity, bounded_body, con
     async def write_working_folder(agent_id: str, request: Request):
         identity(request)
         agent = agents.get(agent_id)
-        if agent.kind not in {"claude-code", "codex"}:
+        if not agent.answers.official_tool:
             raise HubError(
                 "invalid_working_folder",
                 "This assistant does not use a hub working folder",
@@ -316,6 +317,6 @@ def mount_workspaces(app, settings, agents, configs, identity, bounded_body, con
 
 
 def working_folder_config(settings, agent, configs):
-    if agent.kind not in {"claude-code", "codex"}:
+    if not agent.answers.official_tool:
         return {}
     return {"working_folder": WorkspacePolicy(settings, agent.id, configs).configured()}

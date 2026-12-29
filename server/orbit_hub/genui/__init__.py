@@ -19,10 +19,20 @@ CODEX_LAUNCH_ENV = "ORBIT_MCP_CODEX_LAUNCH"
 CODEX_TURN_METADATA = "x-codex-turn-metadata"
 PATH = "/internal/v1/agent/emit-ui"
 
+# The kinds whose calls to `emit_ui` cannot say which turn they are for, and why.
 TURN_BINDING_REFUSALS = {
     "hermes": (
         "ui_turn_binding_hermes",
         "In the profile mode Orbit uses, Hermes MCP calls carry neither conversation nor turn identity.",
     ),
 }
-SUPPORTED_AGENTS = frozenset({"openai", "claude-code", "codex"})
+
+
+def draws_in_its_turn(kind: str | None) -> bool:
+    """Whether an agent of this kind may draw an interface: the hub grants its
+    turn (`turn.TurnGrant`) and its translator offers the tools.
+
+    A kind may unless it is one of those above, or `external`: its turns are
+    the mailbox's, which grants none. None is a hub that did not say.
+    """
+    return kind is not None and kind != "external" and kind not in TURN_BINDING_REFUSALS

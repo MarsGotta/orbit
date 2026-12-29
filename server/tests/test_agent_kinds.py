@@ -452,6 +452,12 @@ class TwoWayBackend:
         return connection
 
 
+@pytest.fixture
+def invented_kind(monkeypatch):
+    """The kind of the agents below: it answers for itself as Hermes does."""
+    monkeypatch.setitem(KINDS, "invented", KINDS["hermes"])
+
+
 def two_agents(first, second):
     return Agents(
         [
@@ -469,6 +475,7 @@ def drain(queue):
     return frames
 
 
+@pytest.mark.usefixtures("invented_kind")
 async def test_two_agents_asking_with_the_same_request_id_never_collide(environment):
     _, store, _ = environment
     owner = device(store)["device_id"]
@@ -517,6 +524,7 @@ async def test_two_agents_asking_with_the_same_request_id_never_collide(environm
     assert not runtime.pending
 
 
+@pytest.mark.usefixtures("invented_kind")
 async def test_an_expiry_retires_only_the_request_of_the_agent_that_sent_it(environment):
     _, store, _ = environment
     owner = device(store)["device_id"]
@@ -539,6 +547,7 @@ async def test_an_expiry_retires_only_the_request_of_the_agent_that_sent_it(envi
     assert list(runtime.pending) == [to_atlas]
 
 
+@pytest.mark.usefixtures("invented_kind")
 async def test_a_resume_hands_the_stored_history_only_to_an_agent_that_keeps_none(environment):
     """Hermes and official vendor agents reload their own conversation; the generic one
     keeps none and continues the one the hub stores."""
@@ -585,6 +594,7 @@ def error_frames(frames):
     return [frame["data"] for frame in drain(frames) if frame["event"] == "error"]
 
 
+@pytest.mark.usefixtures("invented_kind")
 async def test_a_lost_connection_names_the_agent_of_the_conversation(environment):
     _, store, _ = environment
     owner = device(store)["device_id"]
@@ -600,6 +610,7 @@ async def test_a_lost_connection_names_the_agent_of_the_conversation(environment
     )
 
 
+@pytest.mark.usefixtures("invented_kind")
 async def test_a_turn_ended_without_an_answer_names_the_agent_of_the_conversation(environment):
     _, store, _ = environment
     owner = device(store)["device_id"]
@@ -617,6 +628,7 @@ async def test_a_turn_ended_without_an_answer_names_the_agent_of_the_conversatio
     )
 
 
+@pytest.mark.usefixtures("invented_kind")
 async def test_an_agent_the_configuration_no_longer_has_is_called_the_assistant(environment):
     _, store, _ = environment
     owner = device(store)["device_id"]
@@ -656,6 +668,7 @@ class HydratingBackend(TwoWayBackend):
         return connection
 
 
+@pytest.mark.usefixtures("invented_kind")
 async def test_a_resume_in_progress_names_the_agent_loading_the_history(environment):
     _, store, _ = environment
     owner = device(store)["device_id"]
@@ -706,6 +719,7 @@ class LosingBackend(TwoWayBackend):
         return connection
 
 
+@pytest.mark.usefixtures("invented_kind")
 async def test_a_connection_lost_while_resuming_names_the_agent(environment):
     _, store, _ = environment
     owner = device(store)["device_id"]

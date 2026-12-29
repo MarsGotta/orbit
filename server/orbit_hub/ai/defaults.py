@@ -2,6 +2,7 @@
 
 from urllib.parse import urlsplit
 
+from ..assistant.backend import Models
 from .privacy import combine, describe_privacy, sentence
 
 
@@ -41,7 +42,7 @@ def describe(registry, function):
     descriptions = [
         (a.settings.model, endpoint_privacy(function, a.settings.base_url, a.settings.model))
         for a in agents
-        if a.kind == "openai" and a.settings.provider == "openai"
+        if a.answers.models is Models.HUB and a.settings.provider == "openai"
     ]
     if not descriptions:
         return unconfigured()

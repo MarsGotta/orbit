@@ -145,7 +145,7 @@ class AgentAccess:
 
         name = "device" if protocol == "orbit_device_bridge_v1" else "meetings"
         for agent in self.agents.by_id.values():
-            if agent.kind not in {"claude-code", "codex"}:
+            if not agent.answers.official_tool:
                 continue
             if key_id == f"agent-{agent.id}-{name}":
                 path = Path(agent.backend.folder) / "bridge" / f"{name}.key"
@@ -155,4 +155,4 @@ class AgentAccess:
 
     def bridge_available(self):
         """Generated bridge keys become usable as agents are added at runtime."""
-        return any(agent.kind in {"claude-code", "codex"} for agent in self.agents.by_id.values())
+        return any(agent.answers.official_tool for agent in self.agents.by_id.values())

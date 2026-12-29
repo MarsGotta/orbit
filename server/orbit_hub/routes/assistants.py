@@ -18,7 +18,8 @@ from pydantic import BaseModel, ConfigDict
 
 from ..assistant import access
 from ..assistant.agent_config import AgentConfigStore
-from ..assistant.agents import SERVICE_NAMES, Agents
+from ..assistant.agent_kinds import KINDS
+from ..assistant.agents import Agents
 from ..assistant.backend import ConnectionLost
 from ..assistant.roster import Profile
 from ..errors import HubError
@@ -110,7 +111,7 @@ def mount(
     async def add(request: Request):
         identity(request)
         sent = _body(NewAgent, await bounded_body(request, BODY_BYTES), "Asistente")
-        if sent.service not in SERVICE_NAMES:
+        if not KINDS[sent.service].official_tool:
             raise HubError(
                 "agent_add_unsupported",
                 "This type is added on your hub; Hermes is created from a Hermes profile",

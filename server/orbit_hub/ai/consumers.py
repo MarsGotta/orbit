@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 
 from pydantic import SecretStr
 
+from ..assistant.backend import Models
 from ..meeting_transcription import MeetingTranscriber
 from ..processing import ProcessingClient, ProcessingConfiguration, ProcessingError
 from .discovery import api_root
@@ -102,7 +103,7 @@ def assistant_model(registry, settings, agent_id):
 
 def wire_agents(hub):
     for agent in hub.agents.by_id.values():
-        if agent.kind == "openai" and hasattr(agent.backend, "model_choice"):
+        if agent.answers.models is Models.HUB and hasattr(agent.backend, "model_choice"):
             agent.backend.model_choice = lambda agent=agent: assistant_model(
                 hub.ai, agent.settings, agent.id
             )
