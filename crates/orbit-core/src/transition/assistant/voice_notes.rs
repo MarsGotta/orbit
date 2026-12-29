@@ -59,18 +59,18 @@ pub(in crate::transition) fn submit_voice(
             turn.user.voice = Some(voice);
         }
         None => {
-            assistant.turn = Some(Turn {
-                user: Message {
-                    attachments: Vec::new(),
-                    id: id.clone(),
-                    role: "user".into(),
-                    text: text.clone(),
-                    complete: true,
-                    at_ms: observed_at_ms(cx.now_ms),
-                    voice: Some(voice),
-                },
-                answer: None,
-            });
+            // Another turn may have come while it was transcribed, and left
+            // it waiting.
+            let user = Message {
+                attachments: Vec::new(),
+                id: id.clone(),
+                role: "user".into(),
+                text: text.clone(),
+                complete: true,
+                at_ms: observed_at_ms(cx.now_ms),
+                voice: Some(voice),
+            };
+            set_taken_turn(assistant, Turn { user, answer: None });
         }
     }
     assistant.active_request = Some(id.clone());
@@ -139,6 +139,16 @@ pub(in crate::transition) fn voice_stored(
 pub(super) fn set_turn(assistant: &mut AssistantState, turn: Turn) {
     retire_turn(assistant);
     assistant.turn = Some(turn);
+}
+
+/// The turn becomes `turn`, which the hub has. A note that is that turn
+/// waits here no more, wherever it was.
+pub(super) fn set_taken_turn(assistant: &mut AssistantState, turn: Turn) {
+    let taken = turn.user.id.clone();
+    set_turn(assistant, turn);
+    assistant
+        .pending_voice
+        .retain(|note| note.message.id != taken);
 }
 
 /// The turn ends without another (a new or another conversation). Its

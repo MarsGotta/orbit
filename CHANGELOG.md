@@ -19,6 +19,11 @@ English and Spanish; labels quoted below may use either language.
   next reconnection.
 - When the disk refuses to save a voice note, or the start or the end of a
   recording, Orbit no longer finds it after a restart as if it had been taken.
+- A voice note the hub has not taken stays in the conversation, to send again
+  or discard, when a turn you sent from another Mac arrives there; it used to
+  disappear. And an answer that ended while Orbit was disconnected no longer
+  goes on as being worked on, nor, if you had asked by voice, has the next one
+  read aloud in its place.
 
 ### Changed
 

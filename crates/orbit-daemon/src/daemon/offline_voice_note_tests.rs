@@ -644,3 +644,69 @@ async fn an_abandoned_new_views_waiting_note_is_sent_into_its_own_session() -> R
     );
     Ok(())
 }
+
+/// The hub's snapshot with a turn sent from another Mac in the open
+/// conversation, in `status`.
+async fn hub_turn_elsewhere(runtime: &mut Runtime, revision: u64, status: &str) -> Result<()> {
+    let turn = "10000000-0000-0000-0000-000000000001";
+    let snapshot = json!({"v":1,"id":null,"event":"state.snapshot","data":{
+        "revision":revision,"omitted":false,"sessions":[{
+            "session_id":"conversacion","turn_id":turn,"status":status,"pending":[],
+            "turn":{"user":{"id":turn,"role":"user","text":"Otra pregunta","complete":true}}}]}});
+    runtime.hub_event(HubEvent::Frame(snapshot)).await
+}
+
+/// A turn sent from another Mac arrives in the hub's snapshot while this
+/// one's note failed, or is still transcribed: the note waits here and goes
+/// again, from its audio, when that turn ends.
+#[tokio::test]
+async fn a_note_outlives_a_turn_that_arrives_in_the_hubs_snapshot() -> Result<()> {
+    for transcribed_meanwhile in [false, true] {
+        let directory = tempfile::tempdir()?;
+        let (mut runtime, mut helper) = fixture(directory.path())?;
+        runtime.link.token = Some(TOKEN.into());
+        open_conversation(&mut runtime, "conversacion").await?;
+        record(&mut runtime, &mut helper, 8_000, Command::VoiceEnd).await?;
+        let note = runtime.assistant.voice_operation.clone();
+        let note = note.context("the note is not being transcribed")?;
+        let ticket = runtime.assistant.voice_task.ticket().cloned();
+        let ticket = ticket.context("ticket")?;
+        let problem = crate::daemon::CaptureWork::VoiceProblem {
+            ticket: ticket.clone(),
+            operation_id: note.clone(),
+            failure: orbit_core::VoiceTranscriptionFailure::local("voice_transcription_timeout"),
+        };
+        if !transcribed_meanwhile {
+            runtime.work_event(WorkResult::Capture(problem)).await?;
+        }
+        hub_turn_elsewhere(&mut runtime, 1, "streaming").await?;
+        assert_eq!(published_pending_voice(&runtime)?, [note.as_str()]);
+        if transcribed_meanwhile {
+            let words = crate::daemon::CaptureWork::Transcribed {
+                ticket,
+                source: crate::daemon::audio::VoiceSource {
+                    recording_id: note.clone(),
+                    chunk_id: format!("{note}-mic_local-0"),
+                    session_id: Some("conversacion".into()),
+                    message_id: note.clone(),
+                    duration_ms: 1_000,
+                },
+                text: "Una pregunta propia".into(),
+            };
+            runtime.work_event(WorkResult::Capture(words)).await?;
+            assert_eq!(published_pending_voice(&runtime)?, [note.as_str()]);
+        }
+        hub_turn_elsewhere(&mut runtime, 2, "completed").await?;
+        if transcribed_meanwhile {
+            // Nobody asked for it again: it had only waited its turn.
+            runtime.run_maintenance().await;
+        } else {
+            runtime.retry_voice_transcription(note.clone()).await?;
+        }
+        assert_eq!(runtime.assistant.voice_operation.as_ref(), Some(&note));
+        let turn = runtime.state.durable.assistant.turn.as_ref();
+        assert_eq!(turn.map(|turn| &turn.user.id), Some(&note));
+        assert!(published_pending_voice(&runtime)?.is_empty());
+    }
+    Ok(())
+}

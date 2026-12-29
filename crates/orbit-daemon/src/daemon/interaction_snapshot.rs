@@ -154,7 +154,16 @@ impl Runtime {
         }
         // It has happened at the hub: a disk that refuses it does not make
         // it otherwise, and hides no question that waits for an answer.
+        let under_way = self.state.durable.assistant.active_request.clone();
         self.observe(Event::HubObserved(HubObserved::Turn(Box::new(turn))))?;
+        if self.state.durable.assistant.active_request.is_none()
+            && let Some(ended) = under_way
+        {
+            self.end_work(&ended);
+            // Its answer is not here to read aloud, and the next one is not
+            // read in its place.
+            self.assistant.keep_next_reply_silent();
+        }
         self.assistant.observe_snapshot_revision(snapshot.revision);
         Ok(())
     }
