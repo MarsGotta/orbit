@@ -10,6 +10,8 @@ from importlib.util import find_spec
 from pathlib import Path
 from typing import Any
 
+from ..errors import HubError
+
 SERVICES = ("claude-code", "codex")
 HOME_FOLDERS = {"claude-code": "claude-config", "codex": "codex-home"}
 VARIABLE_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -117,3 +119,16 @@ def environment(settings: ToolSettings, home: Path) -> dict[str, str]:
     }
     variables["CLAUDE_CONFIG_DIR" if settings.agent == "claude-code" else "CODEX_HOME"] = str(home)
     return variables
+
+
+def private_folder(path: Path) -> None:
+    """A folder of the hub's alone, `0700`; a link or a file in its place is refused."""
+    if path.is_symlink() or (path.exists() and not path.is_dir()):
+        raise HubError(
+            "agent_folder_invalid",
+            f"The agent folder is not a directory: {path.name}",
+            http_status=500,
+        )
+    if not path.exists():
+        path.mkdir(mode=0o700)
+        path.chmod(0o700)

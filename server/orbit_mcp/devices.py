@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import time
-import unicodedata
 from dataclasses import dataclass, replace
 
+from orbit_hub.device_names import folded_name, named_device
 from orbit_hub.protocol import DeviceSummary
 
 from .config import Config
@@ -48,11 +48,6 @@ def seen_ago(timestamp: float) -> str:
     return f"{int(seconds // 60)} min ago"
 
 
-def folded_name(value: str) -> str:
-    decomposed = unicodedata.normalize("NFKD", value.casefold())
-    return "".join(character for character in decomposed if not unicodedata.combining(character))
-
-
 def validated_devices(rows: list[dict]) -> list[DeviceSummary]:
     try:
         return [DeviceSummary.model_validate(row) for row in rows]
@@ -61,31 +56,20 @@ def validated_devices(rows: list[dict]) -> list[DeviceSummary]:
 
 
 def hub_selection(devices: list[DeviceSummary], selected: str) -> DeviceSelection:
-    normalized = folded_name(selected)
-    exact = [device for device in devices if folded_name(device.name) == normalized]
-    if exact:
-        matches = exact
-    else:
-        matching_names = {
-            folded_name(device.name)
-            for device in devices
-            if folded_name(device.name).startswith(normalized)
-        }
-        if len(matching_names) != 1:
-            raise HubClientError("unknown_device")
-        matches = [device for device in devices if folded_name(device.name) in matching_names]
-    connected = [device for device in matches if device.connected]
-    candidates = connected or matches
-    chosen = max(candidates, key=lambda device: (device.paired_at, device.last_seen, device.id))
+    """The device `selected` names, by the hub's own rule."""
+    found = named_device(devices, selected)
+    if found is None:
+        raise HubClientError("unknown_device")
+    chosen = found.device
     notice = None
-    if len(matches) > 1:
+    if len(found.same_name) > 1:
         choice = (
             "the most recently connected identity"
-            if connected
+            if chosen.connected
             else "the most recently available identity"
         )
         notice = f"Several identities have the name «{chosen.name}»; selected {choice}."
-    return DeviceSelection(selected, chosen.id, chosen, tuple(matches), notice)
+    return DeviceSelection(selected, chosen.id, chosen, found.same_name, notice)
 
 
 def identity_selection(devices: list[DeviceSummary], device_id: str) -> DeviceSelection:

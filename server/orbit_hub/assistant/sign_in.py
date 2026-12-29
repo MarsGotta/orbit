@@ -24,8 +24,9 @@ from uuid import uuid4
 from ..errors import HubError
 from ..log import report
 from .tool_availability import launch_failure
-from .tool_settings import HOME_FOLDERS, ToolSettings
+from .tool_settings import HOME_FOLDERS, ToolSettings, private_folder
 from .tool_settings import environment as tool_environment
+from .workspaces import WorkspacePolicy
 
 if TYPE_CHECKING:
     from ..config import Settings
@@ -129,19 +130,6 @@ def environment(settings: ToolSettings, home: Path) -> dict[str, str]:
     return {**tool_environment(settings, home), "TMPDIR": "/tmp"}
 
 
-def private_folder(path: Path) -> None:
-    """A folder of the hub's alone, `0700`; a link or a file in its place is refused."""
-    if path.is_symlink() or (path.exists() and not path.is_dir()):
-        raise HubError(
-            "agent_folder_invalid",
-            f"The agent folder is not a directory: {path.name}",
-            http_status=500,
-        )
-    if not path.exists():
-        path.mkdir(mode=0o700)
-        path.chmod(0o700)
-
-
 def cause_of(line: str) -> str | None:
     lowered = line.lower()
     return next((cause for phrase, cause in CAUSES if phrase in lowered), None)
@@ -175,7 +163,6 @@ class SignIns:
             private_folder(attempt.home)
         self.attempts[agent.id] = attempt
         from .jail import launch
-        from .workspaces import WorkspacePolicy
 
         policy = WorkspacePolicy(
             self.settings,
@@ -279,7 +266,6 @@ class SignIns:
             self.agents.observe(agent.id, "signed_out")
             return
         from .jail import launch
-        from .workspaces import WorkspacePolicy
 
         policy = WorkspacePolicy(
             self.settings,

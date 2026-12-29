@@ -99,7 +99,7 @@ def planned_lengths(store, db, device, recording):
     ).fetchone()
     if row is None:
         return {}
-    manifest = repository._open(store, row["body"], f"manifest:{device}:{recording}")
+    manifest = repository.unseal(store, row["body"], f"manifest:{device}:{recording}")
     span = max(0, manifest["finalized_at_ms"] - manifest["started_at_ms"])
     declared = {item["track"] for item in manifest["tracks"]}
     return {track: span for track in TRACKS if track in declared}
@@ -222,7 +222,7 @@ class FinalPassRepository:
             return (
                 None
                 if row is None
-                else repository._open(
+                else repository.unseal(
                     self.store,
                     row["body"],
                     f"recording-voices:{job['device_id']}:{job['recording']}",
@@ -250,8 +250,10 @@ class FinalPassRepository:
             ).fetchall()
             groups = []
             for row in rows:
-                group = repository._open(self.store, row["manifest"], f"group:{device}:{row['id']}")
-                body = repository._open(
+                group = repository.unseal(
+                    self.store, row["manifest"], f"group:{device}:{row['id']}"
+                )
+                body = repository.unseal(
                     self.store, row["body"], f"group-transcript:{device}:{row['id']}"
                 )
                 wall = group.get("started_at_ms")

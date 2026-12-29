@@ -8,6 +8,11 @@ import tomllib
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
+from orbit_hub.assistant.translator_launch import (
+    AGENT_VARIABLE,
+    CONFIG_VARIABLE,
+    DEVICE_VARIABLE,
+)
 from orbit_hub.log import get_logger
 from orbit_hub.private_auth import read_key
 from orbit_hub.urls import protected_url
@@ -16,18 +21,8 @@ logger = get_logger("orbit_hub.orbit_mcp.config")
 
 DEFAULT_CONFIG_PATH = "~/.config/orbit/mcp.toml"
 KEY_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
-# Which agent this translator serves: the hub or Hermes sets it when it
-# starts orbit-mcp for an agent (`ORBIT_MCP_AGENT`); without it, the default
-# agent. An agent's id as `[[agents]]` fixes it.
-AGENT_VARIABLE = "ORBIT_MCP_AGENT"
+# An agent's id as `[[agents]]` fixes it.
 AGENT_ID = re.compile(r"^[a-z0-9-]{1,32}$")
-# The Mac whose conversations this translator serves, by its id: the hub sets
-# it when it starts orbit-mcp for one Mac's connection (`ORBIT_MCP_DEVICE`),
-# and a tool that names no Mac uses that one, the Mac the person writes from.
-# Without it (Hermes starts its own orbit-mcp for every Mac) the translator
-# chooses one itself (`devices.device_selection`). A device id is at most 128
-# characters (`bridge_route.BridgeRequest.device_id`).
-DEVICE_VARIABLE = "ORBIT_MCP_DEVICE"
 
 
 class ConfigError(ValueError):
@@ -76,7 +71,7 @@ class Config:
 
     @classmethod
     def from_env(cls) -> Config:
-        configured = os.environ.get("ORBIT_MCP_CONFIG", DEFAULT_CONFIG_PATH)
+        configured = os.environ.get(CONFIG_VARIABLE, DEFAULT_CONFIG_PATH)
         agent_id = os.environ.get(AGENT_VARIABLE) or None
         if agent_id is not None and AGENT_ID.fullmatch(agent_id) is None:
             raise ConfigError(

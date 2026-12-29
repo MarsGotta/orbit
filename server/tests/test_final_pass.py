@@ -677,7 +677,7 @@ async def test_merging_whole_voices_preserves_immutable_intervals_and_overrides(
     environment, tmp_path
 ):
     from orbit_hub.meeting_final_pass import FinalPassRepository
-    from orbit_hub.meetings import repository, turns
+    from orbit_hub.meetings import repository, turns, voice_names
 
     _, store, _ = environment
     owner = device(store)["device_id"]
@@ -686,8 +686,8 @@ async def test_merging_whole_voices_preserves_immutable_intervals_and_overrides(
     transcriber, _ = fake_whisper()
     assert await final_worker(store, transcriber, fake_separator(tmp_path)).run_once()
     voices = store._db.execute("SELECT body FROM recording_voices").fetchone()[0]
-    repository.rename(store, owner, identity, {"voice_1": "Lucía"}, {"voice_1", "voice_2"}, 2000)
-    repository.rename(store, owner, identity, {"voice_2": "Lucía"}, {"voice_1", "voice_2"}, 2000)
+    voice_names.rename(store, owner, identity, {"voice_1": "Lucía"}, {"voice_1", "voice_2"}, 2000)
+    voice_names.rename(store, owner, identity, {"voice_2": "Lucía"}, {"voice_1", "voice_2"}, 2000)
     with store.read_snapshot() as db:
         transcript = turns.read(store, db, owner, identity)
         changes = repository.speaker_changes(store, db, owner, identity)

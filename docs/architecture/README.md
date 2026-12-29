@@ -77,6 +77,16 @@ answer the same way. A domain uses another only through its handle and its
 types; `scripts/check/boundaries.toml` lists the edges between domains, here
 and in `orbit-core`'s `transition/`, and the gate refuses new ones.
 
+On the server, the translator (`server/orbit_mcp`) is built on the hub
+(`server/orbit_hub`) and never the reverse: what both use, such as which Mac a
+name means (`device_names.py`) or the variables an `orbit-mcp` is launched with
+(`assistant/translator_launch.py`), is the hub's, in modules light enough for a
+process started per assistant. `scripts/check/hub_boundaries.py` keeps it that
+way: no import cycle between modules, counting the imports inside functions;
+`orbit_mcp` imported only by the hub file that serves its tools; and no module
+using another's private (`_name`) names. `scripts/check/hub_boundaries.toml`
+lists each exception with its reason.
+
 ## Boundaries and contracts
 
 | Boundary | Transport | Contract |

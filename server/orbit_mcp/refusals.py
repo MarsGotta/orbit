@@ -16,10 +16,11 @@ from time import monotonic
 from mcp.types import CallToolResult, TextContent
 
 from orbit_hub.captures import CAPTURE_TTL_SECONDS
+from orbit_hub.device_names import folded_name
 from orbit_hub.log import report
 
 from . import files, meetings
-from .devices import DeviceSelection, UnknownDevice, folded_name, seen_ago
+from .devices import DeviceSelection, UnknownDevice, seen_ago
 from .hub import MAC_NOTICE_CHARS, HubClientError
 from .refusal_messages import (
     ENGINE_CAUSE_MESSAGES,

@@ -13,7 +13,7 @@ def speaker_bound(store, db, device: str, recording: str) -> int | None:
     ).fetchone()
     if row is None:
         return None
-    manifest = repository._open(store, row["body"], f"manifest:{device}:{recording}")
+    manifest = repository.unseal(store, row["body"], f"manifest:{device}:{recording}")
     attendees = (manifest.get("event") or {}).get("attendees", [])
     if not attendees:
         return None
@@ -108,17 +108,17 @@ def publish_voices(store, db, job: dict, result: dict) -> None:
     changes_blob = None
     if old is not None and job.get("refresh_voices"):
         changes = repository.speaker_changes(store, db, device, recording)
-        old_text = repository._open(
+        old_text = repository.unseal(
             store, old["body"], f"recording-final-transcript:{device}:{recording}"
         )
         _reidentify(old_text, result, changes)
-        changes_blob = repository._seal(store, changes, f"recording-speakers:{device}:{recording}")
-    voices = repository._seal(
+        changes_blob = repository.seal(store, changes, f"recording-speakers:{device}:{recording}")
+    voices = repository.seal(
         store, {"spans": result["spans"]}, f"recording-voices:{device}:{recording}"
     )
     text = {key: result[key] for key in ("words", "audio_ms", "language")}
     text["words"] = muted.heard(job.get("muted", ()), text["words"])
-    transcript = repository._seal(store, text, f"recording-final-transcript:{device}:{recording}")
+    transcript = repository.seal(store, text, f"recording-final-transcript:{device}:{recording}")
     store.ensure_capacity(len(voices) + len(transcript) + len(changes_blob or b""))
     conflict = "DO UPDATE SET body=excluded.body" if job.get("refresh_voices") else "DO NOTHING"
     db.execute(

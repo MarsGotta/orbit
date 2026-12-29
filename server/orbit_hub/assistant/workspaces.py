@@ -4,7 +4,7 @@ from pathlib import Path
 
 from ..errors import HubError
 from .jail import hidden_paths, installed_paths, workspace_root
-from .sign_in import private_folder
+from .tool_settings import private_folder
 
 # POSIX PATH_MAX on the supported hub hosts. Bounds configuration storage and
 # error frames, not tool output, file sizes or the length of a shell command.

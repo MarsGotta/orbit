@@ -11,7 +11,7 @@ from test_meeting_views import TEXTS, bearer, meeting
 
 from orbit_hub.app import create_app
 from orbit_hub.meeting_final_pass import FinalPassRepository
-from orbit_hub.meetings import repository
+from orbit_hub.meetings import voice_names
 
 
 def app_for(environment, tmp_path, *, configured=True):
@@ -151,7 +151,7 @@ async def test_obsolete_voice_names_are_reported_without_reassignment(environmen
     owner = device(store)
     identity = owner["device_id"]
     recording = meeting(store, identity, texts=TEXTS)
-    repository.rename(
+    voice_names.rename(
         store,
         identity,
         recording,
@@ -172,8 +172,8 @@ async def test_obsolete_voice_names_are_reported_without_reassignment(environmen
     ]
     # A name explicitly merged into another live voice is still assigned.
     keys = {"mic_local", "voice_1", "voice_2"}
-    repository.rename(store, identity, recording, {"voice_2": "Pedro"}, keys, 1000)
-    repository.rename(store, identity, recording, {"voice_1": "Pedro"}, keys, 1000)
+    voice_names.rename(store, identity, recording, {"voice_2": "Pedro"}, keys, 1000)
+    voice_names.rename(store, identity, recording, {"voice_1": "Pedro"}, keys, 1000)
     async with routes_only(app_for(environment, tmp_path)) as http:
         merged = (await http.get(f"/v1/recordings/{recording}", headers=bearer(owner))).json()
     assert merged["transcript"]["unmatched_speaker_names"] == 1

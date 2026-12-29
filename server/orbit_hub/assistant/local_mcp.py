@@ -10,7 +10,7 @@ from pathlib import Path
 from ..private_auth import BridgeConfiguration
 from ..secret_file import read_secret
 from ..urls import protected_url
-from .sign_in import private_folder
+from .tool_settings import private_folder
 
 
 def _bridge(folder: Path, name: str, configured):

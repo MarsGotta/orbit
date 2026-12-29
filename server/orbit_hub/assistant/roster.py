@@ -145,6 +145,13 @@ def _invalid(field: str, rule: str, message: str, characters: int, ceiling: int)
     )
 
 
+def spoken(name: str) -> str:
+    """The name as it is said aloud: without case, accents or extra spaces."""
+    decomposed = unicodedata.normalize("NFKD", name)
+    bare = "".join(character for character in decomposed if not unicodedata.combining(character))
+    return " ".join(bare.casefold().split())
+
+
 def names_in(db, configured: dict[str, str]) -> dict[str, str]:
     """Roster names within the transaction that will change the roster."""
     names = dict(configured)
@@ -158,8 +165,6 @@ def names_in(db, configured: dict[str, str]) -> dict[str, str]:
 
 
 def check_name(names: dict[str, str], agent_id: str, name: str) -> None:
-    from .agent_kinds import spoken
-
     said = spoken(name)
     for existing, label in names.items():
         if existing != agent_id and spoken(label) == said:

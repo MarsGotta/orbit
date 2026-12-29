@@ -24,7 +24,6 @@ from .agent_kinds import (
     SERVICE_NAMES,
     AgentConfiguration,
     InstructionSource,
-    spoken,
     stored_admin,
 )
 from .backend import AssistantBackend
@@ -38,6 +37,7 @@ from .roster import (
     Profile,
     Roster,
     profile_refusal,
+    spoken,
 )
 from .tool_availability import ToolUnavailable, missing
 

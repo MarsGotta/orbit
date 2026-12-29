@@ -11,7 +11,7 @@ from test_meeting_views import TEXTS, bearer, meeting
 from test_retranscribe import app_for
 
 from orbit_hub.meeting_final_pass import FinalPassRepository
-from orbit_hub.meetings import repository, turns
+from orbit_hub.meetings import repository, turns, voice_names
 
 
 @pytest.mark.parametrize(
@@ -83,7 +83,7 @@ async def test_manual_retranscription_merges_voices_and_keeps_the_larger_named_i
     assert await worker.run_once()
     # Alternate which voice has two words to catch "always keep voice_1".
     winner, loser = ("voice_2", "voice_1") if reverse else ("voice_1", "voice_2")
-    repository.rename(
+    voice_names.rename(
         store, identity, recording, {winner: "Ada", loser: "Bruno"}, {"voice_1", "voice_2"}, 1000
     )
     merged = {"spans": [{"start_ms": 0, "end_ms": 30300, "voice": "A"}]}
@@ -113,7 +113,7 @@ async def test_failed_reclustering_keeps_the_published_voices_text_and_names(env
     repo = FinalPassRepository(store)
     repo.request(identity, recording)
     assert await worker.run_once()
-    repository.rename(store, identity, recording, {"voice_1": "Ada"}, {"voice_1", "voice_2"}, 1000)
+    voice_names.rename(store, identity, recording, {"voice_1": "Ada"}, {"voice_1", "voice_2"}, 1000)
     with store.read_snapshot() as db:
         before = turns.read(store, db, identity, recording)
         voices = repo.voices({"device_id": identity, "recording": recording})
@@ -138,7 +138,7 @@ async def test_explicit_user_merge_survives_two_retranscriptions(environment, tm
     repo.request(identity, recording)
     assert await worker.run_once()
     for key in ("voice_1", "voice_2"):
-        repository.rename(store, identity, recording, {key: "Ada"}, {"voice_1", "voice_2"}, 1000)
+        voice_names.rename(store, identity, recording, {key: "Ada"}, {"voice_1", "voice_2"}, 1000)
     for _ in range(2):
         repo.request(identity, recording)
         assert await worker.run_once()
