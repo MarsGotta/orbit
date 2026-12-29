@@ -2,7 +2,7 @@
 //! «Agents»). One request per call, with the device's credential. No retries,
 //! and no personality, skill or refusal text in logs.
 use crate::HubOrigin;
-use crate::agent_routes::route;
+use crate::agent_routes::{HubRoute, route};
 use orbit_core::{
     agent_config::{AgentCall, AgentOutcome, AgentRefusal},
     limits::MAX_HUB_HTTP_BODY_BYTES,
@@ -28,11 +28,12 @@ impl AgentHub {
     /// `Err` is every outcome that ends the call early, boxed: a refusal is
     /// as large as the answer it replaces.
     async fn exchange(&self, call: &AgentCall) -> Result<AgentOutcome, Box<AgentOutcome>> {
-        let response = self.send(call).await?;
+        let route = route(call);
+        let response = self.send(&route).await?;
         if !response.status().is_success() {
             return Err(refusal(response).await);
         }
-        let Some(answer) = Answer::of(call) else {
+        let Some(answer) = route.answer else {
             return Ok(AgentOutcome::Done);
         };
         let bytes = crate::hub::bounded_body(response, MAX_HUB_HTTP_BODY_BYTES)
@@ -54,13 +55,13 @@ impl AgentHub {
     }
 
     /// The call's request, sent to the hub on its route.
-    async fn send(&self, call: &AgentCall) -> Result<reqwest::Response, Box<AgentOutcome>> {
-        let route = route(call);
+    async fn send(&self, route: &HubRoute) -> Result<reqwest::Response, Box<AgentOutcome>> {
         let url = route
             .url(&self.base.0)
             .map_err(|()| internal("The hub URL cannot contain paths"))?;
-        let mut request = crate::hub::request(route.method, url, Some(&self.token), &self.op)
-            .map_err(|_| internal("Could not prepare the HTTP client"))?;
+        let mut request =
+            crate::hub::request(route.method.clone(), url, Some(&self.token), &self.op)
+                .map_err(|_| internal("Could not prepare the HTTP client"))?;
         if let Some(body) = &route.body {
             request = request.json(body);
         }
@@ -102,7 +103,7 @@ async fn refusal(response: reqwest::Response) -> Box<AgentOutcome> {
 }
 
 /// What an accepted call answers that the Mac reads.
-enum Answer {
+pub(super) enum Answer {
     ConversationPreferences,
     ConversationInstructions,
     AiSettings,
@@ -114,43 +115,6 @@ enum Answer {
 }
 
 impl Answer {
-    /// What the Mac reads from an accepted call; `None` for an order that
-    /// answers with nothing it reads: it is done, and the screen reads again.
-    fn of(call: &AgentCall) -> Option<Self> {
-        match call {
-            AgentCall::ConversationPreferences | AgentCall::SaveConversationPreferences { .. } => {
-                Some(Self::ConversationPreferences)
-            }
-            AgentCall::ConversationInstructions { .. }
-            | AgentCall::SaveConversationInstructions { .. } => {
-                Some(Self::ConversationInstructions)
-            }
-            AgentCall::AiSettings
-            | AgentCall::AiProviderSave { .. }
-            | AgentCall::AiFunctionSave { .. }
-            | AgentCall::AiVoiceSave { .. }
-            | AgentCall::AiDefaultVoice { .. } => Some(Self::AiSettings),
-            AgentCall::Models { .. } | AgentCall::ModelSave { .. } => Some(Self::AgentModels),
-            AgentCall::Config { .. } => Some(Self::Config),
-            AgentCall::Skill { .. } => Some(Self::Skill),
-            AgentCall::Add { .. } => Some(Self::Added),
-            AgentCall::SignIn { .. }
-            | AgentCall::SignInStatus { .. }
-            | AgentCall::SignInCode { .. }
-            | AgentCall::SignInCancel { .. } => Some(Self::SignIn),
-            AgentCall::Voice { .. }
-            | AgentCall::WorkingFolder { .. }
-            | AgentCall::Personality { .. }
-            | AgentCall::Access { .. }
-            | AgentCall::SkillSave { .. }
-            | AgentCall::SkillEnabled { .. }
-            | AgentCall::SkillDelete { .. }
-            | AgentCall::Profile { .. }
-            | AgentCall::Remove { .. }
-            | AgentCall::SignOut { .. } => None,
-        }
-    }
-
     fn read(self, bytes: &[u8]) -> Result<AgentOutcome, Box<AgentOutcome>> {
         let outcome = match self {
             Self::ConversationPreferences => serde_json::from_slice(bytes)
