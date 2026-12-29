@@ -426,8 +426,8 @@ async fn recover_runtime(
         .await?;
     }
     runtime
-        .store_actor
-        .critical_snapshot(&runtime.state)
+        .persisted
+        .save(&runtime.store_actor, &runtime.state)
         .await?;
     runtime.store_actor.finish_startup().await?;
     runtime.state.views.recovery = orbit_core::RecoveryStatus::Ready;

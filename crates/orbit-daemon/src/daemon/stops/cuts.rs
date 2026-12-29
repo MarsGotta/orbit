@@ -76,7 +76,7 @@ impl Runtime {
             self.say(
                 Notice::new(NoticeCode::OrbitClosing).with_token(NoticeKey::Cause, cause.name()),
             );
-            if let Err(error) = self.store_actor.snapshot(&self.state).await {
+            if let Err(error) = self.persisted.save(&self.store_actor, &self.state).await {
                 self.log("close_snapshot_failed", &[("error", &error.to_string())]);
             }
             return;
@@ -108,7 +108,7 @@ impl Runtime {
             self.log("stop_effect_failed", &[("error", &error.to_string())]);
             self.say_step_failure("audio_stop_send", &error);
         }
-        if let Err(error) = self.store_actor.defer_snapshot(&self.state) {
+        if let Err(error) = self.persisted.save_soon(&self.store_actor, &self.state) {
             self.say_step_failure("close_snapshot", &error);
         }
         Box::pin(self.retire_authority(AuthorityChange::Closing, None)).await;

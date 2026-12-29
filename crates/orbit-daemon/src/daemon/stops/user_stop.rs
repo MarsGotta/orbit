@@ -83,7 +83,7 @@ impl Runtime {
         {
             self.log("retire_link_failed", &[("error", &error.to_string())]);
         }
-        if let Err(error) = self.store_actor.defer_snapshot(&self.state) {
+        if let Err(error) = self.persisted.save_soon(&self.store_actor, &self.state) {
             self.say_step_failure("stop_snapshot", &error);
         }
         self.privacy_durable_tail(plan, decision).await;
@@ -170,7 +170,7 @@ impl Runtime {
     pub(super) fn privacy_retirement_still_owed(&mut self) {
         self.privacy_retirement_owed = true;
         self.report_pending_stop_work();
-        if let Err(error) = self.store_actor.defer_snapshot(&self.state) {
+        if let Err(error) = self.persisted.save_soon(&self.store_actor, &self.state) {
             self.log(
                 "stop_snapshot_defer_failed",
                 &[("error", &error.to_string())],
@@ -225,7 +225,7 @@ impl Runtime {
         // found on disk makes a revocation's stop one nobody can attribute,
         // which is kept too.
         if self.state != before_closure
-            && let Err(error) = self.store_actor.snapshot(&self.state).await
+            && let Err(error) = self.persisted.save(&self.store_actor, &self.state).await
         {
             self.log("stop_snapshot_failed", &[("error", &error.to_string())]);
         }

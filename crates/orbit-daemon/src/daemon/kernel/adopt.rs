@@ -124,15 +124,12 @@ impl Runtime {
         change: AuthorityChange,
         plan: RetirePlan,
     ) -> Result<()> {
-        let before_retirement = self.state.clone();
         self.execute_retire_plan(plan, change, RetirePhase::Link, None)
             .await?;
         self.execute_retire_plan(plan, change, RetirePhase::Durable, None)
             .await?;
-        if self.state != before_retirement {
-            self.store_actor.snapshot(&self.state).await?;
-            self.persisted.durable = DurableSnapshot::from(&self.state);
-        }
-        Ok(())
+        self.persisted
+            .save_changes(&self.store_actor, &self.state)
+            .await
     }
 }

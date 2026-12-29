@@ -232,11 +232,7 @@ impl Runtime {
                 }
             }
             VoiceTranscription => {
-                if self.retire_voice_transcription(change) {
-                    // Messages are outside DurableSnapshot's fingerprint.
-                    // The kernel consumes this before its decision snapshot.
-                    self.persisted.force_once = true;
-                }
+                self.retire_voice_transcription(change);
             }
             CallTurn => {
                 if change != AuthorityChange::Interrupt {

@@ -87,7 +87,6 @@ mod sealing;
 mod shutdown;
 mod vault;
 use bridge::{BridgeAsk, BridgeKind, BridgeReleaseReason, BridgeSlots};
-use kernel::DurableSnapshot;
 pub use shutdown::{SHUTDOWN_BUDGET, SNAPSHOT_RECEIPT_GRACE};
 mod audio_holes;
 mod helper;
@@ -276,4 +275,6 @@ mod conversation_switch_tests;
 mod hub_devices_tests;
 #[cfg(test)]
 mod hub_warning_tests;
+#[cfg(test)]
+mod saving_tests;
 mod silence;

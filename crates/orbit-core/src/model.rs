@@ -9,11 +9,13 @@ mod capture;
 mod conversation;
 mod durable;
 mod durable_wire;
+mod saving;
 
 pub use capabilities::Capabilities;
 pub use capture::*;
 pub use conversation::*;
 pub use durable::DurableState;
+pub use saving::Saving;
 
 pub const PROTOCOL_VERSION: u8 = 1;
 pub const MAX_TEXT_BYTES: usize = 32 * 1024;

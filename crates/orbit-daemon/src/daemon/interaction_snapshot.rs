@@ -193,7 +193,7 @@ impl Runtime {
             next.durable.assistant.active_request = None;
             self.assistant.retry = None;
         }
-        self.store_actor.snapshot(&next).await?;
+        self.persisted.save(&self.store_actor, &next).await?;
         if !turn_state.keeps_response_visible()
             && let Some(turn_id) = snapshot_turn_id
         {

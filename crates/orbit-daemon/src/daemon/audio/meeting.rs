@@ -171,7 +171,9 @@ impl Runtime {
                 .is_some_and(|r| r.phase == CapturePhase::Starting)
         {
             let decision = decide(&self.state, Event::CaptureStarted, now())?;
-            self.store_actor.snapshot(&decision.state).await?;
+            self.persisted
+                .save(&self.store_actor, &decision.state)
+                .await?;
             self.state = decision.state;
             self.confirm_cut_resumed();
         }
@@ -240,7 +242,9 @@ impl Runtime {
                 .is_some_and(|r| r.phase == CapturePhase::Finalizing)
         {
             let decision = decide(&self.state, Event::CaptureFinalized, now())?;
-            self.store_actor.snapshot(&decision.state).await?;
+            self.persisted
+                .save(&self.store_actor, &decision.state)
+                .await?;
             self.state = decision.state;
             self.queue_finalize().await?;
         }
@@ -271,7 +275,7 @@ impl Runtime {
             {
                 track.gaps = track.gaps.saturating_add(1);
             }
-            self.store_actor.defer_snapshot(&self.state)?;
+            self.persisted.save_soon(&self.store_actor, &self.state)?;
         }
         Ok(())
     }
@@ -297,7 +301,7 @@ impl Runtime {
             return Ok(());
         };
         track.gaps = track.gaps.saturating_add(1);
-        self.store_actor.defer_snapshot(&self.state)?;
+        self.persisted.save_soon(&self.store_actor, &self.state)?;
         Ok(())
     }
 }

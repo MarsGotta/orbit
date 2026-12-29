@@ -327,9 +327,9 @@ impl StoreActor {
         })
     }
 
-    /// An ordered, non-coalesced snapshot with its own durable receipt. Exit
-    /// declarations use this lane so the 250 ms coalescing interval cannot
-    /// leave their loss notice unwritten when the process detaches the writer.
+    /// An ordered snapshot with its own durable receipt, for the start before
+    /// there is a kernel to save through: one the disk refuses is not tried
+    /// again behind a start that has already failed.
     #[track_caller]
     pub(super) fn critical_snapshot<'a>(
         &'a self,

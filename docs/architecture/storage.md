@@ -242,10 +242,25 @@ and job pages to 500 rows/8 MiB.
 - Admitted PCM counts against a 64 MiB reserve (`daemon/sealing.rs`) until its
   `Sealed` receipt; only then does `sealed_chunks` increase. Exhaustion reports
   loss immediately.
-- Snapshots coalesce at a minimum 250 ms interval. The fingerprint compares
-  `recording`, `privacy_stopped`, `privacy_stop_by`, `generation`, `connection`,
-  `session_id`, `pending_approval` and `call`, never ciphertext. Unchanged
-  snapshots do not create new ciphertext.
+- What a change of `DurableState` asks of the disk is decided in one place,
+  `DurableState::saving_since` (`orbit-core`, `model/saving.rs`), which names
+  every field, so a new one does not compile until it has an answer. *Before
+  going on*: the privacy latch, its requester and the generation, the
+  connection, the conversation and its agent, the agent's question, the queue,
+  the voice notes waiting, the turn's own voice note, the recording and the
+  call. *Soon*, without waiting: notices and the request in flight. *Nothing*:
+  the answer as it arrives and written text, which are the hub's, and what a
+  restart clears or counts again.
+- The daemon's kernel (`daemon/kernel/persist.rs`) asks it after each decision
+  against the last state it handed to the writer. `Persisted::save` waits for
+  the disk and `Persisted::save_soon` does not; nothing else in the daemon
+  saves the state, except the start before the runtime exists. An order the
+  disk refuses is undone; the end of a turn, which the hub decided, is not.
+- The writer holds one pending snapshot, always the newest. It writes it at
+  once when somebody waits for it; those nobody waits for coalesce at a minimum
+  250 ms interval. Admitted audio goes first either way. A refused snapshot is
+  tried again every 250 ms until it is written or a newer one replaces it.
+  Unchanged snapshots do not create new ciphertext.
 - Loop-side reads are bounded: identities, job pages, receipts, authenticated
   chunks, closure counts and pending private notes. They never sync or mutate;
   resulting decisions return through the actor.

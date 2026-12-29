@@ -378,9 +378,6 @@ impl Runtime {
         if current {
             self.say(NoticeCode::VoiceTranscriptionFailed);
         }
-        // The authority fingerprint omits chat messages. This receipt must
-        // persist explicitly or restart restores the pending voice note.
-        self.store_actor.snapshot(&self.state).await?;
         Ok(())
     }
 

@@ -115,7 +115,6 @@ impl Runtime {
     /// Supported modes permit only a user-requested attempt. Availability flags
     /// are kept separate from per-stream processing proof and hardware efficacy.
     pub(in crate::daemon) fn observe_voice_capabilities(&mut self, value: &Value) -> Result<()> {
-        let previous = self.state.capabilities().clone();
         let observed: VoiceCapabilities = decode_result_body("voice_capabilities", value)?;
         if let Some(modes) = observed.supported_audio_processing {
             self.state.set_voice_processing_supported(
@@ -127,9 +126,6 @@ impl Runtime {
         }
         if let Some(available) = observed.playback_reference_available {
             self.state.set_playback_reference_available(available);
-        }
-        if previous != *self.state.capabilities() {
-            self.store_actor.defer_snapshot(&self.state)?;
         }
         Ok(())
     }

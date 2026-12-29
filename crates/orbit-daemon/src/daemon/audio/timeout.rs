@@ -9,7 +9,9 @@ impl Runtime {
     /// The Mac did not confirm an audio stop in its window, or its helper was
     /// lost while an unsent stop had no deadline left. What is live is cut
     /// with its cause; the audio that arrived is kept and the missing tail is
-    /// declared as a gap. The user's stop stays in force.
+    /// declared as a gap. The user's stop stays in force. Whoever gives a
+    /// drain up waits for its save, which the writer puts after the seals it
+    /// already has: the audio kept is on disk too.
     pub(in crate::daemon) async fn handle_audio_timeout(&mut self) {
         let helper_lost_with_unsent_stop =
             self.audio.full_stop_send_owed() && !self.state.capabilities().native_helper();
@@ -29,12 +31,11 @@ impl Runtime {
             // attempt; the drain window restarts only after delivery.
             self.audio.lifecycle.deadline = None;
             self.say(NoticeCode::StopRetrying);
-            let _ = self.store_actor.snapshot(&self.state).await;
             return;
         }
         if self.live_call_reached_drain_limit() && self.abandon_audio_drain().await.is_ok() {
             self.say(NoticeCode::CallDrainUnconfirmed);
-            let _ = self.store_actor.snapshot(&self.state).await;
+            let _ = self.persisted.save(&self.store_actor, &self.state).await;
             return;
         }
         let waited_ms = self
@@ -53,7 +54,7 @@ impl Runtime {
         )
         .await;
         let _ = self.abandon_audio_drain().await;
-        let _ = self.store_actor.snapshot(&self.state).await;
+        let _ = self.persisted.save(&self.store_actor, &self.state).await;
     }
 
     /// The earlier timeout deliberately removed the drain deadline while the
@@ -78,7 +79,7 @@ impl Runtime {
             // succeeds, that warning and the old retry promise are false.
             self.say_failure(NoticeCode::AudioStopUnconfirmed, &cause);
         }
-        let _ = self.store_actor.snapshot(&self.state).await;
+        let _ = self.persisted.save(&self.store_actor, &self.state).await;
     }
 }
 

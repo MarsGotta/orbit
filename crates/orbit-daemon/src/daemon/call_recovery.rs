@@ -57,7 +57,8 @@ impl Runtime {
                     self.say(
                         Notice::new(NoticeCode::CallsRecovered).with(NoticeKey::Count, recovered),
                     );
-                    self.store_actor.snapshot(&self.state).await?;
+                    // A store that cannot write aborts the start.
+                    self.persisted.save(&self.store_actor, &self.state).await?;
                 }
                 return Ok(recovered);
             }

@@ -58,8 +58,7 @@ impl Runtime {
         }
         self.capture.reserve_exhausted = true;
         self.say(NoticeCode::AudioReserveExhausted);
-        self.persisted.durable = super::DurableSnapshot::from(&self.state);
-        let _ = self.store_actor.defer_snapshot(&self.state);
+        let _ = self.persisted.save_soon(&self.store_actor, &self.state);
     }
 
     pub(super) fn retry_seals(&mut self) -> Result<()> {
@@ -180,12 +179,9 @@ impl Runtime {
 
     /// Admit the coalesced projection snapshot without waiting for its disk
     /// write. The seal itself is already durable; this snapshot only preserves
-    /// its counters across restart. Recording the admitted value keeps the
-    /// following Tick from synchronously writing the same projection again.
+    /// its counters across restart.
     pub(super) fn defer_sealed_snapshot(&mut self) -> Result<()> {
-        self.store_actor.defer_snapshot(&self.state)?;
-        self.persisted.durable = super::DurableSnapshot::from(&self.state);
-        Ok(())
+        self.persisted.save_soon(&self.store_actor, &self.state)
     }
 
     /// The verticals' timers: notes, the meeting question, calendars, an

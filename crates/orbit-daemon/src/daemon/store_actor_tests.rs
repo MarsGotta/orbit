@@ -1317,7 +1317,7 @@ async fn privacy_snapshot_waits_for_writer_without_holding_maintenance() -> Resu
     assert!(runtime.privacy_retirement_owed);
     // The stop already queued its snapshot. Isolate retirement's retry from
     // maintain_state's separate snapshot policy, as the original fixture did.
-    runtime.persisted.durable = DurableSnapshot::from(&runtime.state);
+    runtime.persisted = crate::daemon::kernel::Persisted::new(&runtime.state);
     let tick =
         tokio::time::timeout(std::time::Duration::from_secs(1), runtime.run_maintenance()).await;
     let reader = Store::open_existing(runtime.paths.store.clone(), [0x42; 32])?;
@@ -1364,7 +1364,7 @@ async fn closing_does_not_retry_an_owed_privacy_retirement() -> Result<()> {
     }
     runtime.privacy_retirement_owed = true;
     runtime.closing = true;
-    runtime.persisted.durable = DurableSnapshot::from(&runtime.state);
+    runtime.persisted = crate::daemon::kernel::Persisted::new(&runtime.state);
     let release = hold_the_actor(&runtime)?;
     let tick =
         tokio::time::timeout(std::time::Duration::from_secs(1), runtime.run_maintenance()).await;

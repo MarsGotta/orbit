@@ -255,7 +255,6 @@ impl Runtime {
         self.say(
             Notice::new(NoticeCode::AssistantInterruptRefused).with_token(NoticeKey::Code, code),
         );
-        self.store_actor.snapshot(&self.state).await?;
         Ok(true)
     }
 
@@ -320,7 +319,6 @@ impl Runtime {
         {
             self.assistant.interaction_response = None;
             self.say(NoticeCode::ApprovalOutcomeUnknown);
-            self.store_actor.snapshot(&self.state).await?;
         }
         Ok(())
     }
@@ -334,7 +332,6 @@ impl Runtime {
         {
             self.assistant.interaction_response = None;
             self.say(NoticeCode::ApprovalOutcomeUnknown);
-            self.store_actor.snapshot(&self.state).await?;
         }
         Ok(())
     }
@@ -392,7 +389,7 @@ impl Runtime {
         } else {
             self.say(NoticeCode::ApprovalOutcomeUnknown);
         }
-        self.store_actor.snapshot(&self.state).await?;
+        self.persisted.save(&self.store_actor, &self.state).await?;
         Ok(())
     }
 }

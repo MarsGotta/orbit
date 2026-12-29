@@ -434,7 +434,6 @@ impl Runtime {
             Notice::new(NoticeCode::CallStoppedAutomatically)
                 .with_token(NoticeKey::Cause, stop_cause(reason)),
         );
-        self.store_actor.snapshot(&self.state).await?;
         Ok(())
     }
 

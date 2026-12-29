@@ -181,7 +181,10 @@ impl Writer {
         (!lanes.parked.is_empty()).then_some(self.seal_retry_at)
     }
 
-    /// When the coalesced snapshot may be written, if one is pending.
+    /// When the pending snapshot may be written, if there is one: at once
+    /// when somebody waits for it, or after the interval that joins those
+    /// nobody waits for. It is one slot, always the newest state, so a write
+    /// somebody waits for also pays the deferred ones before it.
     ///
     /// The loop both writes and sleeps on this one answer, so a
     /// deadline that has passed always has a write behind it. Before, the
@@ -200,10 +203,14 @@ impl Writer {
         if lanes.snapshot.is_none() || !lanes.seals.is_empty() || !lanes.runs.is_empty() {
             return None;
         }
-        Some(
-            self.last_snapshot
-                .map_or_else(Instant::now, |written| written + SNAPSHOT_INTERVAL),
-        )
+        let awaited = lanes
+            .snapshot
+            .as_ref()
+            .is_some_and(|pending| !pending.receipts.is_empty());
+        Some(match self.last_snapshot {
+            Some(written) if !awaited => written + SNAPSHOT_INTERVAL,
+            _ => Instant::now(),
+        })
     }
 
     pub(super) fn write_snapshot(&mut self, lanes: &mut Lanes) {

@@ -406,3 +406,32 @@ async fn a_refused_disk_holds_the_next_message_which_leaves_once_it_writes() -> 
     assert_eq!(waiting_on_disk(&runtime)?, [both[1]]);
     Ok(())
 }
+
+/// The hub refuses a queued message while the disk does not write: the turn
+/// it opened ends all the same, and the message waits first with its cause,
+/// in memory and on disk once it writes.
+#[tokio::test]
+async fn a_message_the_hub_refuses_comes_back_even_when_the_disk_refuses_too() -> Result<()> {
+    let directory = tempfile::tempdir()?;
+    let (mut runtime, _helper) = fixture(directory.path())?;
+    let (mut frames, first) = answering_with_two_queued(&mut runtime).await?;
+    completed(&mut runtime, &first).await?;
+    let second = chat_sends(&written(&mut frames))[0].0.clone();
+    let disk = refuse_snapshots(&runtime)?;
+    let refused = runtime
+        .hub_event(HubEvent::Frame(json!({
+            "event":"error","id":second,
+            "data":{"session_id":SESSION,"code":"session_busy","message":"Wait or interrupt the current turn"}
+        })))
+        .await;
+    assert!(refused.is_err(), "the refusal of the disk is told");
+    let assistant = &runtime.state.durable.assistant;
+    assert_eq!(assistant.active_request, None, "the turn is still alive");
+    assert_eq!(assistant.queue[0].id, second, "back first");
+    assert!(assistant.queue[0].refused.is_some());
+    let both = ["Segunda pregunta", "Tercera pregunta"];
+    assert_eq!(waiting(&runtime.state), both);
+    disk.execute_batch("DROP TRIGGER refuse_snapshots")?;
+    assert_eq!(waiting_once_all_is_written(&runtime).await?, both);
+    Ok(())
+}
