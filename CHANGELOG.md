@@ -7,6 +7,8 @@ English and Spanish; labels quoted below may use either language.
 
 ## [Unreleased]
 
+## [0.18.9] - 2026-12-29
+
 ### Fixed
 
 - What you write while the assistant works is saved at once. If Orbit died
@@ -15,23 +17,26 @@ English and Spanish; labels quoted below may use either language.
 - An answer that has ended ends on your Mac even when its disk refuses to
   write: the conversation used to go on showing it as under way.
 - After reconnecting, a question the assistant is waiting for you to answer is
-  shown even when your Mac's disk refuses to write. It stayed hidden until the
-  next reconnection.
+  shown even when your Mac's disk refuses to write. It used to stay hidden.
 - When the disk refuses to save a voice note, or the start or the end of a
-  recording, Orbit no longer finds it after a restart as if it had been taken.
+  recording, that step is undone on disk too. Orbit used to write it later,
+  once the disk recovered, and a restart found it as if it had been done.
 - A voice note the hub has not taken stays in the conversation, to send again
   or discard, when a turn you sent from another Mac arrives there; it used to
-  disappear. And an answer that ended while Orbit was disconnected no longer
-  goes on as being worked on, nor, if you had asked by voice, has the next one
-  read aloud in its place.
+  disappear.
+- An answer that ended while Orbit was disconnected is no longer shown as still
+  being worked on. If you had asked by voice, the next answer is no longer read
+  aloud in its place.
 
 ### Changed
 
-- What cannot be lost (a stop, a recording, a call, a voice note, what you
-  queue) is written to disk at once instead of waiting up to a quarter of a
-  second for its turn, so the app answers sooner.
-- A call or a recording does not wait for the disk when some audio is lost or
-  you stop speaking, so a slow disk no longer holds up the audio.
+- What cannot be lost (a stop, a recording, a call, a voice note) is written to
+  disk at once instead of waiting up to a quarter of a second for its turn, so
+  the app answers sooner.
+- A call or a recording goes on without waiting for the disk to note that some
+  audio was lost, or that the assistant starts or ends its answer, so a slow
+  disk holds up the audio less. What you say in a call is still saved before it
+  is sent.
 
 ## [0.18.8] - 2026-12-28
 
