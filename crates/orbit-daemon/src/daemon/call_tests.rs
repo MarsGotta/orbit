@@ -400,6 +400,8 @@ async fn start_call_for(
     runtime
         .native_event(json!({"event":"response","id":command["id"],"ok":true,"result":result}))
         .await?;
+    let seen = runtime.state.capabilities();
+    assert!(seen.voice_processing_available && seen.playback_reference_available);
     assert_eq!(
         runtime
             .state

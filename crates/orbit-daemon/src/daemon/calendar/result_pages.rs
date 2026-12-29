@@ -1,6 +1,7 @@
 //! A read's result admitted page by page: the permission, the calendars' list
 //! and a window's events, each joined only with pages of the same store.
 use super::*;
+use orbit_core::{Event, HelperCapability};
 
 impl Runtime {
     pub(super) fn admit_calendar_result(&mut self, pending: &Pending, value: &Value) -> Result<()> {
@@ -43,7 +44,7 @@ impl Runtime {
     pub(super) fn admit_calendar_permission(&mut self, value: &Value) -> Result<()> {
         let authorization =
             decode_result_body::<CalendarPermissionReply>("permissions", value)?.calendars;
-        self.observe(orbit_core::Event::CalendarAuthorization(authorization))?;
+        self.observe(Event::CalendarAuthorization(authorization))?;
         self.calendar_status_observation(CalendarStatus {
             authorization,
             physical_read_pending: false,
@@ -82,7 +83,9 @@ impl Runtime {
                 }
                 None => {
                     let count = u32::try_from(joined.calendars.len()).unwrap_or(u32::MAX);
-                    self.state.set_calendar_count(Some(count));
+                    self.observe(Event::CapabilityObserved(HelperCapability::Calendars(
+                        Some(count),
+                    )))?;
                     self.calendar.view.calendars = Some(joined.calendars);
                     self.calendar.inventory_valid = true;
                     self.calendar.inventory_failure = None;

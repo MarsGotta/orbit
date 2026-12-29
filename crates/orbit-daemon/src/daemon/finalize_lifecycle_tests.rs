@@ -172,7 +172,7 @@ async fn drained_idle_with_insert_fault(
 
 async fn reopen(directory: &std::path::Path) -> Result<(Runtime, mpsc::Receiver<Value>)> {
     let (mut runtime, receiver) = fixture(directory)?;
-    runtime.state = runtime
+    *runtime.state = runtime
         .fixture_store
         .load_snapshot::<State>()?
         .context("snapshot absent")?

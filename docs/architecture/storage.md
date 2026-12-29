@@ -256,6 +256,10 @@ and job pages to 500 rows/8 MiB.
   the disk and `Persisted::save_soon` does not; nothing else in the daemon
   saves the state, except the start before the runtime exists. An order the
   disk refuses is undone; the end of a turn, which the hub decided, is not.
+- A fact (`Runtime::observe`: lost audio, a sealed fragment, what the helper or
+  the hub says) never waits, whatever part it changes: a sudden end loses at
+  most the last interval of them. The fragments are counted again from their
+  receipts, and the hub and the helper say theirs again.
 - The writer holds one pending snapshot, always the newest. It writes it at
   once when somebody waits for it; those nobody waits for coalesce at a minimum
   250 ms interval. Admitted audio goes first either way. A refused snapshot is

@@ -14,8 +14,8 @@ use orbit_core::notice::NoticeCode;
 async fn stopped_helper_ready_delivers_stop_when_snapshot_writer_fails() -> Result<()> {
     let directory = tempfile::tempdir()?;
     let (mut runtime, mut commands) = fixture(directory.path())?;
-    runtime.state = orbit_core::decide(&runtime.state, Event::PrivacyStop, 1)?.state;
-    runtime.state = orbit_core::decide(&runtime.state, Event::HelperLost, 2)?.state;
+    *runtime.state = orbit_core::decide(&runtime.state, Event::PrivacyStop, 1)?.state;
+    *runtime.state = orbit_core::decide(&runtime.state, Event::HelperLost, 2)?.state;
     assert!(runtime.state.privacy_stopped());
     assert!(!runtime.state.capabilities().native_helper());
     runtime.store_actor.snapshot(&runtime.state).await?;

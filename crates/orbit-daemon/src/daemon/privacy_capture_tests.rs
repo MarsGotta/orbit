@@ -208,7 +208,7 @@ fn restarted(runtime: &mut Runtime, stopped: bool) {
             .durable();
     }
     let capabilities = runtime.state.capabilities().clone();
-    runtime.state = State::from(durable.recovered());
+    *runtime.state = State::from(durable.recovered());
     {
         let fixture_value = serde_json::json!(capabilities);
         crate::daemon::authority_fixture::set(&mut runtime.state, "capabilities", fixture_value);

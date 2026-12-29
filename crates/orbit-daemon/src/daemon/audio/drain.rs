@@ -57,7 +57,10 @@ impl Runtime {
             .last_liveness
             .get_or_insert(observed_at);
         self.audio.lifecycle.deadline = Some(drain_deadline(observed_at, started_at));
-        self.state.views.draining_since_ms.get_or_insert_with(now);
+        self.state
+            .views_mut()
+            .draining_since_ms
+            .get_or_insert_with(now);
         if announce {
             self.say(NoticeCode::AudioDrainWaiting);
         }
@@ -205,7 +208,7 @@ impl Runtime {
         self.audio.lifecycle.deadline = None;
         self.audio.lifecycle.started_at = None;
         self.audio.lifecycle.last_liveness = None;
-        self.state.views.draining_since_ms = None;
+        self.state.views_mut().draining_since_ms = None;
         if !self.close_drained_recording().await? {
             return Ok(());
         }
@@ -330,7 +333,7 @@ impl Runtime {
         self.audio.remote_stream = None;
         self.audio.pending_starts.clear();
         self.audio.lifecycle = super::AudioLifecycle::default();
-        self.state.views.draining_since_ms = None;
+        self.state.views_mut().draining_since_ms = None;
         let segments = self.capture.flush(true);
         self.seal(segments)?;
         if let Some(interruption) = self.capture.interruption().cloned() {

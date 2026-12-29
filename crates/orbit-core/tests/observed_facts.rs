@@ -8,8 +8,9 @@ use orbit_core::failure::DegradedKind;
 use orbit_core::microphone_mute::{MAX_MUTED_SPANS, MutedSpan};
 use orbit_core::protocol::MeetingAudio;
 use orbit_core::{
-    CallOrigin, CallPhase, CaptureGap, Connection, Event, PermissionState, Recording, SealedChunk,
-    SealedRecord, State, TrackProgress, decide,
+    CallOrigin, CallPhase, CaptureGap, Connection, Event, HelperCapability, HubObserved, HubTurn,
+    HubTurnState, PermissionState, Recording, SealedChunk, SealedRecord, State, TrackProgress,
+    VoiceTranscriptionFailure, decide,
 };
 
 const RECORDING: &str = "reunion-sintetica";
@@ -92,6 +93,26 @@ fn kept(state: &State) -> &Recording {
     state.durable.capture.recording.as_ref().unwrap()
 }
 
+fn answered(request_id: &str, taken: bool) -> Event {
+    Event::HubObserved(HubObserved::Answered {
+        request_id: request_id.into(),
+        remaining: Vec::new(),
+        taken,
+    })
+}
+
+fn hub_turn(state: HubTurnState) -> Event {
+    Event::HubObserved(HubObserved::Turn(Box::new(HubTurn {
+        session_id: "conversacion".into(),
+        turn_id: Some("turno".into()),
+        state,
+        interrupted: false,
+        said: None,
+        question: None,
+        questions: 0,
+    })))
+}
+
 /// Every event the daemon sends to that entry.
 fn facts() -> Vec<Event> {
     vec![
@@ -113,6 +134,22 @@ fn facts() -> Vec<Event> {
         Event::HelperStopUndelivered,
         permissions(PermissionState::Denied),
         Event::CalendarAuthorization(CalendarAuthorization::Denied),
+        Event::JobsCounted(3),
+        Event::CapabilityObserved(HelperCapability::Calendars(Some(2))),
+        Event::CapabilityObserved(HelperCapability::VoiceProcessing {
+            supported: Some(false),
+            available: Some(false),
+            playback_reference: Some(false),
+        }),
+        Event::VoiceFailed {
+            id: "turno".into(),
+            failure: VoiceTranscriptionFailure::local("voice_transcription_helper_cut"),
+        },
+        answered("pregunta", true),
+        answered("pregunta", false),
+        hub_turn(HubTurnState::Streaming),
+        hub_turn(HubTurnState::Completed),
+        hub_turn(HubTurnState::OutcomeUnknown),
     ]
 }
 
@@ -125,6 +162,15 @@ fn no_observed_fact_has_an_effect_or_changes_the_authority() {
     };
     let discard = Event::DiscardMeeting {
         recording_id: RECORDING.into(),
+    };
+    let named = Event::Session {
+        id: "conversacion".into(),
+        agent_id: None,
+    };
+    let sent = Event::Submit {
+        id: "turno".into(),
+        text: "Pregunta sintética".into(),
+        attachments: Vec::new(),
     };
     let states = [
         ("nothing", State::default()),
@@ -143,6 +189,7 @@ fn no_observed_fact_has_an_effect_or_changes_the_authority() {
         ),
         ("in a call", after(&ready(), [call, Event::CallReady])),
         ("dictating", after(&ready(), [Event::VoiceStart])),
+        ("waiting for the answer", after(&ready(), [named, sent])),
         ("stopped", after(&recording(), [Event::PrivacyStop])),
         (
             "revoked",
@@ -163,6 +210,36 @@ fn no_observed_fact_has_an_effect_or_changes_the_authority() {
             assert_eq!(decision.state.generation(), generation, "{said}");
         }
     }
+}
+
+#[test]
+fn the_helper_changes_only_what_it_reports() {
+    let voice = |supported, available, playback_reference| {
+        Event::CapabilityObserved(HelperCapability::VoiceProcessing {
+            supported,
+            available,
+            playback_reference,
+        })
+    };
+    let read = |state: &State| {
+        let seen = state.capabilities();
+        (
+            seen.voice_processing_supported,
+            seen.voice_processing_available,
+            seen.playback_reference_available,
+        )
+    };
+    let state = after(&State::default(), [voice(Some(true), Some(true), None)]);
+    assert_eq!(read(&state), (true, true, false));
+    let state = after(&state, [voice(None, Some(false), Some(true))]);
+    assert_eq!(read(&state), (true, false, true));
+    let counted = |count| Event::CapabilityObserved(HelperCapability::Calendars(count));
+    let state = after(&state, [counted(Some(4)), Event::JobsCounted(7)]);
+    assert_eq!(state.capabilities().calendars, Some(4));
+    assert_eq!(state.durable.pending_jobs, 7);
+    let state = after(&state, [counted(None)]);
+    assert_eq!(state.capabilities().calendars, None);
+    assert_eq!(read(&state), (true, false, true));
 }
 
 #[test]

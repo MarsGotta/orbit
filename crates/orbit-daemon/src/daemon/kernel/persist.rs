@@ -126,7 +126,7 @@ impl Runtime {
         if stored.is_err()
             && let Some(previous) = undo
         {
-            self.state = previous;
+            self.state.adopt(previous);
             // In place of the refused one, which the writer would write when
             // the disk recovers and a restart would find. It fails only
             // without a writer, and then neither is written.

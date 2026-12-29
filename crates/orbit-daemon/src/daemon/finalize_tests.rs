@@ -985,7 +985,7 @@ async fn legacy_empty_interruption_is_closed_during_recovery() -> Result<()> {
             .await?;
         drop(runtime);
         let (mut runtime, _receiver) = fixture(directory.path())?;
-        runtime.state = runtime
+        *runtime.state = runtime
             .fixture_store
             .load_snapshot::<State>()?
             .context("snapshot absent")?
@@ -1454,7 +1454,7 @@ async fn replacement_snapshot_failure_rolls_back_closure_and_resume_closes_full_
         .recovered();
     drop(runtime);
     let (mut runtime, receiver) = fixture(directory.path())?;
-    runtime.state = recovered;
+    *runtime.state = recovered;
     // The restart invents no stop; nothing restarts capture either.
     assert!(!runtime.state.privacy_stopped());
     assert!(
@@ -1535,7 +1535,7 @@ async fn existing_closure_fences_resume_after_snapshot_failure_and_restart() -> 
         // Native permissions are freshly observed by the fixture, never inferred
         // from the snapshot. Only an explicit local rearm grants capture again.
         let observed_capabilities = runtime.state.capabilities().clone();
-        runtime.state = recovered;
+        *runtime.state = recovered;
         {
             let fixture_value = serde_json::json!(observed_capabilities);
             crate::daemon::authority_fixture::set(

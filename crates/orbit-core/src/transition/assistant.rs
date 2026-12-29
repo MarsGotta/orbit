@@ -14,11 +14,14 @@ use crate::notice::{Notice, NoticeCode, NoticeKey};
 use crate::pending_voice::PendingVoiceNote;
 
 mod chat;
+mod hub_view;
 mod queue;
 mod voice_drafts;
 mod voice_notes;
 
 pub(super) use chat::{approval, completed, delta, submit};
+pub(super) use hub_view::hub_observed;
+pub use hub_view::{HubObserved, HubTurn, HubTurnState};
 pub(crate) use queue::next as next_queued;
 pub(super) use queue::{kept, remove as remove_queued, send_next, send_now, write};
 

@@ -173,6 +173,52 @@ async fn a_link_that_connects_is_on_disk_soon() -> Result<()> {
     Ok(())
 }
 
+/// The helper says one thing at a time, and what it leaves out stays.
+#[tokio::test]
+async fn the_voice_processing_is_what_the_helper_last_said() -> Result<()> {
+    let directory = tempfile::tempdir()?;
+    let (mut runtime, _helper) = fixture(directory.path())?;
+    let told = |state: &State| {
+        let seen = state.capabilities();
+        (
+            seen.voice_processing_supported,
+            seen.voice_processing_available,
+            seen.playback_reference_available,
+        )
+    };
+    runtime.observe_voice_capabilities(&json!({
+        "supported_audio_processing": ["unprocessed", "voice_processing"],
+        "voice_processing_available": true, "playback_reference_available": true,
+    }))?;
+    assert_eq!(told(&runtime.state), (true, true, true));
+    runtime.observe_voice_capabilities(&json!({"voice_processing_available": false}))?;
+    assert_eq!(told(&runtime.state), (true, false, true));
+    runtime.observe_voice_capabilities(&json!({"playback_reference_available": false}))?;
+    assert_eq!(told(&runtime.state), (true, false, false));
+    Ok(())
+}
+
+/// The work that waits is counted by the upkeep.
+#[tokio::test]
+async fn the_upkeep_counts_the_work_that_waits() -> Result<()> {
+    let directory = tempfile::tempdir()?;
+    let (mut runtime, _helper) = fixture(directory.path())?;
+    let job = Job {
+        id: "trabajo-sintetico".into(),
+        kind: orbit_store::QueueKind::AudioProcessingReceipt.into(),
+        state: JobState::Queued,
+        created_at: 1,
+        payload: json!({}),
+    };
+    let queued = runtime
+        .store_actor
+        .run(move |store| Ok(store.enqueue_job(&job)?));
+    queued.await?;
+    runtime.maintain_state().await?;
+    assert_eq!(runtime.state.durable.pending_jobs, 1);
+    Ok(())
+}
+
 /// Only `apply` carries an effect or a change of authority out. Sent here by
 /// mistake, such an event is not adopted, is logged with who sent it, and is
 /// an error for its caller.

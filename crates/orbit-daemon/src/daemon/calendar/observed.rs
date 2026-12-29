@@ -1,6 +1,7 @@
 //! What the helper says about the calendar outside a reply: a revocation, the
 //! store changing, the helper restarting, and the permission it reports.
 use super::*;
+use orbit_core::{Event, HelperCapability};
 
 impl Runtime {
     /// What the helper says about itself, and about the store changing.
@@ -86,7 +87,8 @@ impl Runtime {
         self.calendar.view.authorization = CalendarAuthorization::Unknown;
         self.calendar.inventory_valid = false;
         self.calendar.inventory_failure = None;
-        self.state.set_calendar_count(None);
+        let unknown = HelperCapability::Calendars(None);
+        let _ = self.observe(Event::CapabilityObserved(unknown));
         if let Some(pending) = self.calendar.pending.take() {
             self.calendar.reply.cancel();
             let failure = CalendarWaitFailure::HelperRestarted {

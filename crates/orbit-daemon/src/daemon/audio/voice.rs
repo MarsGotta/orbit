@@ -4,6 +4,7 @@
 use super::super::Runtime;
 use super::microphone::Holder;
 use anyhow::Result;
+use orbit_core::Event;
 use orbit_core::authority::AuthorityChange;
 use orbit_core::notice::{Notice, NoticeCode};
 use orbit_core::voice::StopReason;
@@ -126,16 +127,12 @@ impl Runtime {
             // A turn spoken over Deimos's answer reached no one and was never
             // stored: the change that stops its transcription retires it.
             let _ = self.audio.take_over_answer_turn(operation_id);
-            if !matches!(cause, VoiceCancellationCause::CallTurnJoined)
-                && let Some(voice) = self
-                    .state
-                    .durable
-                    .assistant
-                    .turn
-                    .as_mut()
-                    .and_then(|turn| turn.untranscribed_voice_mut(operation_id))
-            {
-                voice.failure = Some(orbit_core::VoiceTranscriptionFailure::local(cause.code()));
+            if !matches!(cause, VoiceCancellationCause::CallTurnJoined) {
+                // Part of what cancels it, and saved with it.
+                let _ = self.adopt_fact(Event::VoiceFailed {
+                    id: operation_id.clone(),
+                    failure: orbit_core::VoiceTranscriptionFailure::local(cause.code()),
+                });
             }
         }
         if pending.is_some()
@@ -144,7 +141,7 @@ impl Runtime {
             let mut notice = Notice::new(NoticeCode::VoiceTurnCancelled);
             notice.op = Some(op);
             // Close the old operation without replacing the stop's own cause.
-            self.state.durable.notice_log.record(notice);
+            self.state.log_notice(notice);
             self.report_notices();
         }
         // A voice turn still held by the user can finish locally, but must not

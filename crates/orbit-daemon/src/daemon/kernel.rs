@@ -6,9 +6,11 @@ use super::*;
 use orbit_core::authority::{AuthorityChange, retire};
 
 mod adopt;
+mod held;
 mod observe;
 mod persist;
 
+pub(super) use held::Held;
 pub(super) use persist::Persisted;
 
 impl Runtime {
@@ -105,7 +107,7 @@ impl Runtime {
         // A failed decision snapshot can restore this point: the source
         // receipts have happened, but the new turn has not begun.
         let undo = persist::undoable(change, ended_by_the_hub).then(|| self.state.clone());
-        self.state = state;
+        self.state.adopt(state);
         // A turn no longer in flight has ended, however it did: interrupted,
         // lost with the hub's link or stopped. Its work says when.
         if let Some(turn) = interrupted_request.as_deref()

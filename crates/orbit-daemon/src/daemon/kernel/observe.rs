@@ -57,7 +57,7 @@ impl Runtime {
         }
         // As `apply` does: the capture task hears of it first.
         self.disarm_capture_for(&decision.state);
-        self.state = decision.state;
+        self.state.adopt(decision.state);
         Ok(())
     }
 }

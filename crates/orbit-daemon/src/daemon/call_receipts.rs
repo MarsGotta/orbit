@@ -2,6 +2,7 @@
 //! has to prove voice processing and its shared reference, and the voice
 //! capabilities it reports.
 use super::*;
+use orbit_core::HelperCapability;
 
 #[derive(Deserialize)]
 pub(super) struct CallStartReceipt {
@@ -106,8 +107,13 @@ impl Runtime {
         self.audio
             .pending_starts
             .retain(|pending| pending != command_id);
-        self.state.set_voice_processing_available(true);
-        self.state.set_playback_reference_available(true);
+        self.observe(Event::CapabilityObserved(
+            HelperCapability::VoiceProcessing {
+                supported: None,
+                available: Some(true),
+                playback_reference: Some(true),
+            },
+        ))?;
         self.apply(Event::CallReady).await?;
         Ok(true)
     }
@@ -116,18 +122,14 @@ impl Runtime {
     /// are kept separate from per-stream processing proof and hardware efficacy.
     pub(in crate::daemon) fn observe_voice_capabilities(&mut self, value: &Value) -> Result<()> {
         let observed: VoiceCapabilities = decode_result_body("voice_capabilities", value)?;
-        if let Some(modes) = observed.supported_audio_processing {
-            self.state.set_voice_processing_supported(
-                modes.iter().any(|mode| mode == "voice_processing"),
-            );
-        }
-        if let Some(available) = observed.voice_processing_available {
-            self.state.set_voice_processing_available(available);
-        }
-        if let Some(available) = observed.playback_reference_available {
-            self.state.set_playback_reference_available(available);
-        }
-        Ok(())
+        let modes = observed.supported_audio_processing;
+        self.observe(Event::CapabilityObserved(
+            HelperCapability::VoiceProcessing {
+                supported: modes.map(|modes| modes.iter().any(|mode| mode == "voice_processing")),
+                available: observed.voice_processing_available,
+                playback_reference: observed.playback_reference_available,
+            },
+        ))
     }
 }
 

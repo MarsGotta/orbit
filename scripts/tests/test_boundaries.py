@@ -214,6 +214,76 @@ class ProblemTests(unittest.TestCase):
         self.assertIn("daemon: boundaries.toml names `gamma`, which is not a domain here.", found)
 
 
+HELD = """
+    pub(in crate::daemon) struct Held(u8);
+    impl Held {
+        pub(super) fn adopt(&mut self) {}
+        pub(in crate::daemon) fn adopt_stop(&mut self) {}
+        pub(crate) fn views_mut(&mut self) {}
+    }
+"""
+STOPS = "crates/daemon/src/daemon/stops.rs"
+DOORS = {
+    **DAEMON,
+    "crates/daemon/src/daemon.rs": "mod runtime;\nmod alpha;\nmod beta;\nmod kernel;\nmod stops;\n",
+    "crates/daemon/src/daemon/kernel.rs": "mod held;\nfn undo(s: &mut S) { s.adopt_stop(); }\n",
+    "crates/daemon/src/daemon/kernel/held.rs": HELD,
+    STOPS: """
+        fn halt(state: &mut S) { state.adopt_stop(); state.views_mut(); }
+        #[cfg(test)]
+        mod tests { fn t(state: &mut S) { state.unlisted(); } }
+    """,
+}
+DOOR_SETTINGS = {
+    "uses": [{"function": "adopt_stop", "file": STOPS, "reason": "A stop is never undone."}],
+    "everywhere": [{"function": "views_mut", "reason": "Nobody saves them."}],
+}
+
+
+class DoorTests(unittest.TestCase):
+    def problems(self, files: dict[str, str], settings: dict) -> list[str]:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for relative, text in files.items():
+                path = root / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(textwrap.dedent(text).lstrip("\n"), encoding="utf-8")
+            crate = list(boundaries.crate_files(root / "crates/daemon").values())
+            held = root / "crates/daemon/src/daemon/kernel/held.rs"
+            return boundaries.door_problems(boundaries.door_uses(crate, held, root), settings)
+
+    def test_each_listed_use_passes_and_the_kernel_is_free(self):
+        self.assertEqual(self.problems(DOORS, DOOR_SETTINGS), [])
+
+    def test_a_new_file_that_changes_the_state_fails(self):
+        files = dict(DOORS)
+        alpha = "crates/daemon/src/daemon/alpha.rs"
+        files[alpha] += "fn sneak(r: &mut Runtime) {\n r.state\n  .adopt_stop(); }\n"
+        found = self.problems(files, DOOR_SETTINGS)
+        self.assertEqual(len(found), 1, found)
+        self.assertIn(f"{alpha} changes the state with `adopt_stop`", found[0])
+
+    def test_a_new_function_that_changes_the_state_fails(self):
+        files = dict(DOORS)
+        files["crates/daemon/src/daemon/kernel/held.rs"] = HELD + "impl Held { pub fn any(&self) {} }"
+        found = self.problems(files, DOOR_SETTINGS)
+        self.assertEqual(
+            found, ["doors: `any` changes the state and boundaries.toml does not list it."]
+        )
+
+    def test_an_entry_without_use_or_without_reason_fails(self):
+        files = dict(DOORS)
+        files[STOPS] = "fn halt(state: &mut S) { state.views_mut(); }\n"
+        settings = {**DOOR_SETTINGS, "everywhere": [{"function": "views_mut", "reason": " "}]}
+        self.assertEqual(
+            self.problems(files, settings),
+            [
+                f"doors: boundaries.toml lists {STOPS} for `adopt_stop`, which does not use it.",
+                "doors: the entry of `views_mut` does not say why.",
+            ],
+        )
+
+
 class UseTreeTests(unittest.TestCase):
     def test_groups_nest_and_renames_drop(self):
         self.assertEqual(

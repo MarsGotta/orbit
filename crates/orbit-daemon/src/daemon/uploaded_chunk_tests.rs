@@ -49,7 +49,7 @@ async fn confirmed_audio_leaves_disk_and_chunks_but_closure_and_resume_keep_thei
         let (mut runtime, _) = fixture(directory.path())?;
         let metadata = chunk("confirmed");
         if live {
-            runtime.state = decide(
+            *runtime.state = decide(
                 &runtime.state,
                 Event::StartMeeting {
                     id: "confirmed".into(),

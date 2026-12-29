@@ -430,7 +430,7 @@ async fn recover_runtime(
         .save(&runtime.store_actor, &runtime.state)
         .await?;
     runtime.store_actor.finish_startup().await?;
-    runtime.state.views.recovery = orbit_core::RecoveryStatus::Ready;
+    runtime.state.views_mut().recovery = orbit_core::RecoveryStatus::Ready;
     Ok(())
 }
 

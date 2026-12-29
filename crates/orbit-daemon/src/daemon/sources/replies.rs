@@ -131,7 +131,7 @@ impl Runtime {
             return Err(source_timeout_refusal(operation.deadline).into());
         }
         self.sources.inventory_deadline = Some(deadline);
-        self.state.views.source_inventory = Some(inventory);
+        self.state.views_mut().source_inventory = Some(inventory);
         self.source_progress(
             &operation.id,
             SourceStage::Available,
@@ -153,7 +153,7 @@ impl Runtime {
             sha256: format!("{:x}", Sha256::digest(&bytes)),
         };
         receipt.validate()?;
-        self.state.views.source_receipt = Some(receipt);
+        self.state.views_mut().source_receipt = Some(receipt);
         self.source_progress(
             &intent.id,
             SourceStage::Validated,

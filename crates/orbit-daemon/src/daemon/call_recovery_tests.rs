@@ -5,7 +5,7 @@ use orbit_store::ChunkMetadata;
 
 async fn reopen(directory: &std::path::Path) -> Result<(Runtime, mpsc::Receiver<Value>)> {
     let (mut runtime, receiver) = fixture(directory)?;
-    runtime.state = runtime
+    *runtime.state = runtime
         .fixture_store
         .load_snapshot::<State>()?
         .context("snapshot absent")?
@@ -208,7 +208,7 @@ fn manifest(runtime: &mut Runtime, identity: &str) -> Result<()> {
 async fn recovery_pages_to_eof_and_preserves_all_existing_closure_states() -> Result<()> {
     let directory = tempfile::tempdir()?;
     let (mut runtime, mut native) = fixture(directory.path())?;
-    runtime.state = runtime.state.recovered();
+    *runtime.state = runtime.state.clone().recovered();
     // More than two pages; do not infer EOF from a limit or a short byte page.
     for index in 0..205 {
         manifest(&mut runtime, &format!("call-{index:03}"))?;
@@ -264,7 +264,7 @@ async fn recovery_pages_to_eof_and_preserves_all_existing_closure_states() -> Re
 async fn failed_closure_commit_reuses_the_original_recovery_boundary_after_restart() -> Result<()> {
     let directory = tempfile::tempdir()?;
     let (mut runtime, _) = fixture(directory.path())?;
-    runtime.state = runtime.state.recovered();
+    *runtime.state = runtime.state.clone().recovered();
     runtime.fixture_store.save_snapshot(&runtime.state)?;
     manifest(&mut runtime, "failed-call")?;
     let fault = rusqlite::Connection::open(runtime.paths.store.join("orbit.sqlite3"))?;
@@ -312,7 +312,7 @@ async fn recovery_rejects_live_capture_and_conflicting_authenticated_lifecycle()
         runtime.recover_call_closures(30).await.is_err(),
         "a helper is already connected: recovery belongs to startup, before it"
     );
-    runtime.state = runtime.state.recovered();
+    *runtime.state = runtime.state.clone().recovered();
     runtime.audio.mic_stream = Some("not-authority".into());
     assert!(runtime.recover_call_closures(30).await.is_err());
     runtime.audio.mic_stream = None;
@@ -382,7 +382,7 @@ async fn failed_recovery_snapshot_cannot_restore_capture_or_rewrite_a_sealed_clo
 {
     let directory = tempfile::tempdir()?;
     let (mut runtime, _) = fixture(directory.path())?;
-    runtime.state = runtime.state.recovered();
+    *runtime.state = runtime.state.clone().recovered();
     runtime.fixture_store.save_snapshot(&runtime.state)?;
     manifest(&mut runtime, "snapshot-fault")?;
     let fault = rusqlite::Connection::open(runtime.paths.store.join("orbit.sqlite3"))?;
@@ -505,7 +505,7 @@ async fn startup_recovery_ends_ok_with_domain_rows_present() -> Result<()> {
     let (mut runtime, _native) = fixture(directory.path())?;
     seed_retired_domain_rows(&runtime)?;
     seed_meeting(&mut runtime)?;
-    runtime.state = runtime.state.recovered();
+    *runtime.state = runtime.state.clone().recovered();
     assert_eq!(runtime.recover_call_closures(30).await?, 0);
     Ok(())
 }

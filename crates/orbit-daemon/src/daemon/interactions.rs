@@ -4,7 +4,7 @@ use super::{Runtime, id};
 use anyhow::{Context, Result, bail};
 use orbit_core::notice::{Notice, NoticeCode, NoticeKey};
 use orbit_core::wire::hub::{ErrorData, InteractionData, SnapshotData};
-use orbit_core::{Approval, Connection};
+use orbit_core::{Approval, Connection, Event, HubObserved};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::VecDeque;
@@ -363,29 +363,11 @@ impl Runtime {
             // request ID was reused. Only the current snapshot owns that state.
             self.say(NoticeCode::ApprovalReceiptStale);
         } else if applied || expired {
-            let remaining = data.remaining.as_deref().unwrap_or_default();
-            if let Some(approval) = self
-                .state
-                .durable
-                .assistant
-                .pending_approval
-                .as_mut()
-                .filter(|approval| approval.request_id == request_id)
-            {
-                // One of several questions answered: the others stay open,
-                // as the hub's next snapshot will also say.
-                approval
-                    .questions
-                    .retain(|question| remaining.contains(&question.qid));
-                if !applied || approval.questions.is_empty() {
-                    self.state.durable.assistant.pending_approval = None;
-                }
-            }
-            self.say(if applied {
-                NoticeCode::ApprovalApplied
-            } else {
-                NoticeCode::ApprovalExpired
-            });
+            self.observe(Event::HubObserved(HubObserved::Answered {
+                request_id,
+                remaining: data.remaining.clone().unwrap_or_default(),
+                taken: applied,
+            }))?;
         } else {
             self.say(NoticeCode::ApprovalOutcomeUnknown);
         }

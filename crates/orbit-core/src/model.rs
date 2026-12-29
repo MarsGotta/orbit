@@ -217,19 +217,10 @@ impl State {
     pub fn capabilities(&self) -> &Capabilities {
         self.durable.capabilities()
     }
-    /// Voice processing and calendar count are observations, not grants of
-    /// authority. The four permissions and helper presence remain decision-only.
+    /// Where a test starts from: the daemon says what the helper reports with
+    /// `Event::CapabilityObserved`.
     pub fn set_voice_processing_supported(&mut self, value: bool) {
         self.durable.capabilities.voice_processing_supported = value;
-    }
-    pub fn set_voice_processing_available(&mut self, value: bool) {
-        self.durable.capabilities.voice_processing_available = value;
-    }
-    pub fn set_playback_reference_available(&mut self, value: bool) {
-        self.durable.capabilities.playback_reference_available = value;
-    }
-    pub fn set_calendar_count(&mut self, count: Option<u32>) {
-        self.durable.capabilities.calendars = count;
     }
     /// Whether a native helper is connected at all, so «nobody has asked
     /// yet» and «there is nobody to ask» stay distinguishable. The helper

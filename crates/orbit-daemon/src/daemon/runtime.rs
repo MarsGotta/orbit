@@ -204,7 +204,7 @@ pub(super) struct Runtime {
     pub(super) secrets: std::sync::Arc<dyn crate::platform::Secrets>,
     /// The account's full name, read once for the hub (`recording_notes`).
     pub(super) owner: std::sync::Arc<dyn crate::platform::OwnerName>,
-    pub(super) state: State,
+    pub(super) state: kernel::Held,
     /// The loop's synchronous reads, each timed into `turn_watch`.
     pub(super) reader: timed_reader::TimedReader,
     /// Times every loop turn, its steps and its waits (`daemon_turn_slow`).

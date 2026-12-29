@@ -209,7 +209,7 @@ async fn sent_after_a_restart(killed: &Runtime) -> Result<Vec<String>> {
         .context("nothing was saved")?;
     let directory = tempfile::tempdir()?;
     let (mut runtime, _helper) = fixture(directory.path())?;
-    runtime.state = stored.recovered();
+    *runtime.state = stored.recovered();
     let mut frames = online(&mut runtime).await?;
     let mut texts = Vec::new();
     loop {
