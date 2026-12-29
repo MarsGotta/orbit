@@ -3,8 +3,8 @@
 #![allow(clippy::unwrap_used)]
 use orbit_core::notice::{DataValue, Notice, NoticeCode, NoticeKey};
 use orbit_core::{
-    Approval, Connection, Event, HubObserved, HubTurn, HubTurnState, Message, Question, State,
-    Turn, decide,
+    Approval, Connection, Event, HubObserved, HubTurn, HubTurnState, Message, Question, QueueEvent,
+    State, Turn, VoiceTranscriptionFailure, decide,
 };
 
 const OPEN: &str = "conversacion-abierta";
@@ -236,4 +236,129 @@ fn an_answer_closes_only_what_the_hub_took() {
         assert_eq!(codes(&before, &after), [said], "{receipt:?}");
         assert_eq!(active(&after), Some(TURN), "{receipt:?}");
     }
+}
+
+const NOTE: &str = "nota-de-voz";
+
+fn after(state: &State, events: impl IntoIterator<Item = Event>) -> State {
+    events.into_iter().fold(state.clone(), |state, event| {
+        decide(&state, event, 1).unwrap().state
+    })
+}
+
+fn stored(id: &str) -> Event {
+    Event::VoiceStored {
+        id: id.into(),
+        duration_ms: 9_000,
+    }
+}
+
+fn failed(id: &str) -> Event {
+    Event::VoiceFailed {
+        id: id.into(),
+        failure: VoiceTranscriptionFailure::local("voice_transcription_timeout"),
+    }
+}
+
+/// The hub's turn, sent from another Mac, while it is answered.
+fn from_elsewhere() -> HubObserved {
+    let mut turn = hub_turn(HubTurnState::Streaming);
+    turn.said = Some(said("Pregunta del hub"));
+    turned(turn)
+}
+
+fn waiting_notes(state: &State) -> Vec<&str> {
+    let notes = state.durable.assistant.pending_voice.iter();
+    notes
+        .filter(|note| note.belongs_to(&state.durable.assistant))
+        .map(|note| note.message.id.as_str())
+        .collect()
+}
+
+fn asked(state: &State) -> Option<&str> {
+    let turn = state.durable.assistant.turn.as_ref();
+    turn.map(|turn| turn.user.id.as_str())
+}
+
+#[test]
+fn a_note_the_hub_did_not_take_outlives_the_turn_the_hub_brings() {
+    let noted = after(&opened(), [stored(NOTE), failed(NOTE)]);
+    let state = seen(&seen(&noted, from_elsewhere()), from_elsewhere());
+    assert_eq!(asked(&state), Some(TURN));
+    assert_eq!(waiting_notes(&state), [NOTE]);
+    let kept = &state.durable.assistant.pending_voice[0].message;
+    assert_eq!(
+        Some(kept),
+        noted.durable.assistant.turn.as_ref().map(|t| &t.user)
+    );
+
+    let ended = seen(&state, turned(hub_turn(HubTurnState::Completed)));
+    let again = after(&ended, [Event::VoiceRetry { id: NOTE.into() }]);
+    assert_eq!(asked(&again), Some(NOTE));
+    assert_eq!(waiting_notes(&again), [""; 0]);
+    let gone = after(&state, [Event::VoiceDiscard { id: NOTE.into() }]);
+    assert_eq!(asked(&gone), Some(TURN));
+    assert_eq!(waiting_notes(&gone), [""; 0]);
+}
+
+/// The hub's turn is the note itself: it took it, so nothing waits here.
+#[test]
+fn a_note_the_hub_took_does_not_wait_as_well() {
+    let in_the_turn = after(&opened(), [stored(TURN), failed(TURN)]);
+    let busy = after(&waiting("turno-anterior"), [stored(TURN)]);
+    let ended = Event::Completed {
+        request_id: "turno-anterior".into(),
+        text: None,
+    };
+    let behind_a_turn = after(&busy, [ended]);
+    assert_eq!(waiting_notes(&behind_a_turn), [TURN]);
+    for before in [in_the_turn, behind_a_turn] {
+        let state = seen(&before, from_elsewhere());
+        assert_eq!(state.durable.assistant.turn, Some(said("Pregunta del hub")));
+        assert_eq!(waiting_notes(&state), [""; 0]);
+    }
+}
+
+/// Its words may come once the hub's turn has ended: they are sent as the
+/// note's, which waits no more, and the note then in the turn is kept.
+#[test]
+fn a_note_being_transcribed_outlives_it_and_is_sent_once() {
+    let noted = after(&opened(), [stored(NOTE)]);
+    let state = seen(&noted, from_elsewhere());
+    assert_eq!(waiting_notes(&state), [NOTE]);
+    let discard = Event::VoiceDiscard { id: NOTE.into() };
+    assert!(decide(&state, discard, 1).is_err(), "still transcribed");
+    let ended = seen(&state, turned(hub_turn(HubTurnState::Completed)));
+    let other = after(&ended, [stored("otra-nota"), failed("otra-nota")]);
+    let words = Event::SubmitVoice {
+        id: NOTE.into(),
+        text: "Lo que se dijo".into(),
+        duration_ms: 9_000,
+    };
+    let sent = after(&other, [words]);
+    assert_eq!((asked(&sent), active(&sent)), (Some(NOTE), Some(NOTE)));
+    assert_eq!(waiting_notes(&sent), ["otra-nota"]);
+}
+
+/// As when its own event ends it: the hub kept the queued message.
+#[test]
+fn a_queued_message_whose_turn_the_hub_ended_leaves_the_queues_count() {
+    let write = |id: &str| {
+        Event::Queue(QueueEvent::Write {
+            id: id.into(),
+            text: "Pregunta en cola".into(),
+            attachments: Vec::new(),
+            voice_in_progress: false,
+        })
+    };
+    let queued = after(&waiting("turno-anterior"), [write(TURN)]);
+    let ended = Event::Completed {
+        request_id: "turno-anterior".into(),
+        text: None,
+    };
+    let sent = after(&queued, [ended, Event::Queue(QueueEvent::SendNext)]);
+    assert_eq!(active(&sent), Some(TURN));
+    assert_eq!(sent.durable.assistant.queued_total(), 1);
+    let state = seen(&sent, turned(hub_turn(HubTurnState::Completed)));
+    assert_eq!(state.durable.assistant.queued_total(), 0);
 }

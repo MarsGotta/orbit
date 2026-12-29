@@ -1,7 +1,7 @@
 //! What the hub says of the open conversation, and what stays open here:
 //! which turn is under way and which question waits for an answer. Both are
 //! the hub's; the Mac adopts them and decides only what it shows.
-use super::AssistantState;
+use super::{AssistantState, voice_notes};
 use crate::model::{Approval, Turn};
 use crate::notice::{Notice, NoticeCode, NoticeKey};
 use crate::transition::Step;
@@ -110,13 +110,12 @@ fn hub_turn(assistant: &mut AssistantState, turn: HubTurn, cx: &mut Step) {
             // pensando…» for a turn the hub will never finish.
             cx.say(NoticeCode::AssistantOutcomeUnknown);
         }
-        assistant.active_request = None;
-        assistant.pending_approval = None;
+        assistant.retire_request();
         return;
     }
     assistant.active_request = turn.turn_id;
-    if turn.said.is_some() {
-        assistant.turn = turn.said;
+    if let Some(said) = turn.said {
+        voice_notes::set_taken_turn(assistant, said);
     }
     assistant.pending_approval = turn.question;
     if assistant.question_pending() {

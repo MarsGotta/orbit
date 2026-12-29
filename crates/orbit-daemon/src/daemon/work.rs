@@ -261,6 +261,19 @@ impl Runtime {
             .ask_meeting_by_dictation(source.message_id.clone(), text.clone(), source.duration_ms)
             .await?
         {
+            if self.state.durable.assistant.active_request.is_some() {
+                // The hub brought another turn meanwhile: the note goes
+                // again by itself when that one ends.
+                self.assistant.speak_next = false;
+                let waits =
+                    orbit_core::VoiceTranscriptionFailure::local(orbit_core::VOICE_WAITING_TURN);
+                return self
+                    .apply(Event::VoiceFailed {
+                        id: source.message_id,
+                        failure: waits,
+                    })
+                    .await;
+            }
             self.apply(Event::SubmitVoice {
                 id: source.message_id,
                 text,

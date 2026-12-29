@@ -287,3 +287,55 @@ async fn a_question_the_hub_has_open_is_shown_whatever_the_disk_does() -> Result
     assert_eq!(saved.durable, runtime.state.durable);
     Ok(())
 }
+
+/// The end of a turn may come first, or only, in a snapshot: its work ends
+/// then, with or without steps, and its own event does not end it again.
+#[tokio::test]
+async fn a_turn_that_ends_in_a_snapshot_ends_its_work_once() -> Result<()> {
+    for (status, steps) in [("completed", true), ("failed", true), ("completed", false)] {
+        let directory = tempfile::tempdir()?;
+        let mut runtime = opened(directory.path()).await?;
+        in_turn(&mut runtime);
+        if steps {
+            let item = json!({"v":1,"id":TURN,"event":"chat.item","data":{
+                "session_id":"selected","item_id":"llamada-1","kind":"tool","phase":"started",
+                "label":"Leyendo el calendario","subject":"el calendario"}});
+            runtime.hub_event(HubEvent::Frame(item)).await?;
+        }
+        let snapshot = json!({"v":1,"id":null,"event":"state.snapshot",
+            "data":turn_snapshot(1, "selected", TURN, status, json!([]))});
+        runtime.hub_event(HubEvent::Frame(snapshot)).await?;
+        let ended = runtime.assistant.work.clone().context("work absent")?;
+        assert_eq!(ended.turn_id, TURN);
+        assert!(ended.ended_at_ms.is_some(), "{status}: {ended:?}");
+        let completed = json!({"v":1,"id":TURN,"event":"chat.completed","data":{
+            "session_id":"selected","text":"Respuesta sintética"}});
+        runtime.hub_event(HubEvent::Frame(completed)).await?;
+        assert_eq!(runtime.assistant.work, Some(ended), "{status}");
+    }
+    Ok(())
+}
+
+/// A dictated question whose turn ends in a snapshot has no answer to read
+/// aloud, and the next one, typed, is not read in its place.
+#[tokio::test]
+async fn an_answer_nobody_asked_to_hear_is_not_read_after_a_snapshot() -> Result<()> {
+    for ends_in_a_snapshot in [false, true] {
+        let directory = tempfile::tempdir()?;
+        let mut runtime = opened(directory.path()).await?;
+        runtime.link.token = Some("synthetic-not-a-credential".into());
+        in_turn(&mut runtime);
+        runtime.assistant.speak_next = true;
+        if ends_in_a_snapshot {
+            let ended = turn_snapshot(1, "selected", TURN, "completed", json!([]));
+            let snapshot = json!({"v":1,"id":null,"event":"state.snapshot","data":ended});
+            runtime.hub_event(HubEvent::Frame(snapshot)).await?;
+            in_turn(&mut runtime);
+        }
+        let completed = json!({"v":1,"id":TURN,"event":"chat.completed","data":{
+            "session_id":"selected","text":"Respuesta sintética"}});
+        runtime.hub_event(HubEvent::Frame(completed)).await?;
+        assert_eq!(runtime.assistant.read_aloud.is_none(), ends_in_a_snapshot);
+    }
+    Ok(())
+}
