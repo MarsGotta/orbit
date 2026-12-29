@@ -10,6 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
 from orbit_hub.meetings import repository as meetings
+from orbit_hub.meetings import voice_names
 from orbit_hub.notes import NoteRepository, NotesWorker
 from orbit_hub.processing import Completion, ProcessingConfiguration
 
@@ -96,7 +97,7 @@ async def write_note(
     if private_notes is not None:
         meetings.save_private_notes(store, owner, recording, private_notes, 0, now)
     if speakers is not None:
-        meetings.rename(store, owner, recording, speakers, set(speakers), now)
+        voice_names.rename(store, owner, recording, speakers, set(speakers), now)
     executor = ThreadPoolExecutor(max_workers=1)
     model = model or FakeModel()
     model.script("note", *answers)

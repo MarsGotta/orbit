@@ -1,13 +1,14 @@
 """Bounded discovery with invented text and silence, never user material."""
 
 import asyncio
+import io
 import json
+import wave
 
 import httpx
 
 from ..errors import HubError
 from ..log import report
-from ..transcription_preferences import validation_audio
 from .types import MAI, MAX_CLOUD_MODELS, MAX_LOCAL_MODELS
 
 # One complete save, including every model probe. Fits inside the Mac's 90 s
@@ -23,6 +24,15 @@ ANTHROPIC_VERSION = "2023-06-01"
 # The API's maximum page size minimizes requests within the discovery deadline.
 # MAX_CLOUD_MODELS separately bounds the combined catalogue and saved models.
 ANTHROPIC_PAGE_SIZE = 1000
+
+
+def validation_audio():
+    """A quarter second of invented silence; no person's audio validates a key."""
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as wav:
+        wav.setparams((1, 2, 16000, 0, "NONE", "not compressed"))
+        wav.writeframes(bytes(8000))
+    return buffer.getvalue()
 
 
 def api_root(url):

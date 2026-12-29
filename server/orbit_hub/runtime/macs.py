@@ -10,9 +10,7 @@ its name pairs again.
 
 from collections.abc import Mapping
 
-from orbit_mcp.devices import hub_selection
-from orbit_mcp.hub import HubClientError
-
+from .. import device_names
 from ..protocol import DeviceSummary, emit
 
 # The devices one `devices` event lists. What it protects: the frame every
@@ -70,10 +68,7 @@ def announce(store, runtimes: Mapping, *, but: str | None = None) -> None:
 
 def named_device(store, runtimes: Mapping, name: str) -> dict | None:
     """The device a tool call names, chosen the way orbit-mcp chooses it
-    (`orbit_mcp.devices.hub_selection`); None when no device has that name."""
+    (`device_names.named_device`); None when no device has that name."""
     devices = [DeviceSummary(**row) for row in listing(store, runtimes)]
-    try:
-        chosen = hub_selection(devices, name).device
-    except HubClientError:
-        return None
-    return None if chosen is None else {"id": chosen.id, "name": chosen.name}
+    found = device_names.named_device(devices, name)
+    return None if found is None else {"id": found.device.id, "name": found.device.name}

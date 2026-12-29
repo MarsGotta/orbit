@@ -47,7 +47,10 @@ is non-zero if any of them fails.
 Zones:
   rust      format, strict clippy, cargo test --workspace and generated TypeScript
   guards    the size limits and their ratchet (scripts/check/sizes.py), the domain
-            boundaries (scripts/check/boundaries.py), and
+            boundaries (scripts/check/boundaries.py), the package layers
+            (scripts/check/layers.py), the hub's modules: no import cycle, the
+            translator only where it is served and no private name of another
+            module (scripts/check/hub_boundaries.py), and
             python3 -B -m unittest discover -s scripts/tests (after the hub's
             environment: the hub publish guards run uv offline from its cache)
   hub       ruff, format, the hub's pytest with its e2e, and the harness dry run
@@ -312,6 +315,8 @@ run_guards_zone() {
     --cwd "$ROOT" -- python3 -B "$CHECK_DIR/boundaries.py"
   check_run guards-layers "guards · each package uses only what its layer allows, and Runtime only shrinks" \
     --needs env-rust --cwd "$ROOT" -- python3 -B "$CHECK_DIR/layers.py"
+  check_run guards-hub-boundaries "guards · the hub's modules form no cycle and keep their private names" \
+    --cwd "$ROOT" -- python3 -B "$CHECK_DIR/hub_boundaries.py"
   check_run guards "guards" --needs env-rust --needs env-hub --cwd "$ROOT" --report "unittest:$LOG_DIR/guards.json" -- \
     python3 -B "$CHECK_DIR/unittest_runner.py" scripts/tests "$LOG_DIR/guards.json"
 }

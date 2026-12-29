@@ -80,11 +80,11 @@ def person_name(value: str, field: str) -> str:
     return name
 
 
-def _open(store, blob, context: str):
+def unseal(store, blob, context: str):
     return json.loads(store.decrypt(blob, context))
 
 
-def _seal(store, value, context: str) -> bytes:
+def seal(store, value, context: str) -> bytes:
     payload = json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode()
     return store.encrypt(payload, context)
 
@@ -96,12 +96,12 @@ def owner_name(store, db, device: str) -> str | None:
     row = db.execute("SELECT body FROM device_profiles WHERE device_id=?", (device,)).fetchone()
     if row is None:
         return None
-    return _open(store, row["body"], f"device-profile:{device}")["owner_name"]
+    return unseal(store, row["body"], f"device-profile:{device}")["owner_name"]
 
 
 def set_owner_name(store, device: str, name: str, now: float) -> str:
     name = person_name(name, "owner_name")
-    sealed = _seal(store, {"owner_name": name}, f"device-profile:{device}")
+    sealed = seal(store, {"owner_name": name}, f"device-profile:{device}")
     with store.transaction() as db:
         store.ensure_capacity(len(sealed))
         db.execute(
@@ -122,7 +122,7 @@ def speaker_changes(store, db, device: str, recording: str) -> dict:
     ).fetchone()
     if row is None:
         return {"names": {}, "same_as": {}, "turns": []}
-    value = _open(store, row["body"], f"recording-speakers:{device}:{recording}")
+    value = unseal(store, row["body"], f"recording-speakers:{device}:{recording}")
     # Old encrypted rows are a flat key -> name map, migrated lazily on write.
     return (
         value
@@ -140,129 +140,15 @@ def canonical_speaker_key(changes: dict, key: str) -> str:
     return key
 
 
-def rename(
-    store,
-    device: str,
-    recording: str,
-    names: dict[str, str | None],
-    keys: set[str],
-    now: float,
-    *,
-    turn=None,
-) -> None:
-    """Apply `names` over the stored ones; None returns a voice to its default name.
-
-    `keys` are the recording's speakers: a name for any other key is refused,
-    because nothing would ever show it.
-    """
-    for key in names:
-        if turn is None and key not in keys:
-            raise HubError(
-                "unknown_speaker",
-                f"The recording has no such speaker; it has {len(keys)}",
-                numbers={"field": "names", "speakers": len(keys)},
-            )
-    clean = {
-        key: None if name is None else person_name(name, f"names.{key}")
-        for key, name in names.items()
-    }
-    with store.transaction() as db:
-        require(db, device, recording)
-        from . import turns
-
-        # Read and validate inside the write transaction: the final result may
-        # replace a draft between the HTTP snapshot and this write.
-        transcript = turns.read(store, db, device, recording)
-        current = speaker_changes(store, db, device, recording)
-        if turn is not None:
-            _name_turn(current, transcript, turn, clean)
-        else:
-            _name_voices(current, transcript, clean)
-        sealed = _seal(store, current, f"recording-speakers:{device}:{recording}")
-        store.ensure_capacity(len(sealed))
-        db.execute(
-            "INSERT INTO recording_speakers(device_id, recording, body, updated) VALUES (?,?,?,?) "
-            "ON CONFLICT(device_id, recording) DO UPDATE SET body=excluded.body, "
-            "updated=excluded.updated",
-            (device, recording, sealed, now),
-        )
-
-
-def _name_turn(current: dict, transcript, turn, clean: dict) -> None:
-    """Name one turn alone: its voice joins a same-named one of its track, or
-    becomes a voice of its own; without a name it returns to its voice's."""
-    from . import turns
-
-    selected = next(
-        (
-            item
-            for item in turns.merge_segments(list(transcript.segments))
-            if item.at_ms == turn.at_ms and item.speaker_key == turn.speaker_key
-        ),
-        None,
+def save_speaker_changes(store, db, device: str, recording: str, changes: dict, now: float) -> None:
+    sealed = seal(store, changes, f"recording-speakers:{device}:{recording}")
+    store.ensure_capacity(len(sealed))
+    db.execute(
+        "INSERT INTO recording_speakers(device_id, recording, body, updated) VALUES (?,?,?,?) "
+        "ON CONFLICT(device_id, recording) DO UPDATE SET body=excluded.body, "
+        "updated=excluded.updated",
+        (device, recording, sealed, now),
     )
-    if selected is None:
-        raise HubError(
-            "turn_no_longer_exists",
-            "The turn is no longer in the transcript",
-            http_status=409,
-            numbers={"at_ms": turn.at_ms, "turns": len(transcript.turns)},
-        )
-    if len(clean) != 1:
-        raise HubError(
-            "invalid_parameters",
-            "A turn allows only one name",
-            numbers={"names": len(clean), "max": 1},
-        )
-    track = selected.track
-    end = selected.end_ms or selected.at_ms + 1
-    target, name = next(iter(clean.items()))
-    identity = f"turn_{track}_{selected.at_ms}_{end}"
-    current["turns"] = [
-        item
-        for item in current["turns"]
-        if not (
-            item["track"] == track and item["start_ms"] == selected.at_ms and item["end_ms"] == end
-        )
-    ]
-    if name is not None:
-        existing = next(
-            (s.key for s in transcript.speakers if s.name == name and s.track == track),
-            None,
-        )
-        target = existing or identity
-        current["names"][target] = name
-        current["turns"].append(
-            {"track": track, "start_ms": selected.at_ms, "end_ms": end, "speaker_key": target}
-        )
-
-
-def _name_voices(current: dict, transcript, clean: dict) -> None:
-    """Name whole voices: a name another voice of the track has merges them."""
-    live_keys = {s.key for s in transcript.speakers}
-    if not set(clean) <= live_keys:
-        raise HubError(
-            "unknown_speaker",
-            "The speaker is no longer in the transcript",
-            numbers={"speakers": len(live_keys)},
-        )
-    for key, name in clean.items():
-        if name is None:
-            current["names"].pop(key, None)
-            current["same_as"].pop(key, None)
-        else:
-            track = next(s.track for s in transcript.speakers if s.key == key)
-            existing = next(
-                (
-                    s.key
-                    for s in transcript.speakers
-                    if s.key != key and s.name == name and s.track == track
-                ),
-                None,
-            )
-            if existing is not None:
-                current["same_as"][key] = existing
-            current["names"][key] = name
 
 
 # The user's private notes of one recording, with the revision they were saved at.
@@ -276,7 +162,7 @@ def private_notes(store, db, device: str, recording: str) -> tuple[str, int]:
     ).fetchone()
     if row is None:
         return "", 0
-    text = _open(store, row["body"], f"recording-private-notes:{device}:{recording}")["text"]
+    text = unseal(store, row["body"], f"recording-private-notes:{device}:{recording}")["text"]
     return text, row["revision"]
 
 
@@ -287,7 +173,7 @@ def save_private_notes(
 
     The route has bounded `text` (`notes.models.MAX_PRIVATE_NOTES_CHARS`).
     """
-    sealed = _seal(store, {"text": text}, f"recording-private-notes:{device}:{recording}")
+    sealed = seal(store, {"text": text}, f"recording-private-notes:{device}:{recording}")
     with store.transaction() as db:
         require(db, device, recording)
         row = db.execute(
@@ -344,7 +230,7 @@ def title(store, db, device: str, recording: str) -> str | None:
     ).fetchone()
     if row is None:
         return None
-    return _open(store, row["body"], f"recording-title:{device}:{recording}")["title"]
+    return unseal(store, row["body"], f"recording-title:{device}:{recording}")["title"]
 
 
 def set_title(store, device: str, recording: str, value: str, now: float) -> None:
@@ -358,7 +244,7 @@ def set_title(store, device: str, recording: str, value: str, now: float) -> Non
                 (device, recording),
             )
             return
-        sealed = _seal(store, {"title": name}, f"recording-title:{device}:{recording}")
+        sealed = seal(store, {"title": name}, f"recording-title:{device}:{recording}")
         store.ensure_capacity(len(sealed))
         db.execute(
             "INSERT INTO recording_titles(device_id, recording, body, updated) VALUES (?,?,?,?) "

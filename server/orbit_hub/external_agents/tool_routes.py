@@ -18,7 +18,7 @@ from ..assistant.access import TOOL_GROUP
 from ..errors import HubError, PrivateError, render
 from ..genui import COMPONENTS_TOOL_NAME, TOOL_NAME, UI_TOOL_NAMES
 from .protocol import EVENTS_READ
-from .routes import _body, _credential, _key
+from .requests import body, credential, idempotency_key
 from .tool_access import ToolAttempt, ToolCall, permission_for
 from .tool_services import ToolServices
 
@@ -97,16 +97,16 @@ async def _transport(services, path, body):
 
 
 async def _call(app, hub, catalogue, name, request):
-    digest = _credential(request)
+    digest = credential(request)
     hub.store.external_agents.authenticate(digest, EVENTS_READ)
-    call = await _body(request, ToolCall.model_validate_json)
+    call = await body(request, ToolCall.model_validate_json)
     tool = next(
         (item for item in await catalogue.tool_definitions(include_ui=True) if item.name == name),
         None,
     )
     if tool is None or permission_for(name) is None:
         raise HubError("tool_not_found", "This Orbit tool does not exist", 404)
-    key = _key(request) if name == "orbit_perform_action" else None
+    key = idempotency_key(request) if name == "orbit_perform_action" else None
     attempt = ToolAttempt(hub, digest, name, call)
     receipt_only = name in {"orbit_action_result", "orbit_perform_action"}
     try:
@@ -130,7 +130,7 @@ def mount(app, hub):
 
     @app.get("/v1/agents/tools")
     async def tools(request: Request):
-        caller = hub.store.external_agents.authenticate(_credential(request))
+        caller = hub.store.external_agents.authenticate(credential(request))
         _, groups = hub.access.groups(caller.agent_id)
         definitions = await catalogue.tool_definitions(include_ui=True)
         return {

@@ -210,7 +210,7 @@ class Distillations:
                     if conflict["path"] == change["path"] and conflict["property"] == name:
                         conflict["incoming"] = after
             for number, text in edit.lines.items():
-                validation._new_links(text)
+                validation.new_links(text)
                 if not number.isdecimal():
                     raise ValueError("invalid_line_index")
                 change["lines"][int(number)]["after"] = text

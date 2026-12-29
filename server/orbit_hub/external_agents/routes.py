@@ -6,21 +6,17 @@ from functools import partial
 
 from fastapi import Request
 from fastapi.responses import Response
-from pydantic import ValidationError
 
 from ..assistant.backend import ClarificationRequested, PermissionRequested
 from ..errors import HubError, PrivateError
 from ..genui import ACCESS_GROUP
-from ..http_boundary import bounded_body
 from ..protocol import emit
-from .identity import credential, require
+from .identity import require
 from .interactions import Applied, Card
 from .mailbox import Mailbox
 from .protocol import (
-    BODY_BYTES,
     CAUSE,
     EVENTS_READ,
-    KEY,
     OPAQUE,
     OUTPUT,
     VERSION,
@@ -30,22 +26,11 @@ from .protocol import (
     UiPublish,
     output_permission,
 )
+from .requests import body, credential, idempotency_key
 
 # Check a parked poll for local CLI revocation or a disconnected client within
 # 200 ms. New in-process events wake it immediately.
 CREDENTIAL_CHECK_SECONDS = 0.2
-
-
-def _credential(request):
-    header = request.headers.get("authorization", "")
-    return credential(header[7:] if header.startswith("Bearer ") else "")
-
-
-def _key(request):
-    key = request.headers.get("idempotency-key", "")
-    if KEY.fullmatch(key) is None:
-        raise HubError("idempotency_key_invalid", "Idempotency-Key must be a lowercase UUID", 422)
-    return key
 
 
 def _wait(raw: str) -> float:
@@ -68,16 +53,6 @@ def _wait(raw: str) -> float:
             {"seconds": seconds, "min_seconds": 0, "max_seconds": WAIT_SECONDS},
         )
     return seconds
-
-
-async def _body(request, parse):
-    raw = await bounded_body(request, BODY_BYTES, "agent_request")
-    try:
-        return parse(raw)
-    except (ValidationError, UnicodeError):
-        raise HubError(
-            "invalid_agent_body", "The JSON body violates the agents-v1 contract", 422
-        ) from None
 
 
 def _validate(output):
@@ -110,7 +85,7 @@ class AgentRoutes:
         return round(self.hub.now() * 1000)
 
     async def events(self, request, after, wait: str):
-        digest = _credential(request)
+        digest = credential(request)
         caller = self.repository.authenticate(digest, EVENTS_READ)
         wait = _wait(wait)
         if wait and caller.installation_id in self.polling:
@@ -138,9 +113,9 @@ class AgentRoutes:
             _, page, cursor = self.repository.event_page(digest, after, self.now_ms())
             remaining = deadline - loop.time()
             if page or self.closing or not wait or remaining <= 0:
-                body = Mailbox.pack(cursor, page)
+                packed = Mailbox.pack(cursor, page)
                 self.repository.authenticate(digest, EVENTS_READ)
-                return Response(body, media_type="application/json")
+                return Response(packed, media_type="application/json")
             if await request.is_disconnected():
                 return Response(status_code=499)
             try:
@@ -150,10 +125,10 @@ class AgentRoutes:
                 pass
 
     async def submit(self, request, conversation, turn):
-        digest = _credential(request)
+        digest = credential(request)
         caller = self.repository.authenticate(digest)
-        key = _key(request)
-        output = await _body(request, OUTPUT.validate_json)
+        key = idempotency_key(request)
+        output = await body(request, OUTPUT.validate_json)
         _validate(output)
         require(caller.permissions, output_permission(output))
         device = self.repository.assignment(caller, conversation, turn)
@@ -223,7 +198,7 @@ def mount(app, hub) -> AgentRoutes:
 
     @app.get("/v1/agents/me")
     async def me(request: Request):
-        caller = routes.repository.authenticate(_credential(request))
+        caller = routes.repository.authenticate(credential(request))
         return {
             "version": VERSION,
             "agent_id": caller.agent_id,
@@ -242,10 +217,10 @@ def mount(app, hub) -> AgentRoutes:
 
     @app.post("/v1/agents/conversations/{conversation_id}/turns/{turn_id}/claim")
     async def claim(conversation_id: str, turn_id: str, request: Request):
-        digest = _credential(request)
+        digest = credential(request)
         routes.repository.authenticate(digest, EVENTS_READ)
-        key = _key(request)
-        await _body(request, Claim.model_validate_json)
+        key = idempotency_key(request)
+        await body(request, Claim.model_validate_json)
         return routes.repository.claim(digest, conversation_id, turn_id, key)
 
     @app.post("/v1/agents/conversations/{conversation_id}/turns/{turn_id}/outputs")

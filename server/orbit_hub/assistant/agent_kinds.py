@@ -53,7 +53,7 @@ from . import external, hermes, openai_settings, tool_settings
 from .agent_config import AgentAdmin, AgentConfigStore, AgentInstructions, StoredAdmin
 from .backend import AssistantBackend
 from .hermes_panel import HermesPanelAdmin
-from .roster import MAX_AGENTS
+from .roster import MAX_AGENTS, spoken
 
 if TYPE_CHECKING:
     from ..config import Settings
@@ -80,11 +80,26 @@ def _openai_backend(
     return openai.build_backend(settings, agent, instructions)
 
 
-# Vendor SDK imports belong only to a hub that actually builds these agents.
-def _official_backend(settings, agent, instructions) -> AssistantBackend:
+# Vendor code belongs only to a hub that actually builds these agents.
+def _codex_backend(settings, agent, instructions) -> AssistantBackend:
+    from .codex_server import CodexProcess, list_models
     from .official_tools import build_backend
 
-    return build_backend(settings, agent, instructions)
+    return build_backend(settings, agent, instructions, CodexProcess, list_models)
+
+
+def _claude_backend(settings, agent, instructions) -> AssistantBackend:
+    from .official_tools import build_backend
+
+    return build_backend(settings, agent, instructions, _claude_process)
+
+
+# Anthropic's SDK takes 0.3 s to import: the first conversation with Claude
+# loads it, not the start of every hub that lists such an agent.
+def _claude_process(backend, connection, stored_id):
+    from .claude_sdk import ClaudeProcess
+
+    return ClaudeProcess(backend, connection, stored_id)
 
 
 def stored_admin(settings: Settings, agent: Any, configs: AgentConfigStore) -> AgentAdmin:
@@ -102,10 +117,10 @@ KINDS: dict[str, AgentKind] = {
     "openai": AgentKind(openai_settings.parse_settings, _openai_backend, stored_admin),
     "claude-code": AgentKind(
         partial(tool_settings.parse_tool, "claude-code"),
-        _official_backend,
+        _claude_backend,
         stored_admin,
     ),
-    "codex": AgentKind(partial(tool_settings.parse_tool, "codex"), _official_backend, stored_admin),
+    "codex": AgentKind(partial(tool_settings.parse_tool, "codex"), _codex_backend, stored_admin),
 }
 
 # The id of the one agent a configuration without `[[agents]]` has. Sessions
@@ -133,13 +148,6 @@ def name_refusal(name: str) -> str | None:
     else:
         return None
     return f"{cause}: {count} characters; maximum {MAX_AGENT_NAME_CHARS}"
-
-
-def spoken(name: str) -> str:
-    """The name as it is said aloud: without case, accents or extra spaces."""
-    decomposed = unicodedata.normalize("NFKD", name)
-    bare = "".join(character for character in decomposed if not unicodedata.combining(character))
-    return " ".join(bare.casefold().split())
 
 
 @dataclass(frozen=True)

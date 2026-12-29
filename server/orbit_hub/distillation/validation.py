@@ -334,7 +334,7 @@ def _patches(change, value, quotes, targets):
                     line["after"],
                     line["quote_ids"],
                 )
-        _new_links(line["after"])
+        new_links(line["after"])
         line["unfiltered_after"] = line["after"]
 
 
@@ -364,7 +364,7 @@ def _allowed_destination(target):
     return target.startswith(("/", "#", "https://", "http://", "orbit://"))
 
 
-def _new_links(text):
+def new_links(text):
     if "[[" in text:
         raise ValueError("new_links_must_be_markdown")
     for target in MARKDOWN_DESTINATION.findall(text):

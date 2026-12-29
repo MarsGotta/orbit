@@ -439,7 +439,7 @@ def _draft(store, db, device, recording, started, default_language):
 
 def _final(store, db, device, recording, final, default_language):
     """The final pass's words as segments, which replace the draft's."""
-    result = repository._open(
+    result = repository.unseal(
         store, final["body"], f"recording-final-transcript:{device}:{recording}"
     )
     segments, keys = [], {}

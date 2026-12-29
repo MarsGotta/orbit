@@ -1,0 +1,18 @@
+# The exceptions to the rules that scripts/check/hub_boundaries.py enforces on
+# the hub's Python. Each one is exact and says why it is there: what is not
+# listed fails, and an entry the code no longer needs fails too, so these
+# lists only get shorter. There is no list for private names: a function
+# another module needs gets a public name.
+
+# Modules that import each other, as the exact modules of the cycle.
+[[cycles]]
+modules = ["orbit_hub.plugins", "orbit_hub.vault.plugin"]
+reason = """`plugins.load` lists every plugin of the hub, and each one is \
+built on the plugin interface that same module defines."""
+
+# The translator (orbit_mcp) depends on the hub, never the other way round:
+# the hub's files that may import it.
+[[translator_imports]]
+file = "server/orbit_hub/external_agents/tool_routes.py"
+reason = """agents-v1 serves the translator's own tools over HTTP: their \
+catalogue, their validation and their answers are orbit_mcp's."""

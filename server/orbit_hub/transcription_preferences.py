@@ -1,14 +1,14 @@
 """The hub's encrypted transcription preference, shared by every paired Mac."""
 
 import asyncio
-import io
 import json
-import wave
 from typing import Literal
 
 from fastapi import Request
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from .ai import consumers
+from .ai.discovery import validation_audio
 from .errors import HubError
 from .log import in_store
 from .meeting_transcription import MeetingTranscriber
@@ -103,7 +103,6 @@ class Transcriber:
 
     def for_model(self, model):
         if model not in ("whisper", "mai"):
-            from .ai.consumers import transcriber
             from .ai.registry import Registry
 
             choice = json.loads(model)
@@ -112,7 +111,7 @@ class Transcriber:
             )
             if provider is None:
                 raise HubError("ai_provider_missing", "The transcription provider no longer exists")
-            return transcriber({**provider, "model": choice["model"]}, self.configuration)
+            return consumers.transcriber({**provider, "model": choice["model"]}, self.configuration)
         if model == "whisper":
             return self.whisper
         key = self.preferences.read()["api_key"]
@@ -128,7 +127,6 @@ class Transcriber:
         return await selected.transcribe(audio, language, final=final, prompt=prompt, **options)
 
     async def interactive(self, audio, override=None):
-        from .ai.consumers import transcriber
         from .ai.registry import Registry
 
         registry = Registry(self.preferences.store)
@@ -144,22 +142,13 @@ class Transcriber:
             ).text
         if provider["kind"] != "openrouter" or provider["model"] != "microsoft/mai-transcribe-2":
             return (
-                await transcriber(
+                await consumers.transcriber(
                     provider, self.configuration, timeout=TRANSCRIPTION_TIMEOUT_SECONDS
                 ).transcribe(audio)
             ).text
         selected = OpenRouterTranscriber(provider["api_key"], self.configuration)
         selected.timeout = TRANSCRIPTION_TIMEOUT_SECONDS
         return (await selected.transcribe(audio)).text
-
-
-def validation_audio():
-    """A quarter second of invented silence; no person's audio validates a key."""
-    buffer = io.BytesIO()
-    with wave.open(buffer, "wb") as wav:
-        wav.setparams((1, 2, 16000, 0, "NONE", "not compressed"))
-        wav.writeframes(bytes(8000))
-    return buffer.getvalue()
 
 
 def mount(app, transcriber, identity, bounded_body, executor):

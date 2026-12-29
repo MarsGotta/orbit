@@ -14,12 +14,11 @@ from pydantic_ai.toolsets import AbstractToolset
 from pydantic_ai.toolsets.abstract import ToolsetTool
 from pydantic_core import SchemaValidator, core_schema
 
-from orbit_mcp.config import DEVICE_VARIABLE
-
 from ..genui import TOOL_NAME, TURN_METADATA, UI_TOOL_NAMES
 from ..genui.turn import current_grant
 from ..log import clear_op, report
 from ..protocol import HubError
+from .translator_launch import AGENT_VARIABLE, CONFIG_VARIABLE, DEVICE_VARIABLE
 
 if TYPE_CHECKING:
     from .agents import AgentConfiguration
@@ -81,10 +80,10 @@ class OrbitTools(AbstractToolset[None]):
             # Added to the `mcp` client's short list of safe variables (PATH,
             # HOME…): nothing else of the hub's environment reaches it.
             env={
-                "ORBIT_MCP_CONFIG": str(self.settings.orbit_mcp_config),
+                CONFIG_VARIABLE: str(self.settings.orbit_mcp_config),
                 # Which agent asks, so orbit-mcp can offer each its own tools;
                 # the same variable an official vendor agent's orbit-mcp receives.
-                "ORBIT_MCP_AGENT": self.agent.id,
+                AGENT_VARIABLE: self.agent.id,
                 # The Mac a tool uses when the call names none.
                 DEVICE_VARIABLE: self.device,
             },

@@ -15,6 +15,7 @@ from orbit_hub.ai.registry import Registry
 from orbit_hub.app import create_app
 from orbit_hub.meeting_final_pass import FinalPassRepository
 from orbit_hub.meetings import repository as meetings
+from orbit_hub.meetings import voice_names
 from orbit_hub.processing import Completion, ProcessingClient
 
 TEXT = "The Cedar pilot starts on 2026-11-02. Nora will send the plan. Eli joins as designer."
@@ -107,7 +108,7 @@ async def vault_workspace(environment, tmp_path, *, transcript=TEXT):
             "language": "en",
         },
     )
-    meetings.rename(
+    voice_names.rename(
         store,
         owner["device_id"],
         meeting,

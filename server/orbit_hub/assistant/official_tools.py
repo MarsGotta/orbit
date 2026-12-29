@@ -7,11 +7,8 @@ from collections.abc import Sequence
 from pathlib import Path
 from uuid import uuid4
 
-from orbit_mcp.config import DEVICE_VARIABLE
-
 from ..errors import HubError
 from ..log import clear_op, report
-from .agent_config import no_instructions
 from .backend import (
     Capabilities,
     ContentBlock,
@@ -20,10 +17,10 @@ from .backend import (
     ResumedSession,
     TurnFailed,
 )
-from .sign_in import private_folder
 from .tool_availability import ToolUnavailable
 from .tool_interactions import ToolInteractions
-from .tool_settings import HOME_FOLDERS, environment
+from .tool_settings import HOME_FOLDERS, environment, private_folder
+from .translator_launch import AGENT_VARIABLE, CONFIG_VARIABLE, DEVICE_VARIABLE
 from .workspaces import WorkspacePolicy
 
 # One personal hub needs only a few concurrent conversations. Four vendor
@@ -38,7 +35,11 @@ START_TIMEOUT_SECONDS = 30
 OPEN_TIMEOUT_SECONDS = 120
 
 
-def build_backend(hub, agent, instructions=no_instructions):
+def build_backend(hub, agent, instructions, new_process, list_models=None):
+    """An agent run by a vendor's official tool. `new_process(backend,
+    connection, stored_id)` makes the `VendorProcess` of one conversation, and
+    `list_models(backend, prefix)` asks the tool which models it offers: whoever
+    builds the agent knows its vendor, this module does not."""
     path = Path(agent.settings.command[0])
     cause, cause_code = None, "adapter_unavailable"
     if not path.exists():
@@ -49,14 +50,15 @@ def build_backend(hub, agent, instructions=no_instructions):
         cause, cause_code = "does not have execute permission", "adapter_permission"
     if cause:
         raise ToolUnavailable(path, cause, agent.id, agent.kind, cause_code)
-    return OfficialBackend(hub, agent, instructions)
+    return OfficialBackend(hub, agent, instructions, new_process, list_models)
 
 
 class OfficialBackend:
     capabilities = Capabilities(images=True, resume=True, history=True)
 
-    def __init__(self, hub, agent, instructions):
+    def __init__(self, hub, agent, instructions, new_process, list_models):
         self.hub, self.agent = hub, agent
+        self.new_process, self.list_models = new_process, list_models
         self.agent_id, self.agent_name = agent.id, agent.name
         self.settings, self.instructions = agent.settings, instructions
         self.workspaces = WorkspacePolicy(hub, agent.id)
@@ -81,8 +83,8 @@ class OfficialBackend:
             "command": sys.executable,
             "args": ["-m", "orbit_mcp.cli"],
             "env": {
-                "ORBIT_MCP_CONFIG": str(self.folder / "bridge" / "mcp.toml"),
-                "ORBIT_MCP_AGENT": self.agent_id,
+                CONFIG_VARIABLE: str(self.folder / "bridge" / "mcp.toml"),
+                AGENT_VARIABLE: self.agent_id,
             },
         }
 
@@ -91,7 +93,6 @@ class OfficialBackend:
         return configs.runtime_model(self.agent_id) if configs is not None else None
 
     async def codex_models(self):
-        from .codex_server import list_models
         from .jail import launch
 
         async with self._admission:
@@ -113,14 +114,11 @@ class OfficialBackend:
             prefix = await launch(
                 self.hub, self.agent, self.workspaces.current(), self.workspaces.configs
             )
-            return await list_models(self, prefix)
+            return await self.list_models(self, prefix)
         finally:
             self._listing_models = False
 
     async def start(self, connection, stored_id=None):
-        from .claude_sdk import ClaudeProcess
-        from .codex_server import CodexProcess
-
         async with self._admission:
             if len(self.processes) + self._listing_models >= MAX_AGENT_PROCESSES:
                 idle = next((p for p in self.processes if p.held and p.turn is None), None)
@@ -145,8 +143,7 @@ class OfficialBackend:
             prefix = await launch(
                 self.hub, self.agent, self.workspaces.current(), self.workspaces.configs
             )
-            runner = ClaudeProcess if self.settings.agent == "claude-code" else CodexProcess
-            process = runner(self, connection, stored_id)
+            process = self.new_process(self, connection, stored_id)
             process.jail_prefix = prefix
             self.processes.append(process)
         try:

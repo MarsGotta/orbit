@@ -18,7 +18,7 @@ from ..log import current_op, get_logger, in_store
 from ..notes.http import parse
 from ..notes.models import MAX_PRIVATE_NOTES_CHARS, MAX_SPEAKERS, TemplateId
 from ..notes.series_key import SeriesKeyError, valid_series_key
-from . import deletion, dictionaries, ownership, repository, series, turns, views
+from . import deletion, dictionaries, ownership, repository, series, turns, views, voice_names
 
 logger = get_logger(__name__)
 
@@ -390,7 +390,7 @@ def _mount_recording(app, routes: _Routes):
         before = await routes.read(lambda db: routes.transcript(db, device, recording))
         keys = {speaker.key for speaker in before.speakers}
         await routes.run(
-            lambda: repository.rename(
+            lambda: voice_names.rename(
                 routes.store,
                 device,
                 recording,

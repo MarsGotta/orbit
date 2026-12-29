@@ -52,7 +52,7 @@ def prepare_track(repo, job, track, target):
             "SELECT body FROM recording_manifests WHERE device_id=? AND recording=?",
             (job["device_id"], job["recording"]),
         ).fetchone()
-        manifest = repository._open(
+        manifest = repository.unseal(
             repo.store, row["body"], f"manifest:{job['device_id']}:{job['recording']}"
         )
         # A closed manifest declares exactly which tracks were uploaded.
