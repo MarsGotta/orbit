@@ -366,9 +366,8 @@ class TurnSender:
                     ),
                 )
                 submitting = advance(TurnState.IDLE, TurnState.SUBMITTING)
-                db.execute(
-                    "UPDATE sessions SET status=? WHERE id=?",
-                    (advance(submitting, TurnState.STREAMING).value, session_id),
+                runtime.store.chat.set_status(
+                    session_id, advance(submitting, TurnState.STREAMING).value, transaction=db
                 )
         runtime.events.previews.pop(session_id, None)
         runtime.events.retries.pop(session_id, None)

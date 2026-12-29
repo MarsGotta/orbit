@@ -48,13 +48,7 @@ def prepare_track(repo, job, track, target):
     """Verify original chunks and preserve each wall-clock gap in the final timeline."""
     started, expected = None, None
     with repo.store.read_snapshot() as db:
-        row = db.execute(
-            "SELECT body FROM recording_manifests WHERE device_id=? AND recording=?",
-            (job["device_id"], job["recording"]),
-        ).fetchone()
-        manifest = repository.unseal(
-            repo.store, row["body"], f"manifest:{job['device_id']}:{job['recording']}"
-        )
+        manifest = repository.closed_manifest(repo.store, db, job["device_id"], job["recording"])
         # A closed manifest declares exactly which tracks were uploaded.
         # A remote-only recording must not try to build an empty microphone WAV.
         if not any(item["track"] == track for item in manifest["tracks"]):

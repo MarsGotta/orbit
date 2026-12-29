@@ -328,12 +328,8 @@ def meeting_event(manifest: dict) -> dict:
 
 def heading(store, notes, db, device: str, recording: str) -> dict:
     """A recording's title, start, length and whether it is still open."""
-    row = db.execute(
-        "SELECT body FROM recording_manifests WHERE device_id=? AND recording=?",
-        (device, recording),
-    ).fetchone()
-    if row is not None:
-        manifest = _manifest(store, device, recording, row["body"])
+    manifest = repository.closed_manifest(store, db, device, recording)
+    if manifest is not None:
         started = manifest["started_at_ms"]
         return {
             **meeting_event(manifest),

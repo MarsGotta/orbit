@@ -7,8 +7,9 @@ a model heard in that silence. Times are milliseconds from the recording's
 start, the clock every transcript line uses.
 """
 
-import json
 from dataclasses import dataclass
+
+from . import repository
 
 # Who says, in the transcript's lines, that the microphone was muted: not a
 # voice of the meeting (as for missing audio).
@@ -44,13 +45,8 @@ def of_manifest(manifest: dict) -> tuple[MutedSpan, ...]:
 
 def read(store, db, device: str, recording: str) -> tuple[MutedSpan, ...]:
     """The spans of a closed recording; none while it is open."""
-    row = db.execute(
-        "SELECT body FROM recording_manifests WHERE device_id=? AND recording=?",
-        (device, recording),
-    ).fetchone()
-    if row is None:
-        return ()
-    return of_manifest(json.loads(store.decrypt(row["body"], f"manifest:{device}:{recording}")))
+    manifest = repository.closed_manifest(store, db, device, recording)
+    return () if manifest is None else of_manifest(manifest)
 
 
 def heard(spans, words):

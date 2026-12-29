@@ -38,7 +38,7 @@ meetings.
 | `notes/routes.py:48,62,68` recording note request/read/edit | Resolve the recording device after authenticating the caller. Notes and revisions remain in their existing rows. |
 | `routes/recordings.py:85` transcript retry | Resolve before retrying groups. Finalize deliberately retains the authenticated recording device: uploading and closing another Mac's recording is not a shared editing operation. |
 | `meetings/series.py:51` | Search manifests across devices for the prior series or title, decrypt each with its own key, and read that meeting's note/tasks with the matching original device. |
-| `meetings/dictionaries.py:212,228,244,282,443,557` | List the person's dictionaries; resolve recording orders to their original device. Meeting-specific dictionary selections remain device-keyed. Updates preserve every dictionary's original encryption/storage key. Legacy duplicate dictionary UUIDs receive an explicit refusal on mutation rather than an arbitrary overwrite. |
+| `meetings/dictionaries.py`: `listing`, `series_of`, `own_ids`, `resolve`, `execute`, `save_all` | List the person's dictionaries; resolve recording orders to their original device. Meeting-specific dictionary selections remain device-keyed. Updates preserve every dictionary's original encryption/storage key. Legacy duplicate dictionary UUIDs receive an explicit refusal on mutation rather than an arbitrary overwrite. |
 | `notes/custom_templates.py:133,148,156,243,325` template and series-link listing/find/resolve/mutations | Templates and series assignments are shared, allowing a template selected on one Mac to write another Mac's meeting. Preserve original row keys. Legacy client-chosen template/link IDs use the most recently updated row, with device ID as a deterministic tie-break; deletion removes every version of that public ID. |
 | `meetings/repository.py`, `turns.py`, `muted.py`, `open_recordings.py`, `views.py` document/note/state helpers | Keep device predicates for the resolved original device. Audio groups, source tracks, speaker names, microphone profile, private notes, title, language, final transcript and muted/missing spans must all use the same storage/encryption context. Open-recording discovery runs once for every stored device. |
 | `notes/repository.py`, `notes/worker.py`, `group_storage.py`, `meeting_final_pass.py`, `final_pass_audio.py` | Keep device-keyed jobs, reads and receipts. Drop revocation filtering from group preparation/claim and final-pass claim: the person's stored audio still belongs to her. No provider, model or device permission is added. |
@@ -55,22 +55,26 @@ meetings.
 
 The retained storage predicates were checked individually:
 
-- `meetings/repository.py:44,95,118,271,342,378,387`: existence, recording
-  microphone profile, speaker changes, private notes/revision, title,
-  language and repeated-group counts. Write-side revision/turn/group checks
+- `meetings/repository.py`: `exists`, `closed_manifest`, `owner_name` (the
+  recording microphone's profile), `speaker_changes`, `private_notes`,
+  `title`, `language` and `repeating`. Write-side revision/turn/group checks
   retain this same original-device key.
-- `meetings/turns.py:218,324,341,400` and `meetings/muted.py:45`: the manifest,
-  wall-clock origin, final transcript, draft groups/tracks and muted spans.
+- `meetings/turns.py` (`missing_audio`, `started_at`, `read` and the draft
+  groups/tracks) and `muted.read`: the declared holes, wall-clock origin,
+  final transcript and muted spans.
 - `meetings/open_recordings.py:19,31,50,73,93,126`: indexed open-recording
   discovery, chunk metadata, voice-note exclusion, capture and pending counts.
-- `meetings/views.py:160,210,221,323,354,366,431`: transcript state, notes,
-  heading, failed groups, complete document and retranscription progress.
-- `notes/repository.py:86,108,191,292` and `notes/worker.py:135`: planned
-  inputs, request, worker claim, revision-checked edits and generation material.
-- `group_storage.py:28,71,106,232,242`, `meeting_final_pass.py:36,106,150`
-  and `final_pass_audio.py:55`: encrypted group manifests, preparation/claim,
-  retry, upload capture status, final-pass status/request/claim and audio source.
-- `storage/recordings.py:22,67,120,161,173,188` and
+- `meetings/views.py`: `transcript_state`, `note_document`, `note_summary`,
+  `heading`, `failed_groups`, `document` and `retranscribing`.
+- `notes/repository.py` (`planned`, `request`, `claim`, `edit`) and
+  `notes/worker.py:135`: planned inputs, request, worker claim,
+  revision-checked edits and generation material.
+- `group_storage.py` (`manifest`, `prepare`, `claim`, `retry`, `capture`),
+  `meeting_final_pass.py` (`status`, `request`, `claim`) and
+  `final_pass_audio.prepare_track`: encrypted group manifests,
+  preparation/claim, retry, upload capture status, final-pass
+  status/request/claim and audio source.
+- `storage/recordings.py` (`put_chunk`, `finalize` and their checks) and
   `routes/captures.py:82`: chunk identity/receipt, closure equality and track
   validation remain recorder-only; they authenticate uploads rather than
   restrict the person's history.
@@ -81,7 +85,7 @@ The adjacent lines needed to carry this behavior through existing entry
 points are `notes/routes.py:33`, `notes/custom_templates.py:133`,
 `routes/recordings.py:92`, `meetings_bridge/models.py:36`,
 `meetings_bridge/service.py:181`, `runtime/registry.py:56`,
-`group_storage.py:71,106`, `meeting_final_pass.py:150` and
+`GroupRepository.prepare` and `claim`, `FinalPassRepository.claim` and
 `meeting_context.py:111` (paths relative to `server/orbit_hub`). The signed
 MCP adapter also needs `server/orbit_mcp/hub.py:478`,
 `meeting_requests.py:4`, `meetings.py:166`, `refusal_messages.py:113` and

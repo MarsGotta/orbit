@@ -7,13 +7,9 @@ from .meetings import muted, repository
 
 
 def speaker_bound(store, db, device: str, recording: str) -> int | None:
-    row = db.execute(
-        "SELECT body FROM recording_manifests WHERE device_id=? AND recording=?",
-        (device, recording),
-    ).fetchone()
-    if row is None:
+    manifest = repository.closed_manifest(store, db, device, recording)
+    if manifest is None:
         return None
-    manifest = repository.unseal(store, row["body"], f"manifest:{device}:{recording}")
     attendees = (manifest.get("event") or {}).get("attendees", [])
     if not attendees:
         return None

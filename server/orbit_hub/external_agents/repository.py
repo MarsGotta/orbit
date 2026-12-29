@@ -233,7 +233,7 @@ class ExternalAgents:
             self.store.ensure_capacity(len(encode(receipt)) + 256)
             return Published(receipt, fresh=True, interaction=applied)
         if isinstance(output, Finished):
-            _close(db, row, output.status, now_ms, self._seal_cause(row, output.cause))
+            self._close(db, row, output.status, now_ms, self._seal_cause(row, output.cause))
             receipt["status"] = output.status
             return Published(receipt, self._final_text(db, row), fresh=True)
         if isinstance(output, (Approval, Clarification)):
@@ -340,6 +340,20 @@ class ExternalAgents:
         receipt["seq"] = output.seq
         return output.text
 
+    def _close(self, db, row, outcome, now_ms, cause=None):
+        conversation, turn = row["conversation_id"], row["turn_id"]
+        db.execute(
+            "UPDATE external_turns SET closed_ms=?,outcome=?,cause=? WHERE conversation_id=? AND turn_id=?",
+            (now_ms, outcome, cause, conversation, turn),
+        )
+        state = {
+            "completed": TurnState.COMPLETED,
+            "cancelled": TurnState.COMPLETED,
+            "failed": TurnState.FAILED,
+            "uncertain": TurnState.OUTCOME_UNKNOWN,
+        }[outcome]
+        self.store.chat.set_status(conversation, state.value, transaction=db)
+
     def _seal_cause(self, row, cause):
         if cause is None:
             return None
@@ -379,9 +393,11 @@ class ExternalAgents:
             if claimed:
                 state = TurnState(row["status"])
                 if state in {TurnState.SUBMITTING, TurnState.STREAMING}:
-                    _status(db, conversation, advance(state, TurnState.INTERRUPTING))
+                    self.store.chat.set_status(
+                        conversation, advance(state, TurnState.INTERRUPTING).value, transaction=db
+                    )
             else:
-                _close(db, row, "cancelled", now_ms)
+                self._close(db, row, "cancelled", now_ms)
         self.notify()
         return claimed
 
@@ -406,11 +422,13 @@ class ExternalAgents:
             ).fetchall()
             for row in rows:
                 if row["claim_key"] is not None:
-                    _close(
+                    self._close(
                         db, row, "uncertain", now_ms, self._seal_cause(row, "credential_changed")
                     )
                 elif not rotate:
-                    _close(db, row, "failed", now_ms, self._seal_cause(row, "credential_revoked"))
+                    self._close(
+                        db, row, "failed", now_ms, self._seal_cause(row, "credential_revoked")
+                    )
             return identity.issue(db, agent_id, generation) if rotate else None
 
     def expire_stops(self, now_ms) -> bool:
@@ -430,7 +448,7 @@ class ExternalAgents:
                 (cutoff,),
             ).fetchall()
             for row in rows:
-                _close(db, row, "uncertain", now_ms, self._seal_cause(row, "stop_unconfirmed"))
+                self._close(db, row, "uncertain", now_ms, self._seal_cause(row, "stop_unconfirmed"))
             return bool(rows)
 
     def revoke_device(self, db, device, now_ms):
@@ -441,7 +459,7 @@ class ExternalAgents:
         )
         for row in rows:
             outcome = "failed" if row["claim_key"] is None else "uncertain"
-            _close(db, row, outcome, now_ms, self._seal_cause(row, "device_revoked"))
+            self._close(db, row, outcome, now_ms, self._seal_cause(row, "device_revoked"))
 
 
 def _require_installation(db, agent_id, now_ms, pinned) -> str:
@@ -512,26 +530,4 @@ def _substituted(row):
         "This request does not own the current attempt",
         409,
         {"claimed": row["claim_generation"] is not None},
-    )
-
-
-def _status(db, conversation, state):
-    db.execute("UPDATE sessions SET status=? WHERE id=?", (state.value, conversation))
-
-
-def _close(db, row, outcome, now_ms, cause=None):
-    conversation, turn = row["conversation_id"], row["turn_id"]
-    db.execute(
-        "UPDATE external_turns SET closed_ms=?,outcome=?,cause=? WHERE conversation_id=? AND turn_id=?",
-        (now_ms, outcome, cause, conversation, turn),
-    )
-    _status(
-        db,
-        conversation,
-        {
-            "completed": TurnState.COMPLETED,
-            "cancelled": TurnState.COMPLETED,
-            "failed": TurnState.FAILED,
-            "uncertain": TurnState.OUTCOME_UNKNOWN,
-        }[outcome],
     )

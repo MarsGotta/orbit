@@ -253,17 +253,9 @@ class GroupRepository:
                 WHERE c.device_id=? AND c.recording=? GROUP BY c.track""",
                 (device, recording),
             ).fetchall()
-            row = reader.execute(
-                "SELECT body FROM recording_manifests WHERE device_id=? AND recording=?",
-                (device, recording),
-            ).fetchone()
-        if not rows and row is None:
+            manifest = meetings.closed_manifest(self.store, reader, device, recording)
+        if not rows and manifest is None:
             raise HubError("recording_not_found", "Recording unavailable to this device")
-        manifest = (
-            json.loads(self.store.decrypt(row["body"], f"manifest:{device}:{recording}"))
-            if row
-            else None
-        )
         missing = sorted({"mic_local", "remote_app"} - {row["track"] for row in rows})
         pending = sum(row["pending"] for row in rows)
         return {

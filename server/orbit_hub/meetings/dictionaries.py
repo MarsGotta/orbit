@@ -224,16 +224,8 @@ def existing(dictionaries: list[dict], ids: list[str]) -> list[dict]:
 
 
 def series_of(store, db, device: str, recording: str) -> dict | None:
-    row = db.execute(
-        "SELECT body FROM recording_manifests WHERE device_id=? AND recording=?",
-        (device, recording),
-    ).fetchone()
-    if row is not None:
-        event = json.loads(store.decrypt(row["body"], f"manifest:{device}:{recording}")).get(
-            "event"
-        )
-    else:
-        event = None
+    manifest = repository.closed_manifest(store, db, device, recording)
+    event = manifest.get("event") if manifest is not None else None
     if event and event.get("calendar_item_id"):
         return {"calendar_item_id": event["calendar_item_id"], "title": event.get("title", "")}
     return None

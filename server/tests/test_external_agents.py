@@ -212,6 +212,36 @@ def test_claimed_cancellation_is_delivered_and_fences_results(environment, exter
         assert receive(mac, "chat.completed", turn)["status"] == "cancelled"
 
 
+def test_the_conversation_keeps_the_state_of_its_external_turn(environment, external):
+    agent, mac_auth = external
+
+    def stored(conversation):
+        return environment[1].chat.session(None, conversation)["status"]
+
+    with (
+        client(environment) as http,
+        http.websocket_connect("wss://localhost/v1/ws", headers=mac_auth) as mac,
+    ):
+        conversation, turn = send(mac)
+        assert stored(conversation) == "streaming"
+        target = turn_path(conversation, turn)
+        grant = claim(http, agent, target).json()["grant"]
+        stop = str(uuid4())
+        mac.send_json(
+            {
+                "v": 1,
+                "id": stop,
+                "method": "chat.interrupt",
+                "params": {"session_id": conversation, "turn_id": turn},
+            }
+        )
+        receive(mac, "chat.interrupted", stop)
+        assert stored(conversation) == "interrupting"
+        done = publish(http, agent, target, grant, {"type": "turn.finished", "status": "cancelled"})
+        assert done.status_code == 200, done.text
+        assert stored(conversation) == "completed"
+
+
 def test_revoke_cuts_waiting_reads_and_old_claims(environment, external, capsys, monkeypatch):
     agent, mac_auth = external
     with (

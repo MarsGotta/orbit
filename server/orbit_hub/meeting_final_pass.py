@@ -93,13 +93,9 @@ def planned_lengths(store, db, device, recording):
     A track lasts at most the recording (`prepare_track` keeps wall-clock
     gaps from its start); its real length replaces this once it is read.
     """
-    row = db.execute(
-        "SELECT body FROM recording_manifests WHERE device_id=? AND recording=?",
-        (device, recording),
-    ).fetchone()
-    if row is None:
+    manifest = repository.closed_manifest(store, db, device, recording)
+    if manifest is None:
         return {}
-    manifest = repository.unseal(store, row["body"], f"manifest:{device}:{recording}")
     span = max(0, manifest["finalized_at_ms"] - manifest["started_at_ms"])
     declared = {item["track"] for item in manifest["tracks"]}
     return {track: span for track in TRACKS if track in declared}

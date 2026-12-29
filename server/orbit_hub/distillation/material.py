@@ -61,15 +61,7 @@ def read(store, caller, recording, default_language=None):
         transcript = turns.read(store, db, device, recording, default_language=default_language)
         title = repository.title(store, db, device, recording)
         if not title:
-            row = db.execute(
-                "SELECT body FROM recording_manifests WHERE device_id=? AND recording=?",
-                (device, recording),
-            ).fetchone()
-            manifest = (
-                json.loads(store.decrypt(row["body"], f"manifest:{device}:{recording}"))
-                if row
-                else {}
-            )
+            manifest = repository.closed_manifest(store, db, device, recording) or {}
             title = manifest.get("title") or (manifest.get("event") or {}).get("title") or "Meeting"
         owner = repository.owner_name(store, db, caller)
     lines = [asdict(line) for line in transcript.lines()]
